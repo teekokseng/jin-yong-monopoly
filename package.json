@@ -1,0 +1,24 @@
+{
+  "name": "jin-yong-monopoly",
+  "version": "1.0.0",
+  "private": true,
+  "description": "金庸大富翁 — Jin Yong Wuxia Monopoly v1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "verify": "npm run build && node scripts/verify-fast.mjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
