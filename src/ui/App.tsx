@@ -14,8 +14,10 @@ import {
 } from "../engine/index.ts";
 import type { GameCommand, GameMode, GameState, HeroId, ItemId, LudingBet, PulseGrade } from "../engine/types.ts";
 import { AnimQueue, type AnimSpeed } from "../renderer/animQueue.ts";
-import { drawBoard, isoPoint, makeFx, pushCoins, pushPopup, tickFx, type BoardFx } from "../renderer/isoBoard.ts";
-import { Portrait } from "./portraits.tsx";
+import { drawBoard, isoPoint, makeFx, pushCoins, pushPopup, startHop, tickFx, type BoardFx } from "../renderer/isoBoard.ts";
+import { preloadAssets } from "../renderer/assetLoader.ts";
+import { markForPlayer, Portrait, StandeeArt } from "./portraits.tsx";
+import type { GameEvent } from "../engine/types.ts";
 
 type SeatDraft = { heroId: HeroId; isAI: boolean };
 
@@ -27,6 +29,10 @@ export function App() {
   const [unlocked, setUnlocked] = useState(() => localStorage.getItem(UNLOCK_KEY) === "1");
   const [state, setState] = useState<GameState | null>(null);
   const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    void preloadAssets();
+  }, []);
 
   // Unlock 东方不败 after a win or the Kuihua cheat
   function unlockDongfang() {
@@ -133,33 +139,43 @@ function TitleScreen({
               </button>
             ))}
           </div>
-          {seats.slice(0, count).map((seat, i) => (
-            <div className="seat" key={i}>
-              <Portrait heroId={seat.heroId} expression="idle" size={56} />
-              <div>
-                <strong>
-                  {i + 1} 号 · {heroById(seat.heroId).name}
-                </strong>
-                <div className="row wrap">
-                  {roster.map((hero) => (
-                    <button
-                      key={hero.id}
-                      className={seat.heroId === hero.id ? "chip on" : "chip"}
-                      onClick={() => setSeats((prev) => prev.map((s, idx) => (idx === i ? { ...s, heroId: hero.id } : s)))}
-                    >
-                      {hero.name}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  className="chip"
-                  onClick={() => setSeats((prev) => prev.map((s, idx) => (idx === i ? { ...s, isAI: !s.isAI } : s)))}
-                >
-                  {seat.isAI ? "电脑" : "玩家"}
-                </button>
-              </div>
-            </div>
-          ))}
+          <div className="showcase-grid">
+            {seats.slice(0, count).map((seat, i) => {
+              const hero = heroById(seat.heroId);
+              return (
+                <article className="showcase-card" key={i} style={{ borderColor: hero.color }}>
+                  <div className="scroll-frame" style={{ boxShadow: "inset 0 0 0 3px " + hero.color }}>
+                    <StandeeArt heroId={seat.heroId} className="showcase-standee" />
+                  </div>
+                  <strong>
+                    {i + 1} 号 · {hero.name}
+                  </strong>
+                  <em>{hero.title}</em>
+                  <div className="tag buff">{hero.buffName}</div>
+                  <p className="tag-text">{hero.buffText}</p>
+                  <div className="tag debuff">{hero.debuffName}</div>
+                  <p className="tag-text">{hero.debuffText}</p>
+                  <div className="row wrap">
+                    {roster.map((option) => (
+                      <button
+                        key={option.id}
+                        className={seat.heroId === option.id ? "chip on" : "chip"}
+                        onClick={() => setSeats((prev) => prev.map((s, idx) => (idx === i ? { ...s, heroId: option.id } : s)))}
+                      >
+                        {option.name}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="chip"
+                    onClick={() => setSeats((prev) => prev.map((s, idx) => (idx === i ? { ...s, isAI: !s.isAI } : s)))}
+                  >
+                    {seat.isAI ? "电脑" : "玩家"}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
         </section>
         <section className="panel">
           <h2>局制</h2>
@@ -218,6 +234,7 @@ function GameScreen({
   const [muted, setMuted] = useState(false);
   const wonRef = useRef(false);
   const aiStamp = useRef("");
+  const [cutIn, setCutIn] = useState<{ heroId: HeroId; text: string } | null>(null);
   stateRef.current = state;
 
   const current = state.players[state.currentPlayer]!;
@@ -233,6 +250,7 @@ function GameScreen({
     }
     for (const event of result.events) {
       if (event.type !== "step_hop") soundEngine.playEvent(event.type);
+      if (event.type === "step_hop" && event.playerId !== undefined) startHop(fxRef.current, event.playerId);
       if (event.amount) {
         pushPopup(fxRef.current, 420, 180, event.amount);
         if (event.amount > 0) pushCoins(fxRef.current, 420, 220);
@@ -241,10 +259,12 @@ function GameScreen({
         fxRef.current.bubble = { playerId: event.playerId, text: event.message.slice(0, 18), life: 1600 };
       }
     }
+    const reaction = pickCutIn(result.state, result.events);
+    if (reaction) {
+      setCutIn(reaction);
+      window.setTimeout(() => setCutIn((cur) => (cur === reaction ? null : cur)), 800);
+    }
     if (result.state.lastDice.length) fxRef.current.dice = result.state.lastDice;
-    const moverId = "playerId" in cmd && cmd.playerId !== undefined ? cmd.playerId : result.state.currentPlayer;
-    const mover = result.state.players[moverId];
-    if (mover) fxRef.current.hop[mover.id] = 10;
     onState(result.state);
   }
 
@@ -327,7 +347,7 @@ function GameScreen({
       <div className="plaques">
         {state.players.map((p, i) => (
           <article key={p.id} className={"plaque p" + i + (state.currentPlayer === p.id ? " active" : "") + (p.alive ? "" : " out")}>
-            <Portrait heroId={p.heroId} expression={p.expression} size={64} />
+            <Portrait heroId={p.heroId} expression={p.expression} size={84} mark={markForPlayer(p)} />
             <div>
               <strong>
                 {p.name}
@@ -431,6 +451,13 @@ function GameScreen({
         ) : null}
       </footer>
 
+      {cutIn ? (
+        <div className="cutin" role="status">
+          <StandeeArt heroId={cutIn.heroId} className="cutin-standee" />
+          <div className="cutin-bubble">{cutIn.text}</div>
+        </div>
+      ) : null}
+
       {humanTurn && state.pending ? <ChoiceModal state={state} onCommand={dispatch} /> : null}
       {targetItem ? (
         <div className="modal-back">
@@ -517,9 +544,12 @@ function ChoiceModal({ state, onCommand }: { state: GameState; onCommand: (cmd: 
     const def = tileDef(pending.tile);
     return (
       <Modal title={"购地 · " + def.name}>
-        <p>
-          原价 {def.price} 两，你的价钱 {pending.price} 两。现有 {player.cash} 两。
-        </p>
+        <div className="modal-hero">
+          <Portrait heroId={player.heroId} expression={player.expression} size={96} mark={markForPlayer(player)} />
+          <p>
+            原价 {def.price} 两，你的价钱 {pending.price} 两。现有 {player.cash} 两。
+          </p>
+        </div>
         <div className="row">
           <button className="btn big" onClick={() => onCommand({ type: "BUY_PROPERTY", playerId: pid, accept: true })}>
             买下
@@ -717,6 +747,39 @@ function Modal({ title, children }: { title: string; children: React.ReactNode }
       </div>
     </div>
   );
+}
+
+const CUTIN_TYPES = new Set([
+  "guojing_daze",
+  "huangrong_chicken",
+  "huangrong_hungry",
+  "yangguo_poison",
+  "linghu_drunk",
+  "linghu_inn",
+  "weixiao_steal",
+  "wuji_gift",
+  "wuji_donate",
+  "dongfang_skip",
+  "hero_skill",
+  "item_cast",
+  "pass_start",
+  "villain",
+  "blackshop",
+  "poison_trap",
+]);
+
+// Choose a signature reaction banner from the latest events
+function pickCutIn(state: GameState, events: GameEvent[]): { heroId: HeroId; text: string } | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    const bigToll = event.type === "pay_toll" && Math.abs(event.amount ?? 0) >= 800;
+    if (!CUTIN_TYPES.has(event.type) && !bigToll) continue;
+    const player = event.playerId !== undefined ? state.players[event.playerId] : state.players[state.currentPlayer];
+    if (!player) continue;
+    if (event.type === "pass_start" && player.heroId !== "guojing") continue;
+    return { heroId: player.heroId, text: event.message };
+  }
+  return null;
 }
 
 // Human-readable phase name

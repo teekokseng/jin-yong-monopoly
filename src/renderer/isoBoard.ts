@@ -1,13 +1,17 @@
 import { DISTRICT_COLORS, MAP_V1, tileDef } from "../data/mapV1.ts";
 import { heroById } from "../data/characters.ts";
 import type { GameState, PlayerState } from "../engine/types.ts";
+import { getBuilding, getCenterpiece, getStandee } from "./assetLoader.ts";
 
 const INK = "#2B1E17";
 const TILE_W = 78;
 const TILE_H = 40;
+const HOP_MS = 220;
+const SQUASH_MS = 140;
 
 export interface BoardFx {
   hop: Record<number, number>;
+  squash: Record<number, number>;
   popups: Array<{ x: number; y: number; text: string; life: number; color: string }>;
   coins: Array<{ x: number; y: number; vx: number; vy: number; life: number }>;
   dice: number[];
@@ -17,7 +21,13 @@ export interface BoardFx {
 
 // Create an empty effects bag
 export function makeFx(): BoardFx {
-  return { hop: {}, popups: [], coins: [], dice: [], diceSpin: 0, bubble: null };
+  return { hop: {}, squash: {}, popups: [], coins: [], dice: [], diceSpin: 0, bubble: null };
+}
+
+// Start a bouncy hop for one standee
+export function startHop(fx: BoardFx, playerId: number): void {
+  fx.hop[playerId] = HOP_MS;
+  fx.squash[playerId] = 0;
 }
 
 // Project a grid cell onto the isometric canvas
@@ -28,7 +38,7 @@ export function isoPoint(col: number, row: number, originX: number, originY: num
   };
 }
 
-// Draw the 2.5D Xiangyang board, standees, dice, and particles
+// Draw the illustrated Xiangyang board, standees, dice, and particles
 export function drawBoard(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -45,7 +55,7 @@ export function drawBoard(
   ctx.fillRect(0, 0, width, height);
 
   const originX = width * 0.5;
-  const originY = height * 0.18;
+  const originY = height * 0.16;
 
   drawCourtyard(ctx, originX, originY);
 
@@ -54,8 +64,8 @@ export function drawBoard(
     drawTile(ctx, state, def.index, originX, originY);
   }
 
-  for (const player of state.players) {
-    if (!player.alive) continue;
+  const standees = state.players.filter((p) => p.alive).slice().sort((a, b) => a.position - b.position || a.id - b.id);
+  for (const player of standees) {
     drawStandee(ctx, state, player, fx, originX, originY, time);
   }
 
@@ -64,27 +74,31 @@ export function drawBoard(
   if (fx.bubble) drawBubble(ctx, state, fx, originX, originY);
 }
 
-// Soft inner courtyard with a sun and title plaque
+// Painted centerpiece inside the board loop, with a parchment fallback
 function drawCourtyard(ctx: CanvasRenderingContext2D, originX: number, originY: number): void {
   const c = isoPoint(3.5, 3.5, originX, originY);
-  ctx.fillStyle = "#E7F3C8";
+  const art = getCenterpiece();
+  ctx.save();
   ctx.beginPath();
-  ctx.ellipse(c.x, c.y + 10, 150, 78, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.ellipse(c.x, c.y + 8, 168, 92, 0, 0, Math.PI * 2);
+  ctx.clip();
+  if (art) {
+    const size = 250;
+    ctx.drawImage(art, c.x - size / 2, c.y - size / 2 + 6, size, size);
+  } else {
+    ctx.fillStyle = "#E7F3C8";
+    ctx.fillRect(c.x - 180, c.y - 100, 360, 210);
+    ctx.fillStyle = INK;
+    ctx.font = "700 22px serif";
+    ctx.textAlign = "center";
+    ctx.fillText("襄阳江湖卷", c.x, c.y + 8);
+  }
+  ctx.restore();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = "#F2B830";
   ctx.beginPath();
-  ctx.arc(c.x + 70, c.y - 36, 16, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.ellipse(c.x, c.y + 8, 168, 92, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = INK;
-  ctx.font = "700 22px serif";
-  ctx.textAlign = "center";
-  ctx.fillText("襄阳江湖卷", c.x, c.y + 8);
-  ctx.font = "12px serif";
-  ctx.fillText("晴日 · 元宝 · 江湖", c.x, c.y + 26);
 }
 
 // Extruded isometric tile with ownership strip and building
@@ -105,11 +119,14 @@ function drawTile(ctx: CanvasRenderingContext2D, state: GameState, index: number
   if (tile.owner !== null) {
     const owner = state.players[tile.owner]!;
     ctx.fillStyle = heroById(owner.heroId).color;
-    ctx.fillRect(p.x - 16, p.y + 8, 32, 5);
-    ctx.strokeRect(p.x - 16, p.y + 8, 32, 5);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 10, 16, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.stroke();
   }
 
-  if (def.kind === "property") drawBuilding(ctx, p.x, p.y - 6, tile.level, def.district ?? "A");
+  if (def.kind === "property") drawBuilding(ctx, p.x, p.y - 2, tile.level, def.district ?? "A", tile.owner !== null ? heroById(state.players[tile.owner]!.heroId).color : null);
   else drawLandmark(ctx, p.x, p.y - 4, def.kind);
 
   ctx.fillStyle = INK;
@@ -133,9 +150,32 @@ function tileColor(kind: string, district?: string): string {
   return "#F7EED8";
 }
 
-// Four stepped miniature buildings
-function drawBuilding(ctx: CanvasRenderingContext2D, x: number, y: number, level: number, district: string): void {
+// Illustrated 4-tier building, with a geometric fallback
+function drawBuilding(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  level: number,
+  district: string,
+  ownerColor: string | null,
+): void {
   if (level <= 0) return;
+  const sprite = getBuilding(level);
+  if (sprite) {
+    const h = 28 + level * 6;
+    const w = h * (sprite.naturalWidth / sprite.naturalHeight);
+    if (ownerColor) {
+      ctx.fillStyle = ownerColor;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, w * 0.38, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.drawImage(sprite, x - w / 2, y - h, w, h);
+    return;
+  }
   const color = DISTRICT_COLORS[district] ?? "#3FA37A";
   const h = 8 + level * 7;
   const w = 10 + level * 2;
@@ -152,10 +192,6 @@ function drawBuilding(ctx: CanvasRenderingContext2D, x: number, y: number, level
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  if (level >= 3) {
-    ctx.fillStyle = "#F2B830";
-    ctx.fillRect(x - 3, y - h - 12 - level, 6, 6);
-  }
 }
 
 // Corner and special-tile silhouettes
@@ -215,7 +251,7 @@ function drawLandmark(ctx: CanvasRenderingContext2D, x: number, y: number, kind:
   }
 }
 
-// Bouncy chibi standee
+// Full-body standee with idle bob, hop arc, and landing squash
 function drawStandee(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -229,33 +265,56 @@ function drawStandee(
   const p = isoPoint(def.col, def.row, originX, originY);
   const mates = state.players.filter((o) => o.alive && o.position === player.position);
   const slot = mates.findIndex((o) => o.id === player.id);
-  const bounce = Math.sin(time / 180 + player.id) * 2 + (fx.hop[player.id] ?? 0);
-  const x = p.x + (slot - (mates.length - 1) / 2) * 14;
-  const y = p.y - 18 - bounce;
+  const hopLeft = fx.hop[player.id] ?? 0;
+  const hopT = hopLeft > 0 ? 1 - hopLeft / HOP_MS : 0;
+  const arc = hopLeft > 0 ? Math.sin(hopT * Math.PI) * 18 : Math.sin(time / 280 + player.id) * 2.2;
+  const squashLeft = fx.squash[player.id] ?? 0;
+  const squash = squashLeft > 0 ? 1 + Math.sin((1 - squashLeft / SQUASH_MS) * Math.PI) * 0.16 : 1;
+  const breath = 1 + Math.sin(time / 420 + player.id) * 0.025;
+  const x = p.x + (slot - (mates.length - 1) / 2) * 16;
+  const y = p.y - 4 - arc;
   const hero = heroById(player.heroId);
-  ctx.fillStyle = "rgba(43,30,23,0.18)";
+  const sprite = getStandee(player.heroId);
+
+  ctx.fillStyle = "rgba(43,30,23,0.2)";
   ctx.beginPath();
-  ctx.ellipse(x, p.y + 2, 8, 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, p.y + 3, 12, 4, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = hero.color;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = hero.color;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(x, y, 9, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.ellipse(x, p.y + 2, 13, 5, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = "#F6D7B0";
-  ctx.beginPath();
-  ctx.arc(x, y - 8, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = INK;
-  ctx.font = "700 10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(player.name.slice(0, 1), x, y + 3);
+
+  if (sprite) {
+    const h = 54 * breath;
+    const w = h * (sprite.naturalWidth / sprite.naturalHeight);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(squash, 2 - squash);
+    ctx.drawImage(sprite, -w / 2, -h, w, h);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = hero.color;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y - 16, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#F6D7B0";
+    ctx.beginPath();
+    ctx.arc(x, y - 24, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   if (state.currentPlayer === player.id) {
     ctx.strokeStyle = "#D94436";
-    ctx.strokeRect(x - 12, y - 18, 24, 30);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, p.y + 2, 16, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 }
 
@@ -311,7 +370,7 @@ function drawBubble(ctx: CanvasRenderingContext2D, state: GameState, fx: BoardFx
   ctx.font = "12px sans-serif";
   const w = Math.min(180, ctx.measureText(text).width + 16);
   const x = p.x - w / 2;
-  const y = p.y - 62;
+  const y = p.y - 78;
   ctx.fillStyle = "#FFF8EA";
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
@@ -371,12 +430,18 @@ function shade(hex: string, amt: number): string {
   return `rgb(${r},${g},${b})`;
 }
 
-// Advance particles and hops by dt milliseconds
+// Advance particles, hops, and squash by dt milliseconds
 export function tickFx(fx: BoardFx, dt: number): void {
   fx.diceSpin += dt / 80;
   for (const id of Object.keys(fx.hop)) {
     const key = Number(id);
-    fx.hop[key] = Math.max(0, (fx.hop[key] ?? 0) - dt / 40);
+    const left = Math.max(0, (fx.hop[key] ?? 0) - dt);
+    fx.hop[key] = left;
+    if (left === 0 && (fx.squash[key] ?? 0) === 0) fx.squash[key] = SQUASH_MS;
+  }
+  for (const id of Object.keys(fx.squash)) {
+    const key = Number(id);
+    fx.squash[key] = Math.max(0, (fx.squash[key] ?? 0) - dt);
   }
   for (const pop of fx.popups) {
     pop.y -= dt / 30;
@@ -396,7 +461,7 @@ export function tickFx(fx: BoardFx, dt: number): void {
   }
 }
 
-// Spawn a silver popup near the board center-top of a tile is handled by the caller
+// Spawn a silver popup near the board
 export function pushPopup(fx: BoardFx, x: number, y: number, amount: number): void {
   fx.popups.push({
     x,

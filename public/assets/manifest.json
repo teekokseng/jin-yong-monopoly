@@ -1,0 +1,147 @@
+{
+  "heroes": {
+    "guojing": {
+      "standee": "assets/heroes/guojing.webp",
+      "standeeSize": [
+        292,
+        512
+      ],
+      "standeeBytes": 39172,
+      "portrait": "assets/heroes/guojing-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 20336
+    },
+    "huangrong": {
+      "standee": "assets/heroes/huangrong.webp",
+      "standeeSize": [
+        378,
+        512
+      ],
+      "standeeBytes": 54410,
+      "portrait": "assets/heroes/huangrong-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 23248
+    },
+    "yangguo": {
+      "standee": "assets/heroes/yangguo.webp",
+      "standeeSize": [
+        276,
+        512
+      ],
+      "standeeBytes": 32966,
+      "portrait": "assets/heroes/yangguo-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 15704
+    },
+    "linghuchong": {
+      "standee": "assets/heroes/linghuchong.webp",
+      "standeeSize": [
+        307,
+        512
+      ],
+      "standeeBytes": 48680,
+      "portrait": "assets/heroes/linghuchong-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 22678
+    },
+    "weixiaobao": {
+      "standee": "assets/heroes/weixiaobao.webp",
+      "standeeSize": [
+        334,
+        512
+      ],
+      "standeeBytes": 53852,
+      "portrait": "assets/heroes/weixiaobao-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 25420
+    },
+    "zhangwuji": {
+      "standee": "assets/heroes/zhangwuji.webp",
+      "standeeSize": [
+        327,
+        512
+      ],
+      "standeeBytes": 49332,
+      "portrait": "assets/heroes/zhangwuji-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 24696
+    },
+    "dongfang": {
+      "standee": "assets/heroes/dongfang.webp",
+      "standeeSize": [
+        391,
+        512
+      ],
+      "standeeBytes": 68774,
+      "portrait": "assets/heroes/dongfang-portrait.webp",
+      "portraitSize": [
+        256,
+        256
+      ],
+      "portraitBytes": 27656
+    }
+  },
+  "buildings": {
+    "lv1_inn": {
+      "path": "assets/buildings/lv1_inn.webp",
+      "size": [
+        312,
+        320
+      ],
+      "bytes": 27164
+    },
+    "lv2_dojo": {
+      "path": "assets/buildings/lv2_dojo.webp",
+      "size": [
+        320,
+        310
+      ],
+      "bytes": 29032
+    },
+    "lv3_bank": {
+      "path": "assets/buildings/lv3_bank.webp",
+      "size": [
+        320,
+        290
+      ],
+      "bytes": 35188
+    },
+    "lv4_hq": {
+      "path": "assets/buildings/lv4_hq.webp",
+      "size": [
+        320,
+        319
+      ],
+      "bytes": 38866
+    }
+  },
+  "board": {
+    "centerpiece": {
+      "path": "assets/board/centerpiece.webp",
+      "size": [
+        1024,
+        1024
+      ],
+      "bytes": 289478
+    }
+  },
+  "totalBytes": 926652
+}
