@@ -103,14 +103,19 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 .medallion.on .medallion-frame { filter: drop-shadow(0 0 8px #f2b830); }
-.medallion.locked img:not(.medallion-frame), .silhouette {
-  filter: grayscale(1) brightness(0.3);
-  display: grid;
-  place-items: center;
-  color: #d94436;
-  font-size: 28px;
+.medallion.locked img:not(.medallion-frame) {
+  filter: grayscale(0.25) brightness(0.9);
 }
-.medallion em { font-style: normal; color: #fff4d2; text-shadow: 0 2px 0 #2b1e17; }
+.medallion em {
+  font-style: normal;
+  color: #fff4d2;
+  background: rgba(26, 18, 12, 0.82);
+  border: 1px solid #d4a017;
+  border-radius: 999px;
+  padding: 1px 8px;
+  text-shadow: 0 1px 0 #2b1e17;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
 .seat-pills { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .seat-pill.on { background: linear-gradient(#d94436, #9b1d1d); color: #fff4d2; }
 .spotlight {

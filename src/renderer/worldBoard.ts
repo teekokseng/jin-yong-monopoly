@@ -105,6 +105,7 @@ export class WorldBoard {
   coins = new YuanbaoShowerSystem(this.assets);
   guojingPose: GuojingPose = "idle";
   guojingPoseMs = 0;
+  guojingBubble = "";
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -218,9 +219,10 @@ export class WorldBoard {
   }
 
   // Flash 郭靖's comic pose for the review slice and live events
-  flashGuojingReaction(pose: GuojingPose, durationMs = 1200): void {
+  flashGuojingReaction(pose: GuojingPose, durationMs = 1500): void {
     this.guojingPose = pose;
     this.guojingPoseMs = durationMs;
+    this.guojingBubble = pose === "happy" ? "痛快！" : pose === "shocked" ? "不好！" : pose === "dizzy" ? "晕乎乎…" : "";
   }
 
   // Map a gameplay beat onto 郭靖's happy, shocked, or dizzy cell
@@ -270,7 +272,10 @@ export class WorldBoard {
     this.coins.update(dtMs, mult);
     if (this.guojingPoseMs > 0) {
       this.guojingPoseMs = Math.max(0, this.guojingPoseMs - dtMs * mult);
-      if (this.guojingPoseMs === 0) this.guojingPose = "idle";
+      if (this.guojingPoseMs === 0) {
+        this.guojingPose = "idle";
+        this.guojingBubble = "";
+      }
     }
     this.tickFx(dt);
     this.tickCamera(state, dt, viewW, viewH);
@@ -309,7 +314,8 @@ export class WorldBoard {
     if (this.camera.overview) {
       this.camera.x += (WORLD_W / 2 - this.camera.x) * Math.min(1, dt * 6);
       this.camera.y += (WORLD_H / 2 - this.camera.y) * Math.min(1, dt * 6);
-      this.camera.zoom += (Math.min(viewW / WORLD_W, viewH / WORLD_H) - this.camera.zoom) * Math.min(1, dt * 6);
+      this.camera.zoom += (Math.max(viewW / WORLD_W, viewH / WORLD_H) - this.camera.zoom) * Math.min(1, dt * 6);
+      this.clampCamera(viewW, viewH);
       return;
     }
     const actor = this.actors.get(String(state.currentPlayer));
@@ -318,6 +324,19 @@ export class WorldBoard {
     this.camera.x += (tx - this.camera.x) * Math.min(1, dt * 5);
     this.camera.y += (ty - this.camera.y) * Math.min(1, dt * 5);
     this.camera.zoom += (1.45 - this.camera.zoom) * Math.min(1, dt * 4);
+    this.clampCamera(viewW, viewH);
+  }
+
+  // Keep the painted map covering the viewport with no dark void outside its edges
+  clampCamera(viewW: number, viewH: number): void {
+    const fill = Math.max(viewW / WORLD_W, viewH / WORLD_H);
+    if (this.camera.zoom < fill) this.camera.zoom = fill;
+    const halfW = viewW / (2 * this.camera.zoom);
+    const halfH = viewH / (2 * this.camera.zoom);
+    if (halfW * 2 >= WORLD_W) this.camera.x = WORLD_W / 2;
+    else this.camera.x = Math.min(WORLD_W - halfW, Math.max(halfW, this.camera.x));
+    if (halfH * 2 >= WORLD_H) this.camera.y = WORLD_H / 2;
+    else this.camera.y = Math.min(WORLD_H - halfH, Math.max(halfH, this.camera.y));
   }
 
   // Draw the painted town, roads, buildings, and bouncing heroes
@@ -341,12 +360,13 @@ export class WorldBoard {
     this.drawRoadItems(ctx, state);
     this.drawForkArrows(ctx, state);
     this.drawActor(ctx, this.monk, state, true);
-    for (const player of state.players) {
-      if (!player.alive) continue;
+    const drawOrder = state.players.filter((player) => player.alive).slice().sort((a, b) => Number(a.id === state.currentPlayer) - Number(b.id === state.currentPlayer));
+    for (const player of drawOrder) {
       const actor = this.actors.get(String(player.id));
       if (actor) this.drawActor(ctx, actor, state, false);
       if (player.cloneTurns > 0 && actor) this.drawClone(ctx, actor);
     }
+    this.drawGuojingBubble(ctx, state);
     this.drawFx(ctx);
     ctx.restore();
   }
@@ -517,6 +537,30 @@ export class WorldBoard {
     ctx.scale(rig.scaleX * flip, rig.scaleY);
     ctx.globalAlpha = rig.alpha;
     ctx.drawImage(sheet, col * 256, row * 256, 256, 256, -size * 0.5, -size * 0.96, size, size);
+    ctx.restore();
+  }
+
+  // Speech bubble above 郭靖 while a reaction pose is showing
+  drawGuojingBubble(ctx: CanvasRenderingContext2D, state: GameState): void {
+    if (!this.guojingBubble) return;
+    const hero = state.players.find((seat) => seat.heroId === "guojing" && seat.alive);
+    const actor = hero ? this.actors.get(String(hero.id)) : undefined;
+    if (!actor) return;
+    const x = actor.rig.x + actor.animator.crowd.x;
+    const y = actor.rig.y + actor.animator.crowd.y - actor.rig.jumpZ - 92;
+    ctx.save();
+    ctx.font = "bold 14px serif";
+    ctx.textAlign = "center";
+    const w = Math.max(54, ctx.measureText(this.guojingBubble).width + 16);
+    ctx.fillStyle = "#fff8ea";
+    ctx.strokeStyle = "#7a4a22";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 18, w, 24, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#2b1e17";
+    ctx.fillText(this.guojingBubble, x, y);
     ctx.restore();
   }
 

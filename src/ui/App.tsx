@@ -183,10 +183,10 @@ function TitleScreen({
                 }}
               >
                 <span className="medallion-face">
-                  {locked ? <span className="silhouette">针</span> : <img src={portraitUrl(entry.id)} alt={entry.name} />}
+                  <img src={portraitUrl(entry.id)} alt={entry.name} />
                   <img className="medallion-frame" src={medallionFrameUrl()} alt="" />
                 </span>
-                <em>{locked ? "东方不败" : entry.name}</em>
+                <em>{entry.name}</em>
               </button>
             );
           })}
@@ -217,7 +217,7 @@ function TitleScreen({
         </div>
       </div>
       <button className="start-seal" style={{ backgroundImage: "url(" + startSealUrl() + ")" }} onClick={startMatchNow}>
-        <b>开始闯荡</b>
+        <b>踏入江湖</b>
         <small>Start · Enter</small>
       </button>
     </div>
@@ -249,6 +249,7 @@ function GameScreen({
   const [chestPick, setChestPick] = useState<number | null>(null);
   const [stamp, setStamp] = useState(false);
   const [demo, setDemo] = useState<"chest" | "mini" | null>(null);
+  const [dicePick, setDicePick] = useState(false);
   const player = state.players[state.currentPlayer]!;
   const humanTurn = !player.isAI && state.phase !== "GAME_OVER";
 
@@ -257,10 +258,24 @@ function GameScreen({
 
   // Dispatch a command, play juice, and keep React state in sync
   function dispatch(cmd: GameCommand) {
-    const result = applyCommand(stateRef.current, cmd);
+    let result = applyCommand(stateRef.current, cmd);
     if (result.events.some((event) => event.type === "reject")) {
       soundEngine.play("debuff_trigger");
       return;
+    }
+    const opener = result.state.players[result.state.currentPlayer];
+    if (
+      result.state.phase === "AWAITING_DIRECTION" &&
+      result.state.pending?.kind === "direction" &&
+      opener &&
+      opener.nodeId === "M0" &&
+      opener.turnsTaken === 0 &&
+      result.state.pending.choices.includes("M1")
+    ) {
+      const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: "M1" });
+      if (!walked.events.some((event) => event.type === "reject")) {
+        result = { state: walked.state, events: result.events.concat(walked.events) };
+      }
     }
     for (const event of result.events) soundEngine.playEvent(event.type);
     boardRef.current.sync(result.state, result.events);
@@ -361,6 +376,7 @@ function GameScreen({
     setRolling(true);
     soundEngine.play("dice_roll");
     window.setTimeout(() => setRolling(false), 420);
+    setDicePick(false);
     dispatch({ type: "ROLL_DICE", cheatSteps: steps });
   }
 
@@ -368,7 +384,7 @@ function GameScreen({
   function useBagItem(itemId: ItemId) {
     const def = itemById(itemId);
     if (def.needsTarget === "none") dispatch({ type: "USE_ITEM", itemId });
-    else if (def.needsTarget === "dice") dispatch({ type: "USE_ITEM", itemId, chosenSteps: 6 });
+    else if (def.needsTarget === "dice") setDicePick(true);
     else setTargetItem(itemId);
   }
 
@@ -428,9 +444,9 @@ function GameScreen({
         >
           试看技能
         </button>
-        <button onClick={() => boardRef.current.flashGuojingReaction("happy")}>试看喜</button>
-        <button onClick={() => boardRef.current.flashGuojingReaction("shocked")}>试看惊</button>
-        <button onClick={() => boardRef.current.flashGuojingReaction("dizzy")}>试看晕</button>
+        <button onClick={() => boardRef.current.flashGuojingReaction("happy", 1500)}>试看喜</button>
+        <button onClick={() => boardRef.current.flashGuojingReaction("shocked", 1500)}>试看惊</button>
+        <button onClick={() => boardRef.current.flashGuojingReaction("dizzy", 1500)}>试看晕</button>
       </div>
 
       {state.players.map((seat, index) => (
@@ -474,13 +490,28 @@ function GameScreen({
         </button>
       </div>
 
-      {state.stepControl && humanTurn && state.phase === "PRE_ROLL" ? (
+      {(state.stepControl || dicePick) && humanTurn && state.phase === "PRE_ROLL" ? (
         <div className="step-strip">
+          <b>控步骰</b>
           {[1, 2, 3, 4, 5, 6].map((n) => (
-            <button key={n} className="seal-btn" onClick={() => roll(n)}>
+            <button
+              key={n}
+              className="seal-btn"
+              onClick={() => {
+                if (dicePick) {
+                  dispatch({ type: "USE_ITEM", itemId: "control_dice", chosenSteps: n });
+                  setDicePick(false);
+                } else roll(n);
+              }}
+            >
               {n}
             </button>
           ))}
+          {dicePick ? (
+            <button className="seal-btn" onClick={() => setDicePick(false)}>
+              作罢
+            </button>
+          ) : null}
         </div>
       ) : null}
 

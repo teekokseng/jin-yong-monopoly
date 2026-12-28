@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Expression, HeroId, ItemId, PlayerState } from "../engine/types.ts";
-import { imageFailed, itemUrl, markImageFailed, numberedItemUrl, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
+import { imageFailed, itemUrl, markImageFailed, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
 
 const SKIN = "#F6D7B0";
 const INK = "#2B1E17";
@@ -212,7 +212,6 @@ export function ItemGlyph({ id }: { id: string }) {
       onError={(event) => {
         const img = event.currentTarget;
         if (img.src.indexOf("/assets/items/") < 0) img.src = "/assets/items/" + itemId + ".webp";
-        else img.src = numberedItemUrl(itemId);
       }}
     />
   );

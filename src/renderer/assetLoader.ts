@@ -305,7 +305,7 @@ export function preloadAssets(): Promise<void> {
     "/assets/buildings/lv3_bank.webp",
     "/assets/buildings/lv4_hq.webp",
     "/assets/buildings/lv5_statue.webp",
-    ...ITEM_IDS.flatMap((id) => [itemUrl(id), uiItemUrl(id), numberedItemUrl(id)]),
+    ...ITEM_IDS.flatMap((id) => [itemUrl(id), "/assets/items/" + id + ".webp"]),
   ];
   preloadPromise = Promise.all([loadBoardManifest(), ...urls.map(loadOne)]).then(() => undefined);
   return preloadPromise;
@@ -354,5 +354,5 @@ export function getGuojingSheet(): HTMLImageElement | null {
 }
 
 export function getItemIcon(itemId: ItemId): HTMLImageElement | null {
-  return getImage(itemUrl(itemId)) ?? getImage(uiItemUrl(itemId)) ?? getImage(numberedItemUrl(itemId));
+  return getImage(itemUrl(itemId)) ?? getImage(uiItemUrl(itemId)) ?? getImage("/assets/items/" + itemId + ".webp");
 }
