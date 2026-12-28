@@ -1,4 +1,4 @@
-import { TILE_SIZE, WORLD_H, WORLD_W, clamp } from "../world/tilemap.ts";
+import { MAP_ZOOM, WORLD_H, WORLD_W, clamp } from "../world/tilemap.ts";
 
 export interface FollowCamera {
   x: number;
@@ -14,12 +14,11 @@ export function makeFollowCamera(targetX: number, targetY: number): FollowCamera
   return { x: targetX, y: targetY, scale: 1, overview: false, dragX: 0, dragY: 0 };
 }
 
-// Responsive cartoon zoom that keeps about 12×7 tiles on screen
+// Zoomed-in follow scale that still covers the viewport with painted map
 export function cartoonScale(viewW: number, viewH: number, overview: boolean): number {
-  const tight = Math.max(viewW / (12 * TILE_SIZE), viewH / (7.2 * TILE_SIZE));
-  if (!overview) return tight;
-  const wide = Math.max(viewW / WORLD_W, viewH / WORLD_H);
-  return Math.max(wide, tight * 0.72);
+  const fill = Math.max(viewW / WORLD_W, viewH / WORLD_H);
+  if (overview) return fill;
+  return Math.max(MAP_ZOOM, fill);
 }
 
 // Critically damped follow, then clamp so the viewport never leaves the town
@@ -40,7 +39,7 @@ export function tickFollowCamera(
   clampCamera(camera, viewW, viewH);
 }
 
-// Keep the camera window strictly inside the 2304×1536 town
+// Keep the camera window strictly inside the 1280×720 painted town
 export function clampCamera(camera: FollowCamera, viewW: number, viewH: number): void {
   const halfW = viewW / (2 * camera.scale);
   const halfH = viewH / (2 * camera.scale);

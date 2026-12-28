@@ -1,24 +1,8 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
+import { hopDistance } from "../engine/graph.ts";
 import { soundEngine } from "../audio/soundEngine.ts";
-import {
-  GRID_COLS,
-  GRID_ROWS,
-  PALETTE,
-  TILE_SIZE,
-  WORLD_H,
-  WORLD_W,
-  cellFoot,
-  hasTree,
-  houseLots,
-  houseUrl,
-  landmarkUrl,
-  nodeCell,
-  nodeWorld,
-  roofColor,
-  tileGlyph,
-  tileKind,
-} from "../world/tilemap.ts";
+import { WORLD_H, WORLD_W, nodeWorld, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
   forkArrowUrl,
@@ -26,6 +10,7 @@ import {
   getItemIcon,
   getSaodiseng,
   getStandee,
+  getWorldMap,
   yuanbaoStripUrl,
 } from "./assetLoader.ts";
 import {
@@ -89,6 +74,7 @@ export class WorldBoard {
   guojingBubble = "";
   landPopup = "";
   landPopupMs = 0;
+  hopPreview: string[] = [];
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -139,6 +125,9 @@ export class WorldBoard {
       actor.animator.cloneSplit = player.cloneTurns > 0;
       const hops = events.filter((event) => event.type === "TILE_HOP" && event.playerId === player.id);
       if (hops.length > 0) {
+        if (player.id === state.currentPlayer) {
+          this.hopPreview = hops.map((hop) => hop.nodeId ?? player.nodeId);
+        }
         let fromId = actor.nodeId;
         let prevId: string | null = null;
         for (let i = 0; i < hops.length; i++) {
@@ -281,6 +270,8 @@ export class WorldBoard {
     }
     if (this.landPopupMs > 0) this.landPopupMs = Math.max(0, this.landPopupMs - dtMs);
     this.tickFx(dt);
+    const walker = this.actors.get(String(state.currentPlayer));
+    if (!walker?.animator.busy) this.hopPreview = [];
     this.tickCamera(state, dt, viewW, viewH);
   }
 
@@ -321,10 +312,10 @@ export class WorldBoard {
     this.camera.zoom = this.camera.scale;
   }
 
-  // Draw the bright tile town, houses, and bouncing heroes
+  // Draw the painted 襄阳古镇, overlays, and bouncing heroes
   draw(ctx: CanvasRenderingContext2D, state: GameState, viewW: number, viewH: number): void {
     ctx.clearRect(0, 0, viewW, viewH);
-    ctx.fillStyle = PALETTE.grassBase;
+    ctx.fillStyle = "#7EC8A0";
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.save();
     const shakeX = this.fx.shake > 0 ? (Math.random() - 0.5) * 8 : 0;
@@ -343,177 +334,83 @@ export class WorldBoard {
     ctx.restore();
   }
 
-  // Paint every grass, road, and golden step cell
+  // Draw the hand-painted town, then only light interactive overlays
   drawTown(ctx: CanvasRenderingContext2D, state: GameState): void {
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
-        const kind = tileKind(c, r);
-        const x = c * TILE_SIZE;
-        const y = r * TILE_SIZE;
-        if (kind === "valley") ctx.fillStyle = (c + r) % 2 === 0 ? "#6B4C7A" : "#7A5888";
-        else if (kind === "heaven") ctx.fillStyle = (c + r) % 2 === 0 ? "#F6E7A8" : "#FFE9A0";
-        else if (kind === "courtyard") ctx.fillStyle = "#D9C7A2";
-        else if (kind === "cobble" || kind === "gold") ctx.fillStyle = PALETTE.flagstone;
-        else ctx.fillStyle = (c + r) % 2 === 0 ? PALETTE.grassBase : PALETTE.grassHighlight;
-        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-        if (kind === "grass" || kind === "lot") {
-          ctx.fillStyle = PALETTE.grassShadow;
-          ctx.fillRect(x + 10, y + 18, 4, 4);
-          ctx.fillRect(x + 62, y + 54, 3, 3);
-        }
-        if (kind === "cobble" || kind === "gold") this.drawFlagstone(ctx, c, r);
-        if (hasTree(c, r)) this.drawTree(ctx, x + TILE_SIZE * 0.5, y + TILE_SIZE * 0.78);
-      }
-    }
-    for (const node of MAP_V2) this.drawGoldStep(ctx, node.id, state);
-    for (const lot of houseLots()) this.drawHouse(ctx, lot.nodeId, lot.c, lot.r, state);
-    for (const node of MAP_V2) {
-      if (node.type === "property") continue;
-      const url = landmarkUrl(node.id);
-      if (!url) continue;
-      const img = getImage(url);
-      const cell = nodeCell(node.id);
-      const foot = cellFoot(cell.c, Math.max(0, cell.r - 1));
-      if (img) ctx.drawImage(img, foot.x - 46, foot.y - 84, 92, 92);
+    const map = getWorldMap() ?? getImage(xiangyangMapUrl());
+    if (map) ctx.drawImage(map, 0, 0, WORLD_W, WORLD_H);
+    this.drawStepOverlays(ctx, state);
+    for (const prop of state.properties) {
+      if (prop.owner === null) continue;
+      this.drawOwnerBanner(ctx, prop.nodeId, prop.owner, prop.level);
     }
     if (state.roadblockNode) {
       const pos = nodeWorld(state.roadblockNode);
       const block = getImage("/assets/board/pickup-roadblock.webp");
-      if (block) ctx.drawImage(block, pos.x - 18, pos.y - 28, 36, 36);
+      if (block) ctx.drawImage(block, pos.x - 14, pos.y - 22, 28, 28);
     }
   }
 
-  // True when a neighbor cell continues the flagstone street
-  streetNeighbor(c: number, r: number): boolean {
-    if (c < 0 || r < 0 || c >= GRID_COLS || r >= GRID_ROWS) return false;
-    const kind = tileKind(c, r);
-    return kind === "cobble" || kind === "gold";
-  }
-
-  // Sunlit 青石板 slabs, mortar joints, and carved curbs on one street cell
-  drawFlagstone(ctx: CanvasRenderingContext2D, c: number, r: number): void {
-    const x = c * TILE_SIZE;
-    const y = r * TILE_SIZE;
-    const slabs = [
-      { x: 3, y: 3, w: 44, h: 44 },
-      { x: 49, y: 3, w: 44, h: 44 },
-      { x: 3, y: 49, w: 44, h: 44 },
-      { x: 49, y: 49, w: 44, h: 44 },
-    ];
-    ctx.fillStyle = PALETTE.flagstoneMortar;
-    ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-    for (let i = 0; i < slabs.length; i++) {
-      const slab = slabs[i]!;
-      const tone = (c + r + i) % 3;
-      ctx.fillStyle = tone === 0 ? PALETTE.flagstone : tone === 1 ? PALETTE.flagstoneAlt : PALETTE.flagstoneSlab;
-      ctx.fillRect(x + slab.x, y + slab.y, slab.w, slab.h);
-      ctx.fillStyle = "#EFE6D2";
-      ctx.fillRect(x + slab.x, y + slab.y, slab.w, 3);
-    }
-    ctx.fillStyle = PALETTE.flagstoneCurb;
-    if (!this.streetNeighbor(c, r - 1)) ctx.fillRect(x, y, TILE_SIZE, 5);
-    if (!this.streetNeighbor(c, r + 1)) ctx.fillRect(x, y + TILE_SIZE - 5, TILE_SIZE, 5);
-    if (!this.streetNeighbor(c - 1, r)) ctx.fillRect(x, y, 5, TILE_SIZE);
-    if (!this.streetNeighbor(c + 1, r)) ctx.fillRect(x + TILE_SIZE - 5, y, 5, TILE_SIZE);
-  }
-
-  // Carved 金纹方砖 stepping slab with a golden border and corner marks
-  drawGoldStep(ctx: CanvasRenderingContext2D, nodeId: string, state: GameState): void {
-    const cell = nodeCell(nodeId);
-    const x = cell.c * TILE_SIZE + 6;
-    const y = cell.r * TILE_SIZE + 6;
-    const size = TILE_SIZE - 12;
-    ctx.fillStyle = PALETTE.flagstoneAlt;
-    ctx.fillRect(x - 2, y - 2, size + 4, size + 4);
-    ctx.fillStyle = PALETTE.stepTileFill;
-    ctx.strokeStyle = PALETTE.stepTileInk;
+  // Golden pulse on the landing tile and reachable dice-step previews
+  drawStepOverlays(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const active = state.players[state.currentPlayer];
+    if (!active) return;
+    const actor = this.actors.get(String(active.id));
+    const pulse = 0.45 + 0.35 * Math.sin(this.time * 5);
+    const land = actor ? { x: actor.rig.x, y: actor.rig.y } : nodeWorld(active.nodeId);
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 213, 79, " + pulse + ")";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(x, y, size, size, 6);
-    ctx.fill();
+    ctx.ellipse(land.x, land.y + 2, 16, 9, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = PALETTE.stepTileBorder;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(x + 6, y + 6, size - 12, size - 12);
-    ctx.fillStyle = "#FFF3B0";
-    ctx.fillRect(x + 10, y + 10, size - 20, 6);
-    ctx.fillStyle = "#C97A16";
-    ctx.fillRect(x + 10, y + size - 14, size - 20, 4);
-    ctx.fillStyle = PALETTE.stepTileBorder;
-    const corners = [
-      [x + 12, y + 12],
-      [x + size - 12, y + 12],
-      [x + 12, y + size - 12],
-      [x + size - 12, y + size - 12],
-    ];
-    for (const corner of corners) {
-      ctx.beginPath();
-      ctx.arc(corner[0]!, corner[1]!, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.restore();
+    const previewIds = new Set(this.hopPreview);
+    const reach = Math.max(state.remainingSteps, 0);
+    if (previewIds.size === 0 && reach > 0) {
+      for (const node of MAP_V2) {
+        if (node.zone !== active.zone) continue;
+        const dist = hopDistance(active.nodeId, node.id);
+        if (dist > 0 && dist <= reach) previewIds.add(node.id);
+      }
     }
-    ctx.fillStyle = PALETTE.stepTileCenterDot;
-    ctx.beginPath();
-    ctx.arc(x + size / 2, y + size / 2, 5, 0, Math.PI * 2);
-    ctx.fill();
-    const node = nodeById(nodeId);
-    const glyph = tileGlyph(node);
-    if (glyph) {
-      ctx.fillStyle = PALETTE.stepTileInk;
-      ctx.font = "bold 13px serif";
-      ctx.textAlign = "center";
-      ctx.fillText(glyph, x + size / 2, y + size - 12);
-    }
-    const pouch = state.pouches.some((entry) => entry.nodeId === nodeId);
-    if (pouch) {
-      const coin = getImage(yuanbaoStripUrl());
-      const frame = Math.floor(this.time * 10) % 8;
-      if (coin) ctx.drawImage(coin, frame * 64, 0, 64, 64, x + size / 2 - 16, y + 10, 32, 32);
-    }
-  }
-
-  // Bright house sprite parked on the lot beside its tile
-  drawHouse(ctx: CanvasRenderingContext2D, nodeId: string, c: number, r: number, state: GameState): void {
-    const prop = state.properties.find((entry) => entry.nodeId === nodeId);
-    const owner = prop?.owner ?? null;
-    const img = getImage(houseUrl(owner, nodeId));
-    const foot = cellFoot(c, r);
-    const size = 118;
-    if (img) ctx.drawImage(img, foot.x - size / 2, foot.y - size + 8, size, size);
-    else {
-      ctx.fillStyle = roofColor(owner);
-      ctx.fillRect(foot.x - 28, foot.y - 52, 56, 48);
-    }
-    if (owner !== null) {
-      ctx.fillStyle = roofColor(owner);
-      ctx.strokeStyle = PALETTE.stepTileInk;
+    for (const nodeId of previewIds) {
+      const pos = nodeWorld(nodeId);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 243, 176, 0.55)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(foot.x + 28, foot.y - 78);
-      ctx.lineTo(foot.x + 28, foot.y - 48);
+      ctx.ellipse(pos.x, pos.y + 2, 12, 7, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(foot.x + 28, foot.y - 78);
-      ctx.lineTo(foot.x + 48, foot.y - 70);
-      ctx.lineTo(foot.x + 28, foot.y - 62);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      ctx.restore();
     }
   }
 
-  // Small cartoon tree on open grass
-  drawTree(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    ctx.fillStyle = "#8A5A2A";
-    ctx.fillRect(x - 4, y - 18, 8, 18);
-    ctx.fillStyle = "#2E9E44";
+  // Owner clan flag and level stars at the painted building anchor
+  drawOwnerBanner(ctx: CanvasRenderingContext2D, nodeId: string, ownerId: number, level: number): void {
+    const anchor = plotAnchorWorld(nodeId);
+    const color = roofColor(ownerId);
+    ctx.save();
+    ctx.strokeStyle = "#2B1E17";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x, y - 28, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#3CB85A";
+    ctx.moveTo(anchor.x, anchor.y);
+    ctx.lineTo(anchor.x, anchor.y - 22);
+    ctx.stroke();
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x - 8, y - 22, 10, 0, Math.PI * 2);
-    ctx.arc(x + 9, y - 24, 11, 0, Math.PI * 2);
+    ctx.moveTo(anchor.x, anchor.y - 22);
+    ctx.lineTo(anchor.x + 16, anchor.y - 16);
+    ctx.lineTo(anchor.x, anchor.y - 10);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    if (level > 0) {
+      ctx.fillStyle = "#FFF8D6";
+      ctx.font = "bold 11px serif";
+      ctx.textAlign = "left";
+      ctx.fillText("★".repeat(Math.max(1, Math.min(5, level))), anchor.x + 2, anchor.y + 12);
+    }
+    ctx.restore();
   }
 
   // Y-sort houses' neighbors with heroes, then draw the active walker last
@@ -541,7 +438,7 @@ export class WorldBoard {
     const img = getSaodiseng();
     const rig = this.monk.rig;
     drawTileShadow(ctx, rig.x, rig.y, 1);
-    if (img) ctx.drawImage(img, rig.x - 28, rig.y - 70, 56, 72);
+    if (img) ctx.drawImage(img, rig.x - 20, rig.y - 52, 40, 52);
   }
 
   // Bobbing road 秘籍 and silver pouches
@@ -555,6 +452,12 @@ export class WorldBoard {
       ctx.shadowBlur = 12;
       if (pickup) ctx.drawImage(pickup, pos.x - 16, pos.y - 46 + bob, 32, 32);
       ctx.restore();
+    }
+    for (const pouch of state.pouches) {
+      const pos = nodeWorld(pouch.nodeId);
+      const coin = getImage(yuanbaoStripUrl());
+      const frame = Math.floor(this.time * 10) % 8;
+      if (coin) ctx.drawImage(coin, frame * 64, 0, 64, 64, pos.x - 14, pos.y - 28, 28, 28);
     }
   }
 

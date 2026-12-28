@@ -35,7 +35,7 @@ export function drawTileShadow(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.save();
   ctx.fillStyle = "rgba(43, 30, 23, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(x, y + 2, 22 * scale, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 2, 16 * scale, 6 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -54,7 +54,7 @@ export function drawGuojingSprite(
   if (!sheet) return false;
   const col = walking ? Math.floor(time * GUOJING_SHEET.walkFps) % 4 : GUOJING_SHEET.reactionCol[pose];
   const row = walking ? GUOJING_SHEET.walkRow : GUOJING_SHEET.reactionRow;
-  const size = 92;
+  const size = 64;
   const flip = faceDx > 0 ? -1 : 1;
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
@@ -92,7 +92,7 @@ export function drawStandeeSprite(
   const y = rig.y + offset.y;
   drawTileShadow(ctx, x, y, rig.shadowScale);
   if (!img) return;
-  const h = 88;
+  const h = 62;
   const w = h * (img.width / Math.max(1, img.height));
   const flip = faceDx > 0 ? -1 : 1;
   ctx.save();

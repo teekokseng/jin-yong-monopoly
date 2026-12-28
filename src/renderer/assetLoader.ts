@@ -160,7 +160,7 @@ export function boardBuildingUrl(level: number): string {
 
 // Painted town map aligned to the 36-node graph
 export function worldMapUrl(): string {
-  return "/assets/board/town-map-v2.webp";
+  return "/assets/maps/xiangyang-map-v3-concept.webp";
 }
 
 // Roaming 扫地僧 sprite
@@ -353,8 +353,9 @@ export function getBuilding(level: number): HTMLImageElement | null {
   return getImage(boardBuildingUrl(level)) ?? getImage(buildingUrl(Math.max(1, level)));
 }
 
+// Decoded 襄阳古镇 painting, or null while it is still loading
 export function getWorldMap(): HTMLImageElement | null {
-  return getImage(worldMapUrl()) ?? getImage("/assets/board/world-map-v2.webp");
+  return getImage(worldMapUrl());
 }
 
 export function getSaodiseng(): HTMLImageElement | null {
