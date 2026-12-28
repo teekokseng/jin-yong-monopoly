@@ -25,6 +25,44 @@ export function cartoonScale(viewW: number, viewH: number, overview: boolean): n
   return Math.max(MAP_ZOOM, fill);
 }
 
+// Spec follow pan: 72px deadzone, exponential damping, and a clamped map window
+export function updateCamera(
+  cam: { x: number; y: number; zoom: number },
+  focus: { x: number; y: number },
+  mapW: number,
+  mapH: number,
+  viewW: number,
+  viewH: number,
+  dtSec: number,
+  deadzonePx = 72,
+): void {
+  const halfW = viewW / (2 * cam.zoom);
+  const halfH = viewH / (2 * cam.zoom);
+  const minX = Math.min(halfW, mapW / 2);
+  const maxX = Math.max(mapW - halfW, mapW / 2);
+  const minY = Math.min(halfH, mapH / 2);
+  const maxY = Math.max(mapH - halfH, mapH / 2);
+
+  let desiredX = cam.x;
+  let desiredY = cam.y;
+  if (Math.abs(focus.x - cam.x) > deadzonePx) {
+    desiredX = focus.x - Math.sign(focus.x - cam.x) * deadzonePx;
+  }
+  if (Math.abs(focus.y - cam.y) > deadzonePx) {
+    desiredY = focus.y - Math.sign(focus.y - cam.y) * deadzonePx;
+  }
+  desiredX = Math.max(minX, Math.min(maxX, desiredX));
+  desiredY = Math.max(minY, Math.min(maxY, desiredY));
+
+  const step = Math.min(dtSec, 0.05);
+  const alpha = 1 - Math.exp(-7 * step);
+  const maxDelta = 900 * step;
+  const dx = Math.max(-maxDelta, Math.min(maxDelta, (desiredX - cam.x) * alpha));
+  const dy = Math.max(-maxDelta, Math.min(maxDelta, (desiredY - cam.y) * alpha));
+  cam.x = Math.max(minX, Math.min(maxX, cam.x + dx));
+  cam.y = Math.max(minY, Math.min(maxY, cam.y + dy));
+}
+
 // Damped follow with a center deadzone, a pan-speed cap, and no dark void
 export function tickFollowCamera(
   camera: FollowCamera,
@@ -41,18 +79,10 @@ export function tickFollowCamera(
 
   const focusX = targetX + camera.dragX;
   const focusY = targetY + camera.dragY;
-  let desiredX = camera.x;
-  let desiredY = camera.y;
-  const dead = camera.overview ? 0 : DEADZONE_PX;
-  if (Math.abs(focusX - camera.x) > dead) desiredX = focusX - Math.sign(focusX - camera.x) * dead;
-  if (Math.abs(focusY - camera.y) > dead) desiredY = focusY - Math.sign(focusY - camera.y) * dead;
-
-  const alpha = 1 - Math.exp(-DAMPING * step);
-  const maxDelta = MAX_PAN * step;
-  const dx = clamp((desiredX - camera.x) * alpha, -maxDelta, maxDelta);
-  const dy = clamp((desiredY - camera.y) * alpha, -maxDelta, maxDelta);
-  camera.x += dx;
-  camera.y += dy;
+  const pan = { x: camera.x, y: camera.y, zoom: camera.scale };
+  updateCamera(pan, { x: focusX, y: focusY }, WORLD_W, WORLD_H, viewW, viewH, step, camera.overview ? 0 : DEADZONE_PX);
+  camera.x = pan.x;
+  camera.y = pan.y;
   clampCamera(camera, viewW, viewH);
 }
 

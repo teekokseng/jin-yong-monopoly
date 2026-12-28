@@ -1,8 +1,8 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
-import { getGuojingSheet, getStandee } from "./assetLoader.ts";
+import { getHeroSheet, getStandee, hasHeroSheet } from "./assetLoader.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
-export const GUOJING_SHEET = {
+export const HERO_4DIR_SHEET = {
   cellW: 256,
   cellH: 256,
   walkSwRow: 0,
@@ -14,9 +14,16 @@ export const GUOJING_SHEET = {
   reactionCol: { idle: 0, happy: 1, shocked: 2, dizzy: 3 } as Record<Expression, number>,
 };
 
+export const GUOJING_SHEET = HERO_4DIR_SHEET;
+
 // Walk row and mirror for a 4-diagonal step: SW/SE on row 0, NW/NE on row 1
+export function heroWalkFacing(dx: number, dy: number): { row: number; flip: boolean } {
+  return { row: dy < 0 ? HERO_4DIR_SHEET.walkNwRow : HERO_4DIR_SHEET.walkSwRow, flip: dx > 0 };
+}
+
+// Walk row and mirror for 郭靖, same 4-diagonal sheet layout
 export function guojingWalkFacing(dx: number, dy: number): { row: number; flip: boolean } {
-  return { row: dy < 0 ? GUOJING_SHEET.walkNwRow : GUOJING_SHEET.walkSwRow, flip: dx > 0 };
+  return heroWalkFacing(dx, dy);
 }
 
 const IDLE_FAN = [
@@ -63,9 +70,10 @@ export function drawFootRing(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 }
 
-// Draw 郭靖 from the 4×3 sheet: diagonal walk rows, then front reactions
-export function drawGuojingSprite(
+// Draw a 4×3 hero sheet: diagonal walk rows, then front reactions
+export function drawHero4DirSprite(
   ctx: CanvasRenderingContext2D,
+  heroId: HeroId,
   rig: SpriteMotionState,
   faceDx: number,
   faceDy: number,
@@ -75,11 +83,12 @@ export function drawGuojingSprite(
   offset: { x: number; y: number },
   active = false,
 ): boolean {
-  const sheet = getGuojingSheet();
+  if (!hasHeroSheet(heroId)) return false;
+  const sheet = getHeroSheet(heroId);
   if (!sheet) return false;
-  const facing = guojingWalkFacing(faceDx, faceDy);
-  const col = walking ? Math.floor(time * GUOJING_SHEET.walkFps) % 4 : GUOJING_SHEET.reactionCol[pose];
-  const row = walking ? facing.row : GUOJING_SHEET.reactionRow;
+  const facing = heroWalkFacing(faceDx, faceDy);
+  const col = walking ? Math.floor(time * HERO_4DIR_SHEET.walkFps) % 4 : HERO_4DIR_SHEET.reactionCol[pose];
+  const row = walking ? facing.row : HERO_4DIR_SHEET.reactionRow;
   const size = 64;
   const flip = walking && facing.flip ? -1 : 1;
   const x = rig.x + offset.x;
@@ -93,17 +102,32 @@ export function drawGuojingSprite(
   ctx.globalAlpha = rig.alpha;
   ctx.drawImage(
     sheet,
-    col * GUOJING_SHEET.cellW,
-    row * GUOJING_SHEET.cellH,
-    GUOJING_SHEET.cellW,
-    GUOJING_SHEET.cellH,
-    -size * GUOJING_SHEET.anchorX,
-    -size * GUOJING_SHEET.anchorY,
+    col * HERO_4DIR_SHEET.cellW,
+    row * HERO_4DIR_SHEET.cellH,
+    HERO_4DIR_SHEET.cellW,
+    HERO_4DIR_SHEET.cellH,
+    -size * HERO_4DIR_SHEET.anchorX,
+    -size * HERO_4DIR_SHEET.anchorY,
     size,
     size,
   );
   ctx.restore();
   return true;
+}
+
+// Draw 郭靖 from the shared 4-direction sheet
+export function drawGuojingSprite(
+  ctx: CanvasRenderingContext2D,
+  rig: SpriteMotionState,
+  faceDx: number,
+  faceDy: number,
+  walking: boolean,
+  pose: Expression,
+  time: number,
+  offset: { x: number; y: number },
+  active = false,
+): boolean {
+  return drawHero4DirSprite(ctx, "guojing", rig, faceDx, faceDy, walking, pose, time, offset, active);
 }
 
 // Draw a non-sheet hero standee with the same foot anchor

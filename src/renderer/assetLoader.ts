@@ -168,15 +168,26 @@ export function saodisengUrl(): string {
   return "/assets/npcs/saodiseng.webp";
 }
 
-// 郭靖 4-direction walk and reaction spritesheet
-export function guojingSheetUrl(): string {
-  return "/assets/heroes/guojing-spritesheet-4dir.webp";
+const SHEET_HEROES: HeroId[] = ["guojing", "huangrong", "yangguo", "linghuchong"];
+
+// True when this hero has a 4-direction walk and reaction sheet
+export function hasHeroSheet(heroId: HeroId): boolean {
+  return SHEET_HEROES.includes(heroId);
 }
 
-// Canonical named 秘籍 icon from the items pack
+// 4-direction walk and reaction spritesheet for a board hero
+export function heroSheetUrl(heroId: HeroId): string {
+  return "/assets/heroes/" + heroId + "-spritesheet-4dir.webp";
+}
+
+// 郭靖 4-direction walk and reaction spritesheet
+export function guojingSheetUrl(): string {
+  return heroSheetUrl("guojing");
+}
+
+// Canonical named 秘籍 icon from the UI kit
 export function itemUrl(itemId: ItemId): string {
-  if (itemId === "reverse_rent") return "/assets/ui/items/reverse_rent.webp";
-  return "/assets/items/" + itemId + ".webp";
+  return "/assets/ui/items/" + itemId + ".webp";
 }
 
 // Numbered UI-kit icon fallback
@@ -309,7 +320,7 @@ export function preloadAssets(): Promise<void> {
     ...BOARD_FILES.map((file) => "/assets/board/" + file),
     ...ANIM_FILES.map((file) => "/assets/animations/" + file),
     ...HERO_IDS.flatMap((id) => [standeeUrl(id), portraitUrl(id)]),
-    guojingSheetUrl(),
+    ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
     ...[1, 2, 3, 4, 5, 6].map((face) => "/assets-webp/ui/signifiers/dice-" + face + ".webp"),
     "/assets-webp/ui/signifiers/fork-arrow-up.webp",
     "/assets-webp/ui/signifiers/fork-arrow-down.webp",
@@ -372,9 +383,15 @@ export function getSaodiseng(): HTMLImageElement | null {
   return getImage(saodisengUrl());
 }
 
+// Decoded 4-direction spritesheet, or null while it is still loading
+export function getHeroSheet(heroId: HeroId): HTMLImageElement | null {
+  if (!hasHeroSheet(heroId)) return null;
+  return getImage(heroSheetUrl(heroId));
+}
+
 // Decoded 郭靖 spritesheet, or null while it is still loading
 export function getGuojingSheet(): HTMLImageElement | null {
-  return getImage(guojingSheetUrl());
+  return getHeroSheet("guojing");
 }
 
 export function getItemIcon(itemId: ItemId): HTMLImageElement | null {

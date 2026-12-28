@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { itemById } from "../data/items.ts";
 import type { Expression, GameState, ItemId, PlayerState } from "../engine/types.ts";
-import { diceCupUrl, guojingSheetUrl } from "../renderer/assetLoader.ts";
+import { diceCupUrl, hasHeroSheet, heroSheetUrl } from "../renderer/assetLoader.ts";
 import { GUOJING_SHEET } from "../renderer/heroSprite.ts";
 import type { WorldBoard } from "../renderer/worldBoard.ts";
 import { ItemGlyph, Portrait } from "./portraits.tsx";
@@ -22,15 +22,15 @@ function useLivePose(board: WorldBoard, player: PlayerState): Expression {
   return pose;
 }
 
-// Circular active-hero face, sliced from 郭靖's reaction row when possible
+// Circular active-hero face, sliced from the 4-direction reaction row when possible
 function HeroMedallion({ heroId, pose }: { heroId: PlayerState["heroId"]; pose: Expression }) {
-  if (heroId === "guojing") {
+  if (hasHeroSheet(heroId)) {
     const col = GUOJING_SHEET.reactionCol[pose];
     return (
       <span
         className="hero-medallion-face sheet"
         style={{
-          backgroundImage: "url(" + guojingSheetUrl() + ")",
+          backgroundImage: "url(" + heroSheetUrl(heroId) + ")",
           backgroundPosition: -(col * 120) + "px -240px",
         }}
       />

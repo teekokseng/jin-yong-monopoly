@@ -19,7 +19,7 @@ import {
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
 import { makeFollowCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
-import { drawGuojingSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
+import { drawHero4DirSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
 import { wuxiaFont } from "./wuxiaFont.ts";
@@ -73,9 +73,9 @@ export class WorldBoard {
   forkHover: string | null = null;
   assets = new AnimationAssets("/assets/");
   coins = new YuanbaoShowerSystem(this.assets);
-  guojingPose: GuojingPose = "idle";
-  guojingPoseMs = 0;
-  guojingBubble = "";
+  heroPose = new Map<number, GuojingPose>();
+  heroPoseMs = new Map<number, number>();
+  heroBubble = new Map<number, string>();
   landPopup = "";
   landPopupMs = 0;
   hopPreview: string[] = [];
@@ -209,7 +209,7 @@ export class WorldBoard {
         this.landPopup = nodeById(event.nodeId).name;
         this.landPopupMs = 900;
       }
-      this.noteGuojingReaction(state, event);
+      this.noteHeroReaction(state, event);
     }
   }
 
@@ -229,34 +229,38 @@ export class WorldBoard {
     }
   }
 
+  // Flash one hero's comic pose for live tile resolution
+  flashHeroReaction(playerId: number, pose: GuojingPose, durationMs = 1500): void {
+    this.heroPose.set(playerId, pose);
+    this.heroPoseMs.set(playerId, durationMs);
+    this.heroBubble.set(playerId, pose === "happy" ? "痛快！" : pose === "shocked" ? "不好！" : pose === "dizzy" ? "晕乎乎…" : "");
+  }
+
   // Flash 郭靖's comic pose for the review slice and live events
   flashGuojingReaction(pose: GuojingPose, durationMs = 1500): void {
-    this.guojingPose = pose;
-    this.guojingPoseMs = durationMs;
-    this.guojingBubble = pose === "happy" ? "痛快！" : pose === "shocked" ? "不好！" : pose === "dizzy" ? "晕乎乎…" : "";
+    this.flashHeroReaction(0, pose, durationMs);
   }
 
   // Medallion expression for the active hero
   liveExpression(player: GameState["players"][number]): Expression {
-    if (player.heroId === "guojing" && this.guojingPoseMs > 0) return this.guojingPose;
+    if ((this.heroPoseMs.get(player.id) ?? 0) > 0) return this.heroPose.get(player.id) ?? player.expression;
     if (player.sleepTurns > 0) return "dizzy";
     return player.expression;
   }
 
-  // Map a gameplay beat onto 郭靖's happy, shocked, or dizzy cell
-  noteGuojingReaction(state: GameState, event: GameEvent): void {
-    const guojing = state.players.find((seat) => seat.heroId === "guojing");
-    if (!guojing) return;
-    const mine = event.playerId === undefined || event.playerId === guojing.id;
-    if (!mine && event.type !== "chest_good" && event.type !== "minigame_win") return;
-    if (event.type === "buy_land" || event.type === "upgrade_build" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "heaven_reward" || event.type === "chest_good" || event.type === "heaven_enter" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) > 0 && event.playerId === guojing.id)) {
-      this.flashGuojingReaction("happy");
+  // Map a gameplay beat onto happy, shocked, or dizzy for the acting hero
+  noteHeroReaction(state: GameState, event: GameEvent): void {
+    const actorId = event.playerId ?? state.currentPlayer;
+    const hero = state.players[actorId];
+    if (!hero) return;
+    if (event.type === "buy_land" || event.type === "upgrade_build" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "heaven_reward" || event.type === "chest_good" || event.type === "heaven_enter" || event.type === "reverse_rent" || event.type === "shop_sell" || event.type === "bank_withdraw" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) > 0)) {
+      this.flashHeroReaction(hero.id, "happy");
     }
-    if (event.type === "pay_toll" || event.type === "WARP_TRAP" || event.type === "valley_fine" || event.type === "wine" || event.type === "chest_curse" || event.type === "bomb_boom" || event.type === "debuff_trigger" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) < 0 && event.playerId === guojing.id)) {
-      this.flashGuojingReaction("shocked");
+    if (event.type === "pay_toll" || event.type === "WARP_TRAP" || event.type === "valley_fine" || event.type === "valley_enter" || event.type === "wine" || event.type === "chest_curse" || event.type === "bomb_boom" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) < 0)) {
+      this.flashHeroReaction(hero.id, "shocked");
     }
-    if (event.type === "ROADBLOCK_BONK" || event.type === "sleep_skip" || event.type === "bomb_pass" || guojing.sleepTurns > 0) {
-      this.flashGuojingReaction("dizzy");
+    if (event.type === "debuff_trigger" || event.type === "ROADBLOCK_BONK" || event.type === "sleep_skip" || event.type === "dongfang_skip" || event.type === "bomb_pass" || hero.sleepTurns > 0) {
+      this.flashHeroReaction(hero.id, "dizzy");
     }
   }
 
@@ -292,11 +296,12 @@ export class WorldBoard {
     this.monk.animator.update(dtMs, mult);
     this.syncRig(this.monk);
     this.coins.update(dtMs, mult);
-    if (this.guojingPoseMs > 0) {
-      this.guojingPoseMs = Math.max(0, this.guojingPoseMs - dtMs * mult);
-      if (this.guojingPoseMs === 0) {
-        this.guojingPose = "idle";
-        this.guojingBubble = "";
+    for (const [playerId, left] of this.heroPoseMs) {
+      const next = Math.max(0, left - dtMs * mult);
+      this.heroPoseMs.set(playerId, next);
+      if (next === 0) {
+        this.heroPose.set(playerId, "idle");
+        this.heroBubble.set(playerId, "");
       }
     }
     if (this.landPopupMs > 0) this.landPopupMs = Math.max(0, this.landPopupMs - dtMs);
@@ -590,41 +595,39 @@ export class WorldBoard {
     const walking = actor.animator.busy;
     const active = player.id === state.currentPlayer;
     let pose: Expression = player.expression;
-    if (player.heroId === "guojing") {
-      if (this.guojingPoseMs > 0) pose = this.guojingPose;
-      else if (player.sleepTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
-      if (!drawGuojingSprite(ctx, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active)) {
-        drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time);
-      }
-    } else {
+    if ((this.heroPoseMs.get(player.id) ?? 0) > 0) pose = this.heroPose.get(player.id) ?? pose;
+    else if (player.sleepTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
+    if (!drawHero4DirSprite(ctx, player.heroId, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active)) {
       drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time);
     }
     this.drawStatus(ctx, player, { ...actor.rig, x: actor.rig.x + offset.x, y: actor.rig.y + offset.y });
   }
 
-  // Speech bubble above 郭靖 while a reaction pose is showing
+  // Speech bubble above a hero while a reaction pose is showing
   drawGuojingBubble(ctx: CanvasRenderingContext2D, state: GameState): void {
-    if (!this.guojingBubble) return;
-    const hero = state.players.find((seat) => seat.heroId === "guojing" && seat.alive);
-    const actor = hero ? this.actors.get(String(hero.id)) : undefined;
-    if (!actor) return;
-    const offset = hero ? stackOffset(state, hero.id) : { x: 0, y: 0 };
-    const x = actor.rig.x + offset.x;
-    const y = actor.rig.y + offset.y - actor.rig.jumpZ - 96;
-    ctx.save();
-    ctx.font = wuxiaFont(16);
-    ctx.textAlign = "center";
-    const w = Math.max(64, ctx.measureText(this.guojingBubble).width + 18);
-    ctx.fillStyle = "#fff8ea";
-    ctx.strokeStyle = "#7a4a22";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 18, w, 26, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#2b1e17";
-    ctx.fillText(this.guojingBubble, x, y);
-    ctx.restore();
+    for (const hero of state.players) {
+      const bubble = this.heroBubble.get(hero.id);
+      if (!bubble || !hero.alive) continue;
+      const actor = this.actors.get(String(hero.id));
+      if (!actor) continue;
+      const offset = stackOffset(state, hero.id);
+      const x = actor.rig.x + offset.x;
+      const y = actor.rig.y + offset.y - actor.rig.jumpZ - 96;
+      ctx.save();
+      ctx.font = wuxiaFont(16);
+      ctx.textAlign = "center";
+      const w = Math.max(64, ctx.measureText(bubble).width + 18);
+      ctx.fillStyle = "#fff8ea";
+      ctx.strokeStyle = "#7a4a22";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 18, w, 26, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#2b1e17";
+      ctx.fillText(bubble, x, y);
+      ctx.restore();
+    }
   }
 
   // Chunky landing caption above the active hero

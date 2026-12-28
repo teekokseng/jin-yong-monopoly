@@ -1474,6 +1474,105 @@
           }
         }
       }
+    },
+    "huangrong4Dir": {
+      "file": "heroes/huangrong-spritesheet-4dir.webp",
+      "width": 1024,
+      "height": 768,
+      "cellW": 256,
+      "cellH": 256,
+      "fps": 9,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.953
+      },
+      "rows": {
+        "walk_sw": {
+          "row": 0,
+          "frames": 4,
+          "flipXFor": "walk_se"
+        },
+        "walk_nw": {
+          "row": 1,
+          "frames": 4,
+          "flipXFor": "walk_ne"
+        },
+        "reactions": {
+          "row": 2,
+          "cols": {
+            "idle": 0,
+            "happy": 1,
+            "shocked": 2,
+            "dizzy": 3
+          }
+        }
+      }
+    },
+    "yangguo4Dir": {
+      "file": "heroes/yangguo-spritesheet-4dir.webp",
+      "width": 1024,
+      "height": 768,
+      "cellW": 256,
+      "cellH": 256,
+      "fps": 9,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.953
+      },
+      "rows": {
+        "walk_sw": {
+          "row": 0,
+          "frames": 4,
+          "flipXFor": "walk_se"
+        },
+        "walk_nw": {
+          "row": 1,
+          "frames": 4,
+          "flipXFor": "walk_ne"
+        },
+        "reactions": {
+          "row": 2,
+          "cols": {
+            "idle": 0,
+            "happy": 1,
+            "shocked": 2,
+            "dizzy": 3
+          }
+        }
+      }
+    },
+    "linghuchong4Dir": {
+      "file": "heroes/linghuchong-spritesheet-4dir.webp",
+      "width": 1024,
+      "height": 768,
+      "cellW": 256,
+      "cellH": 256,
+      "fps": 9,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.953
+      },
+      "rows": {
+        "walk_sw": {
+          "row": 0,
+          "frames": 4,
+          "flipXFor": "walk_se"
+        },
+        "walk_nw": {
+          "row": 1,
+          "frames": 4,
+          "flipXFor": "walk_ne"
+        },
+        "reactions": {
+          "row": 2,
+          "cols": {
+            "idle": 0,
+            "happy": 1,
+            "shocked": 2,
+            "dizzy": 3
+          }
+        }
+      }
     }
   },
   "v3Map": {
