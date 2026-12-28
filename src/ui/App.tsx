@@ -269,7 +269,8 @@ function GameScreen({
       result.state.pending?.kind === "direction" &&
       opener &&
       opener.nodeId === "M0" &&
-      opener.turnsTaken === 0 &&
+      opener.lastNodeId === null &&
+      opener.turnsTaken === 1 &&
       result.state.pending.choices.includes("M1")
     ) {
       const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: "M1" });
