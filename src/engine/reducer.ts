@@ -12,7 +12,7 @@ import {
   netWorth,
   propertyAt,
   scaledLoss,
-  trapFine,
+  earlyValleyFine,
   upgradeCost,
 } from "./characters.ts";
 import { normalizeCheat } from "./cheats.ts";
@@ -89,7 +89,7 @@ function warpValley(state: GameState, events: GameEvent[], player: PlayerState):
   player.lastNodeId = null;
   player.unluckyTurns = 0;
   state.remainingSteps = 0;
-  const fine = trapFine(player, UNLUCKY_FINES.E0 ?? 100);
+  const fine = earlyValleyFine(state.round, player, UNLUCKY_FINES.E0 ?? 100);
   chargePlayer(state, player, fine);
   player.expression = "shocked";
   emit(state, events, "valley_enter", player.name + "跌入恶人谷，罚" + fine + "两。", { playerId: player.id, nodeId: "E0", amount: -fine });
@@ -241,8 +241,10 @@ function resolveBump(state: GameState, events: GameEvent[], player: PlayerState)
       emit(state, events, "bomb_pass", rival.name + "把雷火弹传给" + player.name + "。", { playerId: player.id });
     }
     if (player.heroId === "yangguo") {
-      const stolen = Math.min(250, rival.cash);
-      rival.cash -= stolen;
+      const stolen = Math.min(250, rival.cash + rival.bank);
+      const fromCash = Math.min(rival.cash, stolen);
+      rival.cash -= fromCash;
+      rival.bank -= stolen - fromCash;
       creditPlayer(player, stolen);
       emit(state, events, "steal", player.name + "神雕掠阵，顺走" + stolen + "两。", { playerId: player.id, amount: stolen });
       emit(state, events, "SKILL_CUTIN", "神雕掠阵！", { playerId: player.id, amount: stolen });
@@ -290,7 +292,7 @@ function stepOnto(state: GameState, events: GameEvent[], nextId: string): void {
   emit(state, events, "TILE_HOP", player.name + "跃向" + nodeById(nextId).name + "。", { playerId: player.id, nodeId: nextId });
 
   if (player.zone === "unlucky") {
-    const fine = trapFine(player, UNLUCKY_FINES[nextId] ?? 0);
+    const fine = earlyValleyFine(state.round, player, UNLUCKY_FINES[nextId] ?? 0);
     if (fine > 0) {
       chargePlayer(state, player, fine);
       emit(state, events, "valley_fine", player.name + "在恶人谷被罚" + fine + "两。", { playerId: player.id, amount: -fine, nodeId: nextId });

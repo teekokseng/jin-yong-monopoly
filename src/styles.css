@@ -653,7 +653,8 @@ button { cursor: pointer; }
   background: center / 100% 100% no-repeat;
   color: #fff4d2;
 }
-.shop-card { display: grid; justify-items: center; }
+.shop-card { display: grid; justify-items: center; background: #fff8e6; border: 2px solid #7a4a22; border-radius: 12px; padding: 6px 8px; }
+.shop-card .item-glyph { width: 48px; height: 48px; object-fit: contain; background: transparent; }
 .deed-scroll {
   position: absolute;
   left: 50%;

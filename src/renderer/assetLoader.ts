@@ -322,6 +322,7 @@ const ESSENTIAL_URLS = [
   "/assets-webp/ui/signifiers/owner-flag-p2.webp",
   "/assets-webp/ui/signifiers/owner-flag-p3.webp",
   "/assets-webp/ui/signifiers/owner-flag-p4.webp",
+  ...ITEM_IDS.map((id) => itemUrl(id)),
 ];
 
 let secondaryPromise: Promise<void> | null = null;
@@ -347,7 +348,7 @@ function secondaryUrls(): string[] {
   ];
 }
 
-// Preload only the turn-1 map, hero sheets, dice, arrows, and flags
+// Preload the turn-1 map, hero sheets, dice, arrows, flags, and shop icons
 export function preloadAssets(): Promise<void> {
   if (preloadPromise) return preloadPromise;
   preloadPromise = Promise.all(ESSENTIAL_URLS.map(loadOne)).then(() => undefined);

@@ -409,7 +409,7 @@ function GameScreen({
           toastLock.current = true;
           setToast(pendingToast.current);
           pendingToast.current = "";
-          const wait = Math.round(700 / speed);
+          const wait = 1300;
           holdFor(wait);
           window.setTimeout(() => {
             setToast("");

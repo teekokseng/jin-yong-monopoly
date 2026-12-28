@@ -120,3 +120,11 @@ export function trapFine(player: PlayerState, amount: number): number {
   if (player.heroId === "weixiaobao") fine *= 1.5;
   return silver(fine);
 }
+
+// Early rounds keep valley fines from wiping a hero's pocket cash
+export function earlyValleyFine(round: number, player: PlayerState, amount: number): number {
+  const fine = trapFine(player, amount);
+  if (round > 3) return fine;
+  const share = silver(player.cash * 0.35);
+  return Math.min(fine, 150, Math.max(0, share));
+}

@@ -204,17 +204,16 @@ function hairPath(heroId: HeroId): string {
 // Illustrated 秘籍 icon from the named kit, then the numbered UI sheet
 export function ItemGlyph({ id }: { id: string }) {
   const itemId = id as ItemId;
-  const primary = itemUrl(itemId);
   return (
     <img
       className="item-glyph"
-      src={primary}
-      alt=""
+      src={itemUrl(itemId)}
+      alt={itemId}
       width={48}
       height={48}
       onError={(event) => {
         const img = event.currentTarget;
-        const fallback = "/assets/items/" + itemId + ".webp";
+        const fallback = "/assets-webp/ui/items/" + itemId + ".webp";
         if (!img.src.endsWith(fallback)) img.src = fallback;
       }}
     />
