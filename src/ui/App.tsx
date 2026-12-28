@@ -250,7 +250,12 @@ function GameScreen({
     }
     for (const event of result.events) {
       if (event.type !== "step_hop") soundEngine.playEvent(event.type);
-      if (event.type === "step_hop" && event.playerId !== undefined) startHop(fxRef.current, event.playerId);
+      if (event.type === "step_hop" && event.playerId !== undefined) {
+        const mover = result.state.players[event.playerId];
+        const to = event.tile ?? mover?.position ?? 0;
+        const from = fxRef.current.hopTo[event.playerId] ?? ((to + 27) % 28);
+        startHop(fxRef.current, event.playerId, from, to);
+      }
       if (event.amount) {
         pushPopup(fxRef.current, 420, 180, event.amount);
         if (event.amount > 0) pushCoins(fxRef.current, 420, 220);
