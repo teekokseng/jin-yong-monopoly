@@ -70,6 +70,7 @@ export function App() {
             if (bag.items.length >= 4) break;
             if (!bag.items.includes(itemId)) bag.items.push(itemId);
           }
+          seedReviewTown(started);
           setState(started);
           setScreen("game");
         }}
@@ -565,6 +566,25 @@ function GameScreen({
       ) : null}
     </div>
   );
+}
+
+// Place four owned sample buildings so Turn 1 already shows a built-up town
+function seedReviewTown(state: GameState): void {
+  const samples = [
+    { nodeId: "M1", owner: 0, level: 1 },
+    { nodeId: "M8", owner: 1, level: 2 },
+    { nodeId: "M12", owner: 2, level: 3 },
+    { nodeId: "M19", owner: 3, level: 4 },
+  ];
+  for (const sample of samples) {
+    if (sample.owner >= state.players.length) continue;
+    const prop = state.properties.find((entry) => entry.nodeId === sample.nodeId);
+    if (!prop) continue;
+    prop.owner = sample.owner;
+    prop.level = sample.level;
+    prop.invested = 200 * sample.level;
+    state.players[sample.owner]!.tilesBought += 1;
+  }
 }
 
 // Map arrow keys onto the fork choice closest to that heading

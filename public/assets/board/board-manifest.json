@@ -19,9 +19,9 @@
       "width": 1600,
       "height": 900,
       "mode": "RGB",
-      "bytes": 407566,
-      "kb": 398.0,
-      "description": "Verification overlay: all 36 node circles, IDs, and graph edges drawn on town-map-v2.webp."
+      "bytes": 410244,
+      "kb": 400.6,
+      "description": "Verification overlay: 36 node circles and IDs, plus small green plot-anchor dots linked to each buyable property node."
     },
     {
       "path": "building-lv0-plot.webp",
@@ -226,18 +226,284 @@
       "width": 1600,
       "height": 900,
       "mode": "RGB",
-      "bytes": 320568,
-      "kb": 313.1,
-      "description": "Full-screen flat 2D painted jianghu world, 1600x900, winding cobblestone roads aligned to the 36-node graph, paved fork plazas, 恶人谷 purple canyon, 侠客岛 cloud island."
+      "bytes": 375764,
+      "kb": 367.0,
+      "description": "Full-screen flat 2D painted jianghu world, 1600x900, with fixed-node landmark buildings and stone plot pads beside every buyable property. Byte-identical pair. Road-only backup: town-map-v2-base.webp."
     },
     {
       "path": "world-map-v2.webp",
       "width": 1600,
       "height": 900,
       "mode": "RGB",
+      "bytes": 375764,
+      "kb": 367.0,
+      "description": "Full-screen flat 2D painted jianghu world, 1600x900, with fixed-node landmark buildings and stone plot pads beside every buyable property. Byte-identical pair. Road-only backup: town-map-v2-base.webp."
+    },
+    {
+      "path": "landmark-start-gate.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16482,
+      "kb": 16.1,
+      "description": "M0 襄阳城门: grand red-eaved walled city gate arch, flat 2D, dark-brown ink outlines.",
+      "placedOn": [
+        "M0"
+      ],
+      "anchors": [
+        {
+          "node": "M0",
+          "x": 8.5,
+          "y": 78.0,
+          "sizePx": [
+            118,
+            93
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-bank.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 21138,
+      "kb": 20.6,
+      "description": "M14 大宋钱庄 & M25 东街钱庄分号: ornate crimson-and-gold silver vault bank.",
+      "placedOn": [
+        "M14",
+        "M25"
+      ],
+      "anchors": [
+        {
+          "node": "M14",
+          "x": 12.0,
+          "y": 18.22,
+          "sizePx": [
+            100,
+            96
+          ]
+        },
+        {
+          "node": "M25",
+          "x": 78.0,
+          "y": 39.78,
+          "sizePx": [
+            100,
+            96
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-shop.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 17746,
+      "kb": 17.3,
+      "description": "M3 南街百宝阁 & M21 西市百宝阁: awninged treasure & scroll shop with red lanterns.",
+      "placedOn": [
+        "M3",
+        "M21"
+      ],
+      "anchors": [
+        {
+          "node": "M3",
+          "x": 56.42,
+          "y": 90.63,
+          "sizePx": [
+            108,
+            83
+          ]
+        },
+        {
+          "node": "M21",
+          "x": 23.71,
+          "y": 29.65,
+          "sizePx": [
+            108,
+            83
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-minigame.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16902,
+      "kb": 16.5,
+      "description": "M9 比武场 & M22 比武招亲台: wooden martial-arts tournament stage with red banners and war drum.",
+      "placedOn": [
+        "M9",
+        "M22"
+      ],
+      "anchors": [
+        {
+          "node": "M9",
+          "x": 80.0,
+          "y": 11.56,
+          "sizePx": [
+            112,
+            98
+          ]
+        },
+        {
+          "node": "M22",
+          "x": 45.02,
+          "y": 30.23,
+          "sizePx": [
+            112,
+            98
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-shrine.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 23144,
+      "kb": 22.6,
+      "description": "M11 华山坛 & M18 中央广场·仙人圈: mystical stone shrine pavilion with golden aura.",
+      "placedOn": [
+        "M11",
+        "M18"
+      ],
+      "anchors": [
+        {
+          "node": "M11",
+          "x": 55.98,
+          "y": 21.07,
+          "sizePx": [
+            96,
+            90
+          ]
+        },
+        {
+          "node": "M18",
+          "x": 45.49,
+          "y": 56.01,
+          "sizePx": [
+            96,
+            90
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-trap.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 15970,
+      "kb": 15.6,
+      "description": "M6 黑店 & M16 断肠崖: crooked spooky dark-purple outlaw tavern.",
+      "placedOn": [
+        "M6",
+        "M16"
+      ],
+      "anchors": [
+        {
+          "node": "M6",
+          "x": 92.8,
+          "y": 60.5,
+          "sizePx": [
+            104,
+            82
+          ]
+        },
+        {
+          "node": "M16",
+          "x": 7.39,
+          "y": 59.28,
+          "sizePx": [
+            104,
+            82
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-heaven-gate.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 20594,
+      "kb": 20.1,
+      "description": "M20 「仙」字隐士碑: glowing jade-and-gold carved stone stele.",
+      "placedOn": [
+        "M20"
+      ],
+      "anchors": [
+        {
+          "node": "M20",
+          "x": 48.02,
+          "y": 5.62,
+          "sizePx": [
+            72,
+            97
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-heaven-pavilion.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 20594,
+      "kb": 20.1,
+      "description": "侠客岛: small golden cloud pavilion landmark.",
+      "placedOn": [
+        "H-island"
+      ],
+      "anchors": [
+        {
+          "node": "H-island",
+          "x": 92.78,
+          "y": 16.0,
+          "sizePx": [
+            70,
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "path": "landmark-evil-cave.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16844,
+      "kb": 16.4,
+      "description": "恶人谷: jagged purple villain cave arch landmark.",
+      "placedOn": [
+        "E-valley"
+      ],
+      "anchors": [
+        {
+          "node": "E-valley",
+          "x": 90.47,
+          "y": 87.49,
+          "sizePx": [
+            78,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "path": "town-map-v2-base.webp",
+      "width": 1600,
+      "height": 900,
+      "mode": "RGB",
       "bytes": 320568,
       "kb": 313.1,
-      "description": "Byte-identical alias of town-map-v2.webp."
+      "description": "Backup of the road-only town map before landmark and plot-pad upgrade."
     }
   ],
   "syncedBuildings": {
@@ -266,7 +532,16 @@
         224.0,
         702.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 8.5,
+        "y": 78.0
+      },
+      "landmarkSprite": "landmark-start-gate.webp",
+      "landmarkSizePx": [
+        118,
+        93
+      ]
     },
     {
       "id": "M1",
@@ -279,7 +554,16 @@
         448.0,
         738.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 28.0,
+        "y": 76.67
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M2",
@@ -292,7 +576,16 @@
         672.0,
         756.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 42.0,
+        "y": 78.22
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M3",
@@ -305,7 +598,16 @@
         896.0,
         738.0
       ],
-      "fork": true
+      "fork": true,
+      "landmarkAnchor": {
+        "x": 56.42,
+        "y": 90.63
+      },
+      "landmarkSprite": "landmark-shop.webp",
+      "landmarkSizePx": [
+        108,
+        83
+      ]
     },
     {
       "id": "M4",
@@ -318,7 +620,16 @@
         1120.0,
         738.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 70.0,
+        "y": 76.22
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M5",
@@ -331,7 +642,16 @@
         1344.0,
         684.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 80.01,
+        "y": 71.03
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M6",
@@ -344,7 +664,16 @@
         1408.0,
         558.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 92.8,
+        "y": 60.5
+      },
+      "landmarkSprite": "landmark-trap.webp",
+      "landmarkSizePx": [
+        104,
+        82
+      ]
     },
     {
       "id": "M7",
@@ -357,7 +686,16 @@
         1376.0,
         432.0
       ],
-      "fork": true
+      "fork": true,
+      "plotAnchor": {
+        "x": 90.31,
+        "y": 41.57
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M8",
@@ -370,7 +708,16 @@
         1376.0,
         288.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 89.45,
+        "y": 25.87
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M9",
@@ -383,7 +730,16 @@
         1280.0,
         162.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 80.0,
+        "y": 11.56
+      },
+      "landmarkSprite": "landmark-minigame.webp",
+      "landmarkSizePx": [
+        112,
+        98
+      ]
     },
     {
       "id": "M10",
@@ -396,7 +752,16 @@
         1056.0,
         126.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 66.0,
+        "y": 8.67
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M11",
@@ -409,7 +774,16 @@
         832.0,
         126.0
       ],
-      "fork": true
+      "fork": true,
+      "landmarkAnchor": {
+        "x": 55.98,
+        "y": 21.07
+      },
+      "landmarkSprite": "landmark-shrine.webp",
+      "landmarkSizePx": [
+        96,
+        90
+      ]
     },
     {
       "id": "M12",
@@ -422,7 +796,16 @@
         608.0,
         144.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 38.0,
+        "y": 10.67
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M13",
@@ -435,7 +818,16 @@
         384.0,
         162.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 23.72,
+        "y": 12.24
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M14",
@@ -448,7 +840,16 @@
         192.0,
         252.0
       ],
-      "fork": true
+      "fork": true,
+      "landmarkAnchor": {
+        "x": 12.0,
+        "y": 18.22
+      },
+      "landmarkSprite": "landmark-bank.webp",
+      "landmarkSizePx": [
+        100,
+        96
+      ]
     },
     {
       "id": "M15",
@@ -461,7 +862,16 @@
         192.0,
         396.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 7.62,
+        "y": 44.0
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M16",
@@ -474,7 +884,16 @@
         192.0,
         540.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 7.39,
+        "y": 59.28
+      },
+      "landmarkSprite": "landmark-trap.webp",
+      "landmarkSizePx": [
+        104,
+        82
+      ]
     },
     {
       "id": "M17",
@@ -487,7 +906,16 @@
         512.0,
         432.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 32.81,
+        "y": 53.37
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M18",
@@ -500,7 +928,16 @@
         800.0,
         432.0
       ],
-      "fork": true
+      "fork": true,
+      "landmarkAnchor": {
+        "x": 45.49,
+        "y": 56.01
+      },
+      "landmarkSprite": "landmark-shrine.webp",
+      "landmarkSizePx": [
+        96,
+        90
+      ]
     },
     {
       "id": "M19",
@@ -513,7 +950,16 @@
         1088.0,
         432.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 68.0,
+        "y": 42.67
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M20",
@@ -526,7 +972,16 @@
         832.0,
         45.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 48.02,
+        "y": 5.62
+      },
+      "landmarkSprite": "landmark-heaven-gate.webp",
+      "landmarkSizePx": [
+        72,
+        97
+      ]
     },
     {
       "id": "M21",
@@ -539,7 +994,16 @@
         352.0,
         342.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 23.71,
+        "y": 29.65
+      },
+      "landmarkSprite": "landmark-shop.webp",
+      "landmarkSizePx": [
+        108,
+        83
+      ]
     },
     {
       "id": "M22",
@@ -552,7 +1016,16 @@
         800.0,
         279.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 45.02,
+        "y": 30.23
+      },
+      "landmarkSprite": "landmark-minigame.webp",
+      "landmarkSizePx": [
+        112,
+        98
+      ]
     },
     {
       "id": "M23",
@@ -565,7 +1038,16 @@
         224.0,
         630.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 17.54,
+        "y": 63.71
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M24",
@@ -578,7 +1060,16 @@
         848.0,
         594.0
       ],
-      "fork": false
+      "fork": false,
+      "plotAnchor": {
+        "x": 56.99,
+        "y": 61.03
+      },
+      "plotSprite": "building-lv0-plot.webp",
+      "plotSizePx": [
+        96,
+        46
+      ]
     },
     {
       "id": "M25",
@@ -591,7 +1082,16 @@
         1248.0,
         432.0
       ],
-      "fork": false
+      "fork": false,
+      "landmarkAnchor": {
+        "x": 78.0,
+        "y": 39.78
+      },
+      "landmarkSprite": "landmark-bank.webp",
+      "landmarkSizePx": [
+        100,
+        96
+      ]
     },
     {
       "id": "E0",
@@ -880,5 +1380,275 @@
       ]
     ],
     "notes": "恶人谷 is the directed track E0→E1→E2→E3→E4→E5 and exits to M0 from E5; the painted trail is an open chain, not a closed loop back to E0. 侠客岛 is H0→H1→H2→H3 and returns to M18 from H3. M20 is a spur off M11."
-  }
+  },
+  "plotPads": {
+    "M1": {
+      "x": 28.0,
+      "y": 76.67,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M2": {
+      "x": 42.0,
+      "y": 78.22,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M4": {
+      "x": 70.0,
+      "y": 76.22,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M5": {
+      "x": 80.01,
+      "y": 71.03,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M7": {
+      "x": 90.31,
+      "y": 41.57,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M8": {
+      "x": 89.45,
+      "y": 25.87,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M10": {
+      "x": 66.0,
+      "y": 8.67,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M12": {
+      "x": 38.0,
+      "y": 10.67,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M13": {
+      "x": 23.72,
+      "y": 12.24,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M15": {
+      "x": 7.62,
+      "y": 44.0,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M17": {
+      "x": 32.81,
+      "y": 53.37,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M19": {
+      "x": 68.0,
+      "y": 42.67,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M23": {
+      "x": 17.54,
+      "y": 63.71,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    },
+    "M24": {
+      "x": 56.99,
+      "y": 61.03,
+      "sprite": "building-lv0-plot.webp",
+      "sizePx": [
+        96,
+        46
+      ]
+    }
+  },
+  "landmarkPlacements": [
+    {
+      "node": "M0",
+      "sprite": "landmark-start-gate.webp",
+      "x": 8.5,
+      "y": 78.0,
+      "sizePx": [
+        118,
+        93
+      ]
+    },
+    {
+      "node": "M20",
+      "sprite": "landmark-heaven-gate.webp",
+      "x": 48.02,
+      "y": 5.62,
+      "sizePx": [
+        72,
+        97
+      ]
+    },
+    {
+      "node": "M11",
+      "sprite": "landmark-shrine.webp",
+      "x": 55.98,
+      "y": 21.07,
+      "sizePx": [
+        96,
+        90
+      ]
+    },
+    {
+      "node": "M18",
+      "sprite": "landmark-shrine.webp",
+      "x": 45.49,
+      "y": 56.01,
+      "sizePx": [
+        96,
+        90
+      ]
+    },
+    {
+      "node": "M14",
+      "sprite": "landmark-bank.webp",
+      "x": 12.0,
+      "y": 18.22,
+      "sizePx": [
+        100,
+        96
+      ]
+    },
+    {
+      "node": "M3",
+      "sprite": "landmark-shop.webp",
+      "x": 56.42,
+      "y": 90.63,
+      "sizePx": [
+        108,
+        83
+      ]
+    },
+    {
+      "node": "M9",
+      "sprite": "landmark-minigame.webp",
+      "x": 80.0,
+      "y": 11.56,
+      "sizePx": [
+        112,
+        98
+      ]
+    },
+    {
+      "node": "M6",
+      "sprite": "landmark-trap.webp",
+      "x": 92.8,
+      "y": 60.5,
+      "sizePx": [
+        104,
+        82
+      ]
+    },
+    {
+      "node": "M16",
+      "sprite": "landmark-trap.webp",
+      "x": 7.39,
+      "y": 59.28,
+      "sizePx": [
+        104,
+        82
+      ]
+    },
+    {
+      "node": "M21",
+      "sprite": "landmark-shop.webp",
+      "x": 23.71,
+      "y": 29.65,
+      "sizePx": [
+        108,
+        83
+      ]
+    },
+    {
+      "node": "M22",
+      "sprite": "landmark-minigame.webp",
+      "x": 45.02,
+      "y": 30.23,
+      "sizePx": [
+        112,
+        98
+      ]
+    },
+    {
+      "node": "M25",
+      "sprite": "landmark-bank.webp",
+      "x": 78.0,
+      "y": 39.78,
+      "sizePx": [
+        100,
+        96
+      ]
+    },
+    {
+      "node": "H-island",
+      "sprite": "landmark-heaven-pavilion.webp",
+      "x": 92.78,
+      "y": 16.0,
+      "sizePx": [
+        70,
+        60
+      ]
+    },
+    {
+      "node": "E-valley",
+      "sprite": "landmark-evil-cave.webp",
+      "x": 90.47,
+      "y": 87.49,
+      "sizePx": [
+        78,
+        64
+      ]
+    }
+  ]
 }

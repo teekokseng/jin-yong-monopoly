@@ -99,6 +99,27 @@ const images = new Map<string, HTMLImageElement>();
 const failed = new Set<string>();
 let preloadPromise: Promise<void> | null = null;
 
+// Fallback plot pads copied from board-manifest.json until the live file loads
+const PLOT_ANCHOR_FALLBACK: Record<string, { x: number; y: number }> = {
+  M1: { x: 28.0, y: 76.67 },
+  M2: { x: 42.0, y: 78.22 },
+  M4: { x: 70.0, y: 76.22 },
+  M5: { x: 80.01, y: 71.03 },
+  M7: { x: 90.31, y: 41.57 },
+  M8: { x: 89.45, y: 25.87 },
+  M10: { x: 66.0, y: 8.67 },
+  M12: { x: 38.0, y: 10.67 },
+  M13: { x: 23.72, y: 12.24 },
+  M15: { x: 7.62, y: 44.0 },
+  M17: { x: 32.81, y: 53.37 },
+  M19: { x: 68.0, y: 42.67 },
+  M23: { x: 17.54, y: 63.71 },
+  M24: { x: 56.99, y: 61.03 },
+};
+
+const plotAnchors = new Map<string, { x: number; y: number }>(Object.entries(PLOT_ANCHOR_FALLBACK));
+const landmarkNodes = new Set<string>(["M0", "M3", "M6", "M9", "M11", "M14", "M16", "M18", "M20", "M21", "M22", "M25"]);
+
 // Public URL for a hero full-body standee
 export function standeeUrl(heroId: HeroId): string {
   return "/assets/heroes/" + heroId + ".webp";
@@ -234,6 +255,35 @@ function loadOne(url: string): Promise<void> {
   });
 }
 
+// Read exact plotAnchor and landmark nodes from the painted board manifest
+async function loadBoardManifest(): Promise<void> {
+  try {
+    const response = await fetch("/assets/board/board-manifest.json");
+    if (!response.ok) return;
+    const data = (await response.json()) as {
+      nodes?: Array<{ id: string; plotAnchor?: { x: number; y: number }; landmarkSprite?: string }>;
+    };
+    for (const node of data.nodes ?? []) {
+      if (node.plotAnchor) plotAnchors.set(node.id, { x: node.plotAnchor.x, y: node.plotAnchor.y });
+      if (node.landmarkSprite) landmarkNodes.add(node.id);
+    }
+  } catch {
+    // Keep the baked fallback anchors when the manifest cannot be read
+  }
+}
+
+// World pixel of a property plot's bottom-center pad
+export function plotAnchorWorld(nodeId: string): { x: number; y: number } | null {
+  const anchor = plotAnchors.get(nodeId);
+  if (!anchor) return null;
+  return { x: (anchor.x / 100) * 1600, y: (anchor.y / 100) * 900 };
+}
+
+// True when the painted map already carries this node's landmark building
+export function hasBakedLandmark(nodeId: string): boolean {
+  return landmarkNodes.has(nodeId);
+}
+
 // Preload the whole WebP kit once for the session
 export function preloadAssets(): Promise<void> {
   if (preloadPromise) return preloadPromise;
@@ -251,7 +301,7 @@ export function preloadAssets(): Promise<void> {
     "/assets/buildings/lv5_statue.webp",
     ...ITEM_IDS.flatMap((id) => [itemUrl(id), uiItemUrl(id), numberedItemUrl(id)]),
   ];
-  preloadPromise = Promise.all(urls.map(loadOne)).then(() => undefined);
+  preloadPromise = Promise.all([loadBoardManifest(), ...urls.map(loadOne)]).then(() => undefined);
   return preloadPromise;
 }
 

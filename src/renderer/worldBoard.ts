@@ -1,3 +1,4 @@
+import { heroById } from "../data/characters.ts";
 import { BUILDING_NAMES, MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { GameEvent, GameState, HeroId } from "../engine/types.ts";
 import {
@@ -9,6 +10,8 @@ import {
   getSaodiseng,
   getStandee,
   getWorldMap,
+  hasBakedLandmark,
+  plotAnchorWorld,
   tileMarkerUrl,
   yuanbaoStripUrl,
 } from "./assetLoader.ts";
@@ -57,6 +60,15 @@ function markerKind(type: string, nodeId: string): string {
   if (type === "minigame") return "minigame";
   if (type === "heaven_gate" || type === "heaven") return "heaven";
   return "property";
+}
+
+// Transparent foot padding inside each 512px building sprite
+function buildingFootPad(level: number): number {
+  if (level <= 1) return 63 / 512;
+  if (level === 2) return 97 / 512;
+  if (level === 3) return 27 / 512;
+  if (level === 4) return 45 / 512;
+  return 27 / 512;
 }
 
 // Convert normalized node coords onto the 1600×900 painting
@@ -326,15 +338,13 @@ export class WorldBoard {
     for (const node of MAP_V2) {
       const pos = nodeWorld(node.id);
       const prop = state.properties.find((entry) => entry.nodeId === node.id);
-      const marker = getImage(tileMarkerUrl(markerKind(node.type, node.id)));
-      if (marker) ctx.drawImage(marker, pos.x - 16, pos.y - 16, 32, 32);
-      if (prop) {
-        const sprite = getBuilding(prop.owner === null ? 0 : prop.level);
-        if (sprite) ctx.drawImage(sprite, pos.x - 28, pos.y - 62, 56, 56);
+      if (!hasBakedLandmark(node.id)) {
+        const marker = getImage(tileMarkerUrl(markerKind(node.type, node.id)));
+        if (marker) ctx.drawImage(marker, pos.x - 16, pos.y - 16, 32, 32);
       }
-      if (prop && prop.owner !== null) {
-        ctx.fillStyle = "#d94436";
-        ctx.fillRect(pos.x + 12, pos.y - 30, 4, 16);
+      if (prop && prop.owner !== null && prop.level > 0) {
+        this.drawPlotBuilding(ctx, node.id, prop.level);
+        this.drawOwnerBanner(ctx, node.id, state, prop.owner);
       }
       ctx.fillStyle = "#2b1e17";
       ctx.font = "bold 11px serif";
@@ -345,7 +355,7 @@ export class WorldBoard {
       ctx.fillText(node.name, pos.x, pos.y + 28);
       if (prop) {
         ctx.font = "10px serif";
-        ctx.fillText(BUILDING_NAMES[prop.level] ?? "", pos.x, pos.y + 40);
+        ctx.fillText(BUILDING_NAMES[prop.owner === null ? 0 : prop.level] ?? "", pos.x, pos.y + 40);
       }
     }
     if (state.roadblockNode) {
@@ -353,6 +363,40 @@ export class WorldBoard {
       const block = getImage("/assets/board/pickup-roadblock.webp");
       if (block) ctx.drawImage(block, pos.x - 18, pos.y - 28, 36, 36);
     }
+  }
+
+  // Bottom-center a building sprite on the node's stone plot pad
+  drawPlotBuilding(ctx: CanvasRenderingContext2D, nodeId: string, level: number): void {
+    const anchor = plotAnchorWorld(nodeId);
+    const sprite = getBuilding(level);
+    if (!anchor || !sprite) return;
+    const size = 88;
+    const footPad = buildingFootPad(level) * size;
+    ctx.drawImage(sprite, anchor.x - size / 2, anchor.y - size + footPad, size, size);
+  }
+
+  // Hero-colored banner beside an owned plot
+  drawOwnerBanner(ctx: CanvasRenderingContext2D, nodeId: string, state: GameState, ownerId: number): void {
+    const anchor = plotAnchorWorld(nodeId);
+    const owner = state.players[ownerId];
+    if (!anchor || !owner) return;
+    const color = heroById(owner.heroId).color;
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#2b1e17";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(anchor.x + 28, anchor.y - 46);
+    ctx.lineTo(anchor.x + 28, anchor.y - 18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(anchor.x + 28, anchor.y - 46);
+    ctx.lineTo(anchor.x + 46, anchor.y - 40);
+    ctx.lineTo(anchor.x + 28, anchor.y - 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Bobbing road 秘籍 and silver pouches
