@@ -11,7 +11,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+html, body, #root { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; }
 button, input { font: inherit; }
 button { cursor: pointer; }
 
@@ -19,28 +19,34 @@ button { cursor: pointer; }
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: #1a120c center / cover no-repeat;
+}
+.title-stage {
+  display: flex;
+  flex-direction: column;
 }
 
 .title-top {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 18px 28px 0;
+  flex: 0 0 auto;
+  padding: 8px 20px 0;
 }
 .title-plaque {
-  width: min(520px, 46vw);
-  height: 148px;
-  padding: 28px 48px 0;
+  width: min(420px, 42vw);
+  height: clamp(72px, 14dvh, 120px);
+  padding: clamp(12px, 2.4dvh, 22px) 36px 0;
   background: center / contain no-repeat;
   color: #ffe9a8;
   text-align: center;
   transform: rotate(-1deg);
 }
 .title-plaque span {
-  font-size: 46px;
-  letter-spacing: 0.18em;
+  font-size: clamp(26px, 4.6dvh, 42px);
+  letter-spacing: 0.14em;
   text-shadow: 0 3px 0 #3a1a08;
 }
 .title-tools { display: flex; gap: 8px; }
@@ -55,15 +61,18 @@ button { cursor: pointer; }
 .title-body {
   display: grid;
   grid-template-columns: 45% 50%;
-  height: calc(100vh - 110px);
-  padding: 12px 28px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 20px 108px;
   gap: 2%;
 }
 .medallion-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  gap: clamp(4px, 1dvh, 12px);
   align-content: start;
+  min-height: 0;
+  overflow: hidden;
 }
 .medallion {
   border: 0;
@@ -74,14 +83,14 @@ button { cursor: pointer; }
 }
 .medallion-face {
   position: relative;
-  width: 108px;
-  height: 108px;
+  width: clamp(64px, 12dvh, 108px);
+  height: clamp(64px, 12dvh, 108px);
   display: grid;
   place-items: center;
 }
 .medallion-face img:not(.medallion-frame), .medallion .silhouette {
-  width: 72px;
-  height: 72px;
+  width: 68%;
+  height: 68%;
   border-radius: 50%;
   object-fit: cover;
   background: #f7eed8;
@@ -89,8 +98,8 @@ button { cursor: pointer; }
 .medallion-frame {
   position: absolute;
   inset: 0;
-  width: 108px;
-  height: 108px;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 .medallion.on .medallion-frame { filter: drop-shadow(0 0 8px #f2b830); }
@@ -106,22 +115,27 @@ button { cursor: pointer; }
 .seat-pill.on { background: linear-gradient(#d94436, #9b1d1d); color: #fff4d2; }
 .spotlight {
   position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: end;
-  padding-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 4px;
 }
 .spotlight-standee {
-  height: min(58vh, 520px);
+  height: min(34dvh, 280px);
+  max-height: 100%;
   width: auto;
+  object-fit: contain;
   filter: drop-shadow(0 10px 0 rgba(43,30,23,0.28));
   animation: breathe 2.2s ease-in-out infinite;
   z-index: 1;
 }
 .plinth {
-  width: 240px;
+  width: min(200px, 28vw);
   height: auto;
-  margin-top: -18px;
+  margin-top: -12px;
   filter: drop-shadow(0 8px 0 rgba(43,30,23,0.28));
 }
 .speech {
@@ -132,25 +146,54 @@ button { cursor: pointer; }
   margin-bottom: 8px;
 }
 .jade-ribbon, .orange-stamp {
-  margin-top: 8px;
-  padding: 10px 28px;
+  margin-top: 4px;
+  padding: 6px 16px;
   max-width: 420px;
   text-align: center;
   background: center / 100% 100% no-repeat;
   color: #2b1e17;
+  font-size: clamp(11px, 1.6dvh, 14px);
 }
 .orange-stamp { transform: rotate(-2deg); }
+.start-seal {
+  position: fixed;
+  right: max(16px, 3vw);
+  bottom: max(10px, 1.6dvh);
+  z-index: 8;
+  width: clamp(112px, 18dvh, 156px);
+  height: clamp(112px, 18dvh, 156px);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  color: #fff4d2;
+  background-color: #c81e1e;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  border: 4px solid #f2b830;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #7a4a22, 0 8px 0 #4a2a12;
+  text-shadow: 0 2px 0 #6e1212, 0 0 8px #3a1a08;
+}
+.start-seal b {
+  font-size: clamp(16px, 2.4dvh, 22px);
+  letter-spacing: 0.08em;
+}
+.start-seal small {
+  font-size: 11px;
+  color: #ffe9a8;
+}
 .gold-seal {
   margin-top: 12px;
-  width: 148px;
-  height: 148px;
-  padding: 0;
-  font-size: 22px;
-  color: #ffe9a8;
-  background: center / contain no-repeat;
-  border: 0;
-  text-shadow: 0 2px 0 #6e1212;
-  filter: drop-shadow(0 6px 0 rgba(74,42,18,0.45));
+  padding: 12px 28px;
+  font-size: 24px;
+  color: #6e1212;
+  background: radial-gradient(circle at 30% 30%, #ffe9a8, #d4a017 55%, #8a6410);
+  border: 4px solid #7a4a22;
+  border-radius: 50% / 40%;
+  box-shadow: 0 6px 0 #4a2a12;
 }
 .cheat-scroll {
   position: absolute;
@@ -189,14 +232,14 @@ button { cursor: pointer; }
 }
 .demo-pills {
   position: absolute;
-  top: 78px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  max-width: 720px;
+  gap: 6px;
+  max-width: min(720px, calc(100vw - 600px));
   z-index: 4;
 }
 .demo-pills button {
@@ -235,12 +278,13 @@ button { cursor: pointer; }
 .action-dock {
   position: absolute;
   left: 50%;
-  bottom: 10px;
+  bottom: 8px;
   transform: translateX(-50%);
   display: flex;
   align-items: flex-end;
-  gap: 18px;
-  z-index: 4;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  z-index: 5;
   pointer-events: none;
 }
 .action-dock > * { pointer-events: auto; }
@@ -411,7 +455,25 @@ button { cursor: pointer; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 900px) {
-  .title-body { grid-template-columns: 1fr; }
-  .title-plaque span { font-size: 36px; }
+  .title-body { grid-template-columns: 1fr; padding-bottom: 120px; }
+  .title-plaque span { font-size: 28px; }
   .hero-plaque { width: 160px; }
+  .demo-pills { max-width: calc(100vw - 24px); top: 118px; }
+}
+
+@media (max-height: 800px) {
+  .hero-plaque { width: 230px; height: 88px; padding: 12px 12px 8px 88px; }
+  .plaque-portrait { left: 18px; top: 12px; }
+  .dice-cup { width: 104px; }
+  .dice-cup img { width: 88px; }
+  .miji-card { width: 68px; }
+  .item-glyph { width: 40px; height: 40px; }
+  .speech { display: none; }
+  .jade-ribbon, .orange-stamp { max-width: 320px; }
+}
+
+@media (max-height: 640px) {
+  .spotlight-standee { height: min(26dvh, 160px); }
+  .orange-stamp { display: none; }
+  .hero-plaque.bl, .hero-plaque.br { bottom: 4px; }
 }

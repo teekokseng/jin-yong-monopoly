@@ -115,6 +115,23 @@ function TitleScreen({
   ]);
   const hero = heroById(focus);
 
+  // Start the match from the seal, Enter, or Space
+  function startMatchNow() {
+    onStart(seats, mode, Date.now() % 100000);
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (cheatOpen) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        startMatchNow();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cheatOpen, seats, mode]);
+
   // Apply a title-screen cheat
   function submitCheat() {
     const key = normalizeCheat(cheat);
@@ -197,11 +214,12 @@ function TitleScreen({
           <img className="plinth" src={heroPlinthUrl()} alt="" />
           <div className="jade-ribbon" style={{ backgroundImage: "url(" + jadeRibbonUrl() + ")" }}>{hero.buffName} · {hero.buffText}</div>
           <div className="orange-stamp" style={{ backgroundImage: "url(" + weaknessStampUrl() + ")" }}>{hero.debuffName} · {hero.debuffText}</div>
-          <button className="gold-seal" style={{ backgroundImage: "url(" + startSealUrl() + ")" }} onClick={() => onStart(seats, mode, Date.now() % 100000)}>
-            踏入江湖
-          </button>
         </div>
       </div>
+      <button className="start-seal" style={{ backgroundImage: "url(" + startSealUrl() + ")" }} onClick={startMatchNow}>
+        <b>开始闯荡</b>
+        <small>Start · Enter</small>
+      </button>
     </div>
   );
 }
