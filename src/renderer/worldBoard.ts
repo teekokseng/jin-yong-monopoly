@@ -44,6 +44,7 @@ interface ActorDraw {
   animator: CharacterAnimator;
   nodeId: string;
   faceDx: number;
+  faceDy: number;
 }
 
 type GuojingPose = "idle" | "happy" | "shocked" | "dizzy";
@@ -96,7 +97,7 @@ export class WorldBoard {
       assets: this.assets,
       seed: id.length * 97 + nodeId.length,
     });
-    return { id, heroId, rig: makeMotion(x, y), animator, nodeId, faceDx: -1 };
+    return { id, heroId, rig: makeMotion(x, y), animator, nodeId, faceDx: -1, faceDy: 1 };
   }
 
   // Copy animator pose onto the camera-facing rig
@@ -151,7 +152,11 @@ export class WorldBoard {
           prevId = fromId;
           fromId = toId;
           const hopDx = nodeWorld(toId).x - nodeWorld(prevId).x;
-          if (Math.abs(hopDx) > 1.5) actor.faceDx = hopDx;
+          const hopDy = nodeWorld(toId).y - nodeWorld(prevId).y;
+          if (Math.abs(hopDx) > 1.5 || Math.abs(hopDy) > 1.5) {
+            actor.faceDx = hopDx;
+            actor.faceDy = hopDy;
+          }
         }
       } else if (events.some((event) => event.type === "WARP_TRAP" && event.playerId === player.id)) {
         actor.animator.warpTrap(dest);
@@ -523,7 +528,7 @@ export class WorldBoard {
     if (player.heroId === "guojing") {
       if (this.guojingPoseMs > 0) pose = this.guojingPose;
       else if (player.sleepTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
-      if (!drawGuojingSprite(ctx, actor.rig, actor.faceDx, walking, pose, this.time, offset, active)) {
+      if (!drawGuojingSprite(ctx, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active)) {
         drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time);
       }
     } else {

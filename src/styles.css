@@ -351,7 +351,7 @@ button { cursor: pointer; }
   width: 120px;
   height: 120px;
   background-repeat: no-repeat;
-  background-size: 480px 240px;
+  background-size: 480px 360px;
   image-rendering: auto;
 }
 .hero-medallion .portrait-frame { border: 0; box-shadow: none; }

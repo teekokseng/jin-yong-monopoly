@@ -31,7 +31,7 @@ function HeroMedallion({ heroId, pose }: { heroId: PlayerState["heroId"]; pose: 
         className="hero-medallion-face sheet"
         style={{
           backgroundImage: "url(" + guojingSheetUrl() + ")",
-          backgroundPosition: -(col * 120) + "px -120px",
+          backgroundPosition: -(col * 120) + "px -240px",
         }}
       />
     );

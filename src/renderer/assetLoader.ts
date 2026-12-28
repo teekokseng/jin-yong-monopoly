@@ -168,9 +168,9 @@ export function saodisengUrl(): string {
   return "/assets/npcs/saodiseng.webp";
 }
 
-// 郭靖 walk and reaction spritesheet
+// 郭靖 4-direction walk and reaction spritesheet
 export function guojingSheetUrl(): string {
-  return "/assets/heroes/guojing-spritesheet.webp";
+  return "/assets/heroes/guojing-spritesheet-4dir.webp";
 }
 
 // Canonical named 秘籍 icon from the items pack

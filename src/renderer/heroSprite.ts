@@ -5,13 +5,19 @@ import type { SpriteMotionState } from "./motionRig.ts";
 export const GUOJING_SHEET = {
   cellW: 256,
   cellH: 256,
-  walkRow: 0,
-  reactionRow: 1,
+  walkSwRow: 0,
+  walkNwRow: 1,
+  reactionRow: 2,
   walkFps: 9,
   anchorX: 0.5,
-  anchorY: 0.96,
+  anchorY: 0.953,
   reactionCol: { idle: 0, happy: 1, shocked: 2, dizzy: 3 } as Record<Expression, number>,
 };
+
+// Walk row and mirror for a 4-diagonal step: SW/SE on row 0, NW/NE on row 1
+export function guojingWalkFacing(dx: number, dy: number): { row: number; flip: boolean } {
+  return { row: dy < 0 ? GUOJING_SHEET.walkNwRow : GUOJING_SHEET.walkSwRow, flip: dx > 0 };
+}
 
 const IDLE_FAN = [
   { x: -22, y: -14 },
@@ -57,11 +63,12 @@ export function drawFootRing(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 }
 
-// Draw 郭靖 from the 4×2 sheet, facing left unless the step goes right
+// Draw 郭靖 from the 4×3 sheet: diagonal walk rows, then front reactions
 export function drawGuojingSprite(
   ctx: CanvasRenderingContext2D,
   rig: SpriteMotionState,
   faceDx: number,
+  faceDy: number,
   walking: boolean,
   pose: Expression,
   time: number,
@@ -70,10 +77,11 @@ export function drawGuojingSprite(
 ): boolean {
   const sheet = getGuojingSheet();
   if (!sheet) return false;
+  const facing = guojingWalkFacing(faceDx, faceDy);
   const col = walking ? Math.floor(time * GUOJING_SHEET.walkFps) % 4 : GUOJING_SHEET.reactionCol[pose];
-  const row = walking ? GUOJING_SHEET.walkRow : GUOJING_SHEET.reactionRow;
+  const row = walking ? facing.row : GUOJING_SHEET.reactionRow;
   const size = 64;
-  const flip = faceDx > 0 ? -1 : 1;
+  const flip = walking && facing.flip ? -1 : 1;
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
   drawTileShadow(ctx, x, y, rig.shadowScale);
