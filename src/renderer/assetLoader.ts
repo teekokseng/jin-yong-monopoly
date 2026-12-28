@@ -84,6 +84,15 @@ const BOARD_FILES = [
   "building-lv3-bank.webp",
   "building-lv4-hq.webp",
   "building-lv5-statue.webp",
+  "landmark-bank.webp",
+  "landmark-evil-cave.webp",
+  "landmark-heaven-gate.webp",
+  "landmark-heaven-pavilion.webp",
+  "landmark-minigame.webp",
+  "landmark-shop.webp",
+  "landmark-shrine.webp",
+  "landmark-start-gate.webp",
+  "landmark-trap.webp",
 ];
 
 const ANIM_FILES = [
@@ -164,9 +173,9 @@ export function guojingSheetUrl(): string {
   return "/assets/heroes/guojing-spritesheet.webp";
 }
 
-// Canonical named 秘籍 icon from the audited UI pack
+// Canonical named 秘籍 icon from the items pack
 export function itemUrl(itemId: ItemId): string {
-  return "/assets/ui/items/" + itemId + ".webp";
+  return "/assets/items/" + itemId + ".webp";
 }
 
 // Numbered UI-kit icon fallback
@@ -300,12 +309,16 @@ export function preloadAssets(): Promise<void> {
     ...ANIM_FILES.map((file) => "/assets/animations/" + file),
     ...HERO_IDS.flatMap((id) => [standeeUrl(id), portraitUrl(id)]),
     guojingSheetUrl(),
+    "/assets/tiles/house-red-inn.webp",
+    "/assets/tiles/house-blue-dojo.webp",
+    "/assets/tiles/house-green-teahouse.webp",
+    "/assets/tiles/house-gold-bank.webp",
     "/assets/buildings/lv1_inn.webp",
     "/assets/buildings/lv2_dojo.webp",
     "/assets/buildings/lv3_bank.webp",
     "/assets/buildings/lv4_hq.webp",
     "/assets/buildings/lv5_statue.webp",
-    ...ITEM_IDS.flatMap((id) => [itemUrl(id), "/assets/items/" + id + ".webp"]),
+    ...ITEM_IDS.flatMap((id) => [itemUrl(id), uiItemUrl(id)]),
   ];
   preloadPromise = Promise.all([loadBoardManifest(), ...urls.map(loadOne)]).then(() => undefined);
   return preloadPromise;
@@ -354,5 +367,5 @@ export function getGuojingSheet(): HTMLImageElement | null {
 }
 
 export function getItemIcon(itemId: ItemId): HTMLImageElement | null {
-  return getImage(itemUrl(itemId)) ?? getImage(uiItemUrl(itemId)) ?? getImage("/assets/items/" + itemId + ".webp");
+  return getImage(itemUrl(itemId)) ?? getImage(uiItemUrl(itemId));
 }

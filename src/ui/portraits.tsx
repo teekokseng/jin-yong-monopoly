@@ -211,7 +211,7 @@ export function ItemGlyph({ id }: { id: string }) {
       alt=""
       onError={(event) => {
         const img = event.currentTarget;
-        if (img.src.indexOf("/assets/items/") < 0) img.src = "/assets/items/" + itemId + ".webp";
+        if (img.src.indexOf("/assets/ui/items/") < 0) img.src = "/assets/ui/items/" + itemId + ".webp";
       }}
     />
   );

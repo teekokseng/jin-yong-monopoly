@@ -1,0 +1,46 @@
+{
+  "version": 3,
+  "reference": "1998 哆啦A夢大富翁 (https://www.youtube.com/watch?v=RcVHQcZmqhw)",
+  "palette": {
+    "grassBase": "#62C34A",
+    "grassHighlight": "#7BD95F",
+    "grassShadow": "#479E36",
+    "roadSlate": "#8F9AA8",
+    "roadDash": "#F4F7FA",
+    "stepTileFill": "#FFD54F",
+    "stepTileBorder": "#D98200",
+    "stepTileInk": "#2B1E17",
+    "stepTileCenterDot": "#FFF8D6",
+    "ownerRoofColors": {
+      "p1_red": "#E8453C",
+      "p2_blue": "#2E86DE",
+      "p3_green": "#27AE60",
+      "p4_gold": "#F4B400"
+    }
+  },
+  "tileSizePx": 76,
+  "visibleTilesAcross": 12,
+  "hudLayout": {
+    "activeHeroMedallion": "bottom-right (single big circular 120px portrait + bold cash pill)",
+    "turnCalendarBadge": "bottom-left (compact turn number + dice cup)",
+    "viewportFill": "100vw x 100vh zoomed-in follow camera, zero dark void"
+  },
+  "houses": [
+    {
+      "file": "tiles/house-red-inn.webp",
+      "kb": 24.1
+    },
+    {
+      "file": "tiles/house-blue-dojo.webp",
+      "kb": 25.8
+    },
+    {
+      "file": "tiles/house-green-teahouse.webp",
+      "kb": 27.9
+    },
+    {
+      "file": "tiles/house-gold-bank.webp",
+      "kb": 31.3
+    }
+  ]
+}

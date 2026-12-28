@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
@@ -7,13 +7,10 @@ import { applyCommand, chooseAiCommand, createGame, normalizeCheat, startMatch }
 import type { GameCommand, GameEvent, GameMode, GameState, HeroId, ItemId } from "../engine/types.ts";
 import { playArcade } from "../minigames/arcade.ts";
 import {
-  badgeUrl,
   chestClosedUrl,
   chestOpenUrl,
   deedScrollUrl,
-  diceCupUrl,
   heroPlinthUrl,
-  hudPlaqueUrl,
   jadeRibbonUrl,
   medallionFrameUrl,
   portraitUrl,
@@ -22,17 +19,16 @@ import {
   startSealUrl,
   titleBgUrl,
   titlePlaqueUrl,
-  topRibbonUrl,
   waxSealUrl,
   weaknessStampUrl,
 } from "../renderer/assetLoader.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
-import { ItemGlyph, markForPlayer, Portrait, StandeeArt } from "./portraits.tsx";
+import { ItemGlyph, StandeeArt } from "./portraits.tsx";
+import { ClassicHud } from "./ClassicHud.tsx";
 
 type SeatDraft = { heroId: HeroId; isAI: boolean };
 
 const UNLOCK_KEY = "jy_dongfang_unlocked";
-const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 // Root client: title, match, and victory
 export function App() {
@@ -250,6 +246,8 @@ function GameScreen({
   const [stamp, setStamp] = useState(false);
   const [demo, setDemo] = useState<"chest" | "mini" | null>(null);
   const [dicePick, setDicePick] = useState(false);
+  const [bagOpen, setBagOpen] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
   const player = state.players[state.currentPlayer]!;
   const humanTurn = !player.isAI && state.phase !== "GAME_OVER";
 
@@ -389,8 +387,6 @@ function GameScreen({
     else setTargetItem(itemId);
   }
 
-  const monthLabel = useMemo(() => "第 " + state.month + " 月 · 第 " + state.round + " 回合", [state.month, state.round]);
-
   return (
     <div className="game-stage">
       <canvas
@@ -411,85 +407,33 @@ function GameScreen({
         }}
       />
 
-      <div className="month-pill" style={{ backgroundImage: "url(" + topRibbonUrl() + ")" }}>
-        <span>{monthLabel}</span>
-        <button onClick={() => setSpeed(speed === 1 ? 2 : 1)}>{speed}×</button>
-        <button onClick={() => (boardRef.current.camera.overview = !boardRef.current.camera.overview)}>全景</button>
-        <button onClick={() => soundEngine.setMuted(!soundEngine.muted)}>音律</button>
-        <button onClick={() => setCheatOpen((open) => !open)}>秘籍</button>
-      </div>
-
-      <div className="demo-pills">
-        <button
-          onClick={() => {
-            boardRef.current.flashGuojingReaction("happy");
-            setDemo("chest");
-          }}
-        >
-          试看宝箱
-        </button>
-        <button
-          onClick={() => {
-            boardRef.current.flashGuojingReaction("happy");
-            setDemo("mini");
-          }}
-        >
-          试看小游戏
-        </button>
-        <button
-          onClick={() => {
-            boardRef.current.flashGuojingReaction("shocked");
-            setCutin({ heroId: player.heroId, title: "神雕掠阵！" });
-            window.setTimeout(() => setCutin(null), speed === 2 ? 450 : 800);
-          }}
-        >
-          试看技能
-        </button>
-        <button onClick={() => boardRef.current.flashGuojingReaction("happy", 1500)}>试看喜</button>
-        <button onClick={() => boardRef.current.flashGuojingReaction("shocked", 1500)}>试看惊</button>
-        <button onClick={() => boardRef.current.flashGuojingReaction("dizzy", 1500)}>试看晕</button>
-      </div>
-
-      {state.players.map((seat, index) => (
-        <div
-          key={seat.id}
-          className={"hero-plaque " + CORNERS[index] + (seat.id === state.currentPlayer ? " active" : "") + (seat.alive ? "" : " out")}
-          style={{ backgroundImage: "url(" + hudPlaqueUrl(seat.id === state.currentPlayer) + ")" }}
-        >
-          <div className="plaque-portrait">
-            <Portrait heroId={seat.heroId} expression={seat.expression} size={64} mark={markForPlayer(seat)} />
-          </div>
-          <div className="plaque-body">
-            <strong>{seat.name}</strong>
-            <span><img src={badgeUrl("ingot")} alt="" />{seat.cash}</span>
-            <span><img src={badgeUrl("safe")} alt="" />{seat.bank}</span>
-            <span><img src={badgeUrl("deed")} alt="" />{state.properties.filter((prop) => prop.owner === seat.id).length}</span>
-            <div className="status-row">
-              {seat.bombTurns > 0 ? <img src={badgeUrl("bomb")} alt={"弹" + seat.bombTurns} /> : null}
-              {seat.flyTurns > 0 ? <img src={badgeUrl("tiyunzong")} alt="梯云纵" /> : null}
-              {seat.reverseTurns > 0 ? <img src={badgeUrl("douzhuan")} alt="斗转星移" /> : null}
-              {seat.sleepTurns > 0 ? <img src={badgeUrl("sleep")} alt="昏睡" /> : null}
-              {seat.cloneTurns > 0 ? <img src={badgeUrl("clone")} alt="分身" /> : null}
-            </div>
-          </div>
-        </div>
-      ))}
-
-      <div className="action-dock">
-        <div className="item-fan">
-          {player.items.map((itemId, index) => (
-            <button key={itemId + index} className="miji-card" style={{ transform: "rotate(" + (index - 1.5) * 6 + "deg)" }} onClick={() => humanTurn && state.phase === "PRE_ROLL" && useBagItem(itemId)} title={itemById(itemId).text}>
-              <ItemGlyph id={itemId} />
-              <b>{itemById(itemId).name}</b>
-            </button>
-          ))}
-        </div>
-        <button className={"dice-cup" + (rolling ? " shake" : "")} onClick={() => humanTurn && state.phase === "PRE_ROLL" && roll()} disabled={!humanTurn || state.phase !== "PRE_ROLL"}>
-          <img src={diceCupUrl()} alt="掷骰" />
-          <span>掷骰</span>
-          <small>Space</small>
-        </button>
-      </div>
+      <ClassicHud
+        state={state}
+        player={player}
+        board={boardRef.current}
+        humanTurn={humanTurn}
+        rolling={rolling}
+        dicePick={dicePick}
+        bagOpen={bagOpen}
+        demoOpen={demoOpen}
+        onRoll={() => roll()}
+        onToggleBag={() => setBagOpen((open) => !open)}
+        onToggleMute={() => soundEngine.setMuted(!soundEngine.muted)}
+        onToggleDemo={() => setDemoOpen((open) => !open)}
+        onUseItem={useBagItem}
+        onHappy={() => boardRef.current.flashGuojingReaction("happy", 1500)}
+        onShocked={() => boardRef.current.flashGuojingReaction("shocked", 1500)}
+        onDizzy={() => boardRef.current.flashGuojingReaction("dizzy", 1500)}
+        onChest={() => {
+          boardRef.current.flashGuojingReaction("happy", 1500);
+          setDemo("chest");
+        }}
+        onMini={() => {
+          boardRef.current.flashGuojingReaction("happy", 1500);
+          setDemo("mini");
+        }}
+        onPickTitle={onExit}
+      />
 
       {(state.stepControl || dicePick) && humanTurn && state.phase === "PRE_ROLL" ? (
         <div className="step-strip">

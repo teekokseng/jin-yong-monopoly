@@ -96,7 +96,6 @@ export class SoundEngine {
   playEvent(type: string): void {
     const map: Record<string, SfxName> = {
       dice_roll: "dice_roll",
-      step_hop: "step_hop",
       buy_land: "buy_land",
       upgrade_build: "upgrade_build",
       pay_toll: "pay_toll",

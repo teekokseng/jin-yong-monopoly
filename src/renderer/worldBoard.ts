@@ -1,19 +1,31 @@
-import { heroById } from "../data/characters.ts";
-import { BUILDING_NAMES, MAP_V2, nodeById } from "../data/mapV2.ts";
-import type { GameEvent, GameState, HeroId } from "../engine/types.ts";
+import { MAP_V2, nodeById } from "../data/mapV2.ts";
+import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
+import { soundEngine } from "../audio/soundEngine.ts";
+import {
+  GRID_COLS,
+  GRID_ROWS,
+  PALETTE,
+  TILE_SIZE,
+  WORLD_H,
+  WORLD_W,
+  cellFoot,
+  hasTree,
+  houseLots,
+  houseUrl,
+  landmarkUrl,
+  nodeCell,
+  nodeWorld,
+  roofColor,
+  tileGlyph,
+  tileKind,
+} from "../world/tilemap.ts";
 import {
   dustStripUrl,
   forkArrowUrl,
-  getBuilding,
-  getGuojingSheet,
   getImage,
   getItemIcon,
   getSaodiseng,
   getStandee,
-  getWorldMap,
-  hasBakedLandmark,
-  plotAnchorWorld,
-  tileMarkerUrl,
   yuanbaoStripUrl,
 } from "./assetLoader.ts";
 import {
@@ -22,19 +34,13 @@ import {
   YuanbaoShowerSystem,
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
+import { makeFollowCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
+import { drawGuojingSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type SpriteMotionState } from "./motionRig.ts";
 
-export const WORLD_W = 1600;
-export const WORLD_H = 900;
+export { WORLD_H, WORLD_W, nodeWorld };
 
-export interface CameraState {
-  x: number;
-  y: number;
-  zoom: number;
-  overview: boolean;
-  dragX: number;
-  dragY: number;
-}
+export type CameraState = FollowCamera & { zoom: number };
 
 export interface BoardFx {
   pops: Array<{ x: number; y: number; text: string; color: string; age: number }>;
@@ -54,37 +60,12 @@ interface ActorDraw {
 
 type GuojingPose = "idle" | "happy" | "shocked" | "dizzy";
 
-// Map a node type onto its painted road marker
-function markerKind(type: string, nodeId: string): string {
-  if (nodeId === "M3" || nodeId === "M7" || nodeId === "M11" || nodeId === "M14" || nodeId === "M18") return "fork";
-  if (type === "shop") return "shop";
-  if (type === "bank") return "bank";
-  if (type === "shrine") return "shrine";
-  if (type === "trap" || type === "unlucky") return "trap";
-  if (type === "minigame") return "minigame";
-  if (type === "heaven_gate" || type === "heaven") return "heaven";
-  return "property";
-}
-
-// Transparent foot padding inside each 512px building sprite
-function buildingFootPad(level: number): number {
-  if (level <= 1) return 63 / 512;
-  if (level === 2) return 97 / 512;
-  if (level === 3) return 27 / 512;
-  if (level === 4) return 45 / 512;
-  return 27 / 512;
-}
-
-// Convert normalized node coords onto the 1600×900 painting
-export function nodeWorld(nodeId: string): { x: number; y: number } {
-  const node = nodeById(nodeId);
-  return { x: (node.x / 100) * WORLD_W, y: (node.y / 100) * WORLD_H };
-}
-
 // Fresh camera looking at 襄阳城门
 export function makeCamera(): CameraState {
   const start = nodeWorld("M0");
-  return { x: start.x, y: start.y, zoom: 1.35, overview: false, dragX: 0, dragY: 0 };
+  const camera = makeFollowCamera(start.x, start.y) as CameraState;
+  camera.zoom = camera.scale;
+  return camera;
 }
 
 // Empty juice buffers
@@ -106,6 +87,8 @@ export class WorldBoard {
   guojingPose: GuojingPose = "idle";
   guojingPoseMs = 0;
   guojingBubble = "";
+  landPopup = "";
+  landPopupMs = 0;
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -119,7 +102,7 @@ export class WorldBoard {
       heroId: heroId as AnimHeroId,
       x,
       y,
-      heroHeight: heroId === "saodiseng" ? 54 : 72,
+      heroHeight: heroId === "saodiseng" ? 64 : 88,
       assets: this.assets,
       seed: id.length * 97 + nodeId.length,
     });
@@ -161,11 +144,16 @@ export class WorldBoard {
         for (let i = 0; i < hops.length; i++) {
           const toId = hops[i]!.nodeId ?? player.nodeId;
           const nextId = hops[i + 1]?.nodeId;
-          actor.animator.hopTo(nodeWorld(fromId), nodeWorld(toId), {
+          const landAt = nodeWorld(toId);
+          actor.animator.hopTo(nodeWorld(fromId), landAt, {
             prev: prevId ? nodeWorld(prevId) : undefined,
             next: nextId ? nodeWorld(nextId) : undefined,
             stepsRemaining: hops.length - i,
             forkArrival: i === hops.length - 1 && state.phase === "AWAITING_DIRECTION",
+            onLand: () => {
+              soundEngine.play("step_hop");
+              this.fx.dust.push({ x: landAt.x, y: landAt.y, age: 0 });
+            },
           });
           prevId = fromId;
           fromId = toId;
@@ -180,8 +168,9 @@ export class WorldBoard {
         actor.animator.teleport(dest);
       }
       actor.nodeId = player.nodeId;
-      const mates = state.players.filter((other) => other.alive && other.nodeId === player.nodeId && other.zone === player.zone);
-      actor.animator.setCrowd(mates.length, Math.max(0, mates.findIndex((other) => other.id === player.id)));
+      const offset = stackOffset(state, player.id);
+      actor.animator.crowd.x = offset.x;
+      actor.animator.crowd.y = offset.y;
       this.syncRig(actor);
     }
     if (this.monk.nodeId !== state.saodisengNode) {
@@ -213,7 +202,10 @@ export class WorldBoard {
         this.fx.pops.push({ x: pos.x, y: pos.y - 48, text: "-20两 🍶", color: "#ff595e", age: 0 });
       }
       if (event.type === "WARP_TRAP") this.fx.shake = 0.14;
-      if (event.type === "TILE_HOP") this.fx.dust.push({ x: pos.x, y: pos.y, age: 0 });
+      if (event.type === "TILE_HOP" && event.nodeId) {
+        this.landPopup = nodeById(event.nodeId).name;
+        this.landPopupMs = 900;
+      }
       this.noteGuojingReaction(state, event);
     }
   }
@@ -223,6 +215,13 @@ export class WorldBoard {
     this.guojingPose = pose;
     this.guojingPoseMs = durationMs;
     this.guojingBubble = pose === "happy" ? "痛快！" : pose === "shocked" ? "不好！" : pose === "dizzy" ? "晕乎乎…" : "";
+  }
+
+  // Medallion expression for the active hero
+  liveExpression(player: GameState["players"][number]): Expression {
+    if (player.heroId === "guojing" && this.guojingPoseMs > 0) return this.guojingPose;
+    if (player.sleepTurns > 0) return "dizzy";
+    return player.expression;
   }
 
   // Map a gameplay beat onto 郭靖's happy, shocked, or dizzy cell
@@ -265,6 +264,9 @@ export class WorldBoard {
       const actor = this.actors.get(String(player.id));
       if (!actor) continue;
       actor.animator.update(dtMs, mult);
+      const offset = stackOffset(state, player.id);
+      actor.animator.crowd.x = offset.x;
+      actor.animator.crowd.y = offset.y;
       this.syncRig(actor);
     }
     this.monk.animator.update(dtMs, mult);
@@ -277,6 +279,7 @@ export class WorldBoard {
         this.guojingBubble = "";
       }
     }
+    if (this.landPopupMs > 0) this.landPopupMs = Math.max(0, this.landPopupMs - dtMs);
     this.tickFx(dt);
     this.tickCamera(state, dt, viewW, viewH);
   }
@@ -309,110 +312,69 @@ export class WorldBoard {
     if (this.fx.shake > 0) this.fx.shake = Math.max(0, this.fx.shake - dt);
   }
 
-  // Spring-follow the active hero unless overview or drag is active
+  // Follow the active hero and clamp the window to the town
   tickCamera(state: GameState, dt: number, viewW: number, viewH: number): void {
-    if (this.camera.overview) {
-      this.camera.x += (WORLD_W / 2 - this.camera.x) * Math.min(1, dt * 6);
-      this.camera.y += (WORLD_H / 2 - this.camera.y) * Math.min(1, dt * 6);
-      this.camera.zoom += (Math.max(viewW / WORLD_W, viewH / WORLD_H) - this.camera.zoom) * Math.min(1, dt * 6);
-      this.clampCamera(viewW, viewH);
-      return;
-    }
     const actor = this.actors.get(String(state.currentPlayer));
-    const tx = (actor?.rig.x ?? WORLD_W / 2) + this.camera.dragX;
-    const ty = (actor?.rig.y ?? WORLD_H / 2) + this.camera.dragY;
-    this.camera.x += (tx - this.camera.x) * Math.min(1, dt * 5);
-    this.camera.y += (ty - this.camera.y) * Math.min(1, dt * 5);
-    this.camera.zoom += (1.45 - this.camera.zoom) * Math.min(1, dt * 4);
-    this.clampCamera(viewW, viewH);
+    const tx = this.camera.overview ? WORLD_W / 2 : (actor?.rig.x ?? WORLD_W / 2);
+    const ty = this.camera.overview ? WORLD_H / 2 : (actor?.rig.y ?? WORLD_H / 2);
+    tickFollowCamera(this.camera, tx, ty, viewW, viewH, dt);
+    this.camera.zoom = this.camera.scale;
   }
 
-  // Keep the painted map covering the viewport with no dark void outside its edges
-  clampCamera(viewW: number, viewH: number): void {
-    const fill = Math.max(viewW / WORLD_W, viewH / WORLD_H);
-    if (this.camera.zoom < fill) this.camera.zoom = fill;
-    const halfW = viewW / (2 * this.camera.zoom);
-    const halfH = viewH / (2 * this.camera.zoom);
-    if (halfW * 2 >= WORLD_W) this.camera.x = WORLD_W / 2;
-    else this.camera.x = Math.min(WORLD_W - halfW, Math.max(halfW, this.camera.x));
-    if (halfH * 2 >= WORLD_H) this.camera.y = WORLD_H / 2;
-    else this.camera.y = Math.min(WORLD_H - halfH, Math.max(halfH, this.camera.y));
-  }
-
-  // Draw the painted town, roads, buildings, and bouncing heroes
+  // Draw the bright tile town, houses, and bouncing heroes
   draw(ctx: CanvasRenderingContext2D, state: GameState, viewW: number, viewH: number): void {
     ctx.clearRect(0, 0, viewW, viewH);
+    ctx.fillStyle = PALETTE.grassBase;
+    ctx.fillRect(0, 0, viewW, viewH);
     ctx.save();
     const shakeX = this.fx.shake > 0 ? (Math.random() - 0.5) * 8 : 0;
     const shakeY = this.fx.shake > 0 ? (Math.random() - 0.5) * 8 : 0;
     ctx.translate(viewW / 2 + shakeX, viewH / 2 + shakeY);
-    ctx.scale(this.camera.zoom, this.camera.zoom);
+    ctx.scale(this.camera.scale, this.camera.scale);
     ctx.translate(-this.camera.x, -this.camera.y);
 
-    const map = getWorldMap();
-    if (map) ctx.drawImage(map, 0, 0, WORLD_W, WORLD_H);
-    else {
-      ctx.fillStyle = "#d9c48a";
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    }
-
-    this.drawNodes(ctx, state);
+    this.drawTown(ctx, state);
     this.drawRoadItems(ctx, state);
     this.drawForkArrows(ctx, state);
-    this.drawActor(ctx, this.monk, state, true);
-    const drawOrder = state.players.filter((player) => player.alive).slice().sort((a, b) => Number(a.id === state.currentPlayer) - Number(b.id === state.currentPlayer));
-    for (const player of drawOrder) {
-      const actor = this.actors.get(String(player.id));
-      if (actor) this.drawActor(ctx, actor, state, false);
-      if (player.cloneTurns > 0 && actor) this.drawClone(ctx, actor);
-    }
+    this.drawSortedCast(ctx, state);
     this.drawGuojingBubble(ctx, state);
+    this.drawLandPopup(ctx, state);
     this.drawFx(ctx);
     ctx.restore();
   }
 
-  // Painted road ribbons between neighboring nodes
-  drawRoads(ctx: CanvasRenderingContext2D): void {
-    ctx.lineCap = "round";
-    for (const node of MAP_V2) {
-      const a = nodeWorld(node.id);
-      for (const next of node.neighbors) {
-        if (next < node.id && node.zone === "main") continue;
-        const b = nodeWorld(next);
-        ctx.strokeStyle = node.zone === "unlucky" ? "rgba(90,40,90,0.55)" : node.zone === "heaven" ? "rgba(242,184,48,0.55)" : "rgba(120,78,36,0.38)";
-        ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+  // Paint every grass, road, and golden step cell
+  drawTown(ctx: CanvasRenderingContext2D, state: GameState): void {
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const kind = tileKind(c, r);
+        const x = c * TILE_SIZE;
+        const y = r * TILE_SIZE;
+        if (kind === "valley") ctx.fillStyle = (c + r) % 2 === 0 ? "#6B4C7A" : "#7A5888";
+        else if (kind === "heaven") ctx.fillStyle = (c + r) % 2 === 0 ? "#F6E7A8" : "#FFE9A0";
+        else if (kind === "courtyard") ctx.fillStyle = "#D9C7A2";
+        else if (kind === "cobble") ctx.fillStyle = PALETTE.roadSlate;
+        else ctx.fillStyle = (c + r) % 2 === 0 ? PALETTE.grassBase : PALETTE.grassHighlight;
+        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+        if (kind === "grass" || kind === "lot") {
+          ctx.fillStyle = PALETTE.grassShadow;
+          ctx.fillRect(x + 10, y + 18, 4, 4);
+          ctx.fillRect(x + 62, y + 54, 3, 3);
+        }
+        if (kind === "cobble") this.drawRoadDash(ctx, c, r);
+        if (hasTree(c, r)) this.drawTree(ctx, x + TILE_SIZE * 0.5, y + TILE_SIZE * 0.78);
       }
     }
-  }
-
-  // Node plaques, owner flags, and 2D buildings
-  drawNodes(ctx: CanvasRenderingContext2D, state: GameState): void {
+    for (const node of MAP_V2) this.drawGoldStep(ctx, node.id, state);
+    for (const lot of houseLots()) this.drawHouse(ctx, lot.nodeId, lot.c, lot.r, state);
     for (const node of MAP_V2) {
-      const pos = nodeWorld(node.id);
-      const prop = state.properties.find((entry) => entry.nodeId === node.id);
-      if (!hasBakedLandmark(node.id)) {
-        const marker = getImage(tileMarkerUrl(markerKind(node.type, node.id)));
-        if (marker) ctx.drawImage(marker, pos.x - 16, pos.y - 16, 32, 32);
-      }
-      if (prop && prop.owner !== null && prop.level > 0) {
-        this.drawPlotBuilding(ctx, node.id, prop.level);
-        this.drawOwnerBanner(ctx, node.id, state, prop.owner);
-      }
-      ctx.fillStyle = "#2b1e17";
-      ctx.font = "bold 11px serif";
-      ctx.textAlign = "center";
-      ctx.strokeStyle = "#f7eed8";
-      ctx.lineWidth = 3;
-      ctx.strokeText(node.name, pos.x, pos.y + 28);
-      ctx.fillText(node.name, pos.x, pos.y + 28);
-      if (prop) {
-        ctx.font = "10px serif";
-        ctx.fillText(BUILDING_NAMES[prop.owner === null ? 0 : prop.level] ?? "", pos.x, pos.y + 40);
-      }
+      if (node.type === "property") continue;
+      const url = landmarkUrl(node.id);
+      if (!url) continue;
+      const img = getImage(url);
+      const cell = nodeCell(node.id);
+      const foot = cellFoot(cell.c, Math.max(0, cell.r - 1));
+      if (img) ctx.drawImage(img, foot.x - 46, foot.y - 84, 92, 92);
     }
     if (state.roadblockNode) {
       const pos = nodeWorld(state.roadblockNode);
@@ -421,38 +383,128 @@ export class WorldBoard {
     }
   }
 
-  // Bottom-center a building sprite on the node's stone plot pad
-  drawPlotBuilding(ctx: CanvasRenderingContext2D, nodeId: string, level: number): void {
-    const anchor = plotAnchorWorld(nodeId);
-    const sprite = getBuilding(level);
-    if (!anchor || !sprite) return;
-    const size = 88;
-    const footPad = buildingFootPad(level) * size;
-    ctx.drawImage(sprite, anchor.x - size / 2, anchor.y - size + footPad, size, size);
+  // White dashed center line on a slate street cell
+  drawRoadDash(ctx: CanvasRenderingContext2D, c: number, r: number): void {
+    const x = c * TILE_SIZE;
+    const y = r * TILE_SIZE;
+    ctx.fillStyle = PALETTE.roadDash;
+    const left = tileKind(c - 1, r) === "cobble" || tileKind(c - 1, r) === "gold";
+    const right = tileKind(c + 1, r) === "cobble" || tileKind(c + 1, r) === "gold";
+    const up = tileKind(c, r - 1) === "cobble" || tileKind(c, r - 1) === "gold";
+    const down = tileKind(c, r + 1) === "cobble" || tileKind(c, r + 1) === "gold";
+    if (left || right) ctx.fillRect(x + 28, y + TILE_SIZE * 0.46, 40, 6);
+    else if (up || down) ctx.fillRect(x + TILE_SIZE * 0.46, y + 28, 6, 40);
   }
 
-  // Hero-colored banner beside an owned plot
-  drawOwnerBanner(ctx: CanvasRenderingContext2D, nodeId: string, state: GameState, ownerId: number): void {
-    const anchor = plotAnchorWorld(nodeId);
-    const owner = state.players[ownerId];
-    if (!anchor || !owner) return;
-    const color = heroById(owner.heroId).color;
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.strokeStyle = "#2b1e17";
-    ctx.lineWidth = 1.5;
+  // Chunky golden stepping tile with ink outline and center dot
+  drawGoldStep(ctx: CanvasRenderingContext2D, nodeId: string, state: GameState): void {
+    const cell = nodeCell(nodeId);
+    const x = cell.c * TILE_SIZE + 4;
+    const y = cell.r * TILE_SIZE + 4;
+    const size = TILE_SIZE - 8;
+    ctx.fillStyle = PALETTE.stepTileFill;
+    ctx.strokeStyle = PALETTE.stepTileInk;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(anchor.x + 28, anchor.y - 46);
-    ctx.lineTo(anchor.x + 28, anchor.y - 18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(anchor.x + 28, anchor.y - 46);
-    ctx.lineTo(anchor.x + 46, anchor.y - 40);
-    ctx.lineTo(anchor.x + 28, anchor.y - 34);
-    ctx.closePath();
+    ctx.roundRect(x, y, size, size, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.restore();
+    ctx.strokeStyle = PALETTE.stepTileBorder;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 5, y + 5, size - 10, size - 10);
+    ctx.fillStyle = "#FFF3B0";
+    ctx.fillRect(x + 8, y + 8, size - 16, 8);
+    ctx.fillStyle = PALETTE.stepTileCenterDot;
+    ctx.beginPath();
+    ctx.arc(x + size / 2, y + size / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+    const node = nodeById(nodeId);
+    const glyph = tileGlyph(node);
+    if (glyph) {
+      ctx.fillStyle = PALETTE.stepTileInk;
+      ctx.font = "bold 13px serif";
+      ctx.textAlign = "center";
+      ctx.fillText(glyph, x + size / 2, y + size - 12);
+    }
+    const pouch = state.pouches.some((entry) => entry.nodeId === nodeId);
+    if (pouch) {
+      const coin = getImage(yuanbaoStripUrl());
+      const frame = Math.floor(this.time * 10) % 8;
+      if (coin) ctx.drawImage(coin, frame * 64, 0, 64, 64, x + size / 2 - 16, y + 10, 32, 32);
+    }
+  }
+
+  // Bright house sprite parked on the lot beside its tile
+  drawHouse(ctx: CanvasRenderingContext2D, nodeId: string, c: number, r: number, state: GameState): void {
+    const prop = state.properties.find((entry) => entry.nodeId === nodeId);
+    const owner = prop?.owner ?? null;
+    const img = getImage(houseUrl(owner, nodeId));
+    const foot = cellFoot(c, r);
+    const size = 118;
+    if (img) ctx.drawImage(img, foot.x - size / 2, foot.y - size + 8, size, size);
+    else {
+      ctx.fillStyle = roofColor(owner);
+      ctx.fillRect(foot.x - 28, foot.y - 52, 56, 48);
+    }
+    if (owner !== null) {
+      ctx.fillStyle = roofColor(owner);
+      ctx.strokeStyle = PALETTE.stepTileInk;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(foot.x + 28, foot.y - 78);
+      ctx.lineTo(foot.x + 28, foot.y - 48);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(foot.x + 28, foot.y - 78);
+      ctx.lineTo(foot.x + 48, foot.y - 70);
+      ctx.lineTo(foot.x + 28, foot.y - 62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Small cartoon tree on open grass
+  drawTree(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = "#8A5A2A";
+    ctx.fillRect(x - 4, y - 18, 8, 18);
+    ctx.fillStyle = "#2E9E44";
+    ctx.beginPath();
+    ctx.arc(x, y - 28, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3CB85A";
+    ctx.beginPath();
+    ctx.arc(x - 8, y - 22, 10, 0, Math.PI * 2);
+    ctx.arc(x + 9, y - 24, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Y-sort houses' neighbors with heroes, then draw the active walker last
+  drawSortedCast(ctx: CanvasRenderingContext2D, state: GameState): void {
+    this.drawMonk(ctx);
+    const living = state.players.filter((player) => player.alive && player.id !== state.currentPlayer);
+    living.sort((a, b) => {
+      const ay = this.actors.get(String(a.id))?.rig.y ?? 0;
+      const by = this.actors.get(String(b.id))?.rig.y ?? 0;
+      return ay - by;
+    });
+    for (const player of living) {
+      const actor = this.actors.get(String(player.id));
+      if (actor) this.drawActor(ctx, actor, state, false);
+      if (player.cloneTurns > 0 && actor) this.drawClone(ctx, actor);
+    }
+    const active = state.players[state.currentPlayer];
+    const actor = active ? this.actors.get(String(active.id)) : undefined;
+    if (active && actor) this.drawActor(ctx, actor, state, false);
+    if (active && active.cloneTurns > 0 && actor) this.drawClone(ctx, actor);
+  }
+
+  // Draw 扫地僧 on the town tiles
+  drawMonk(ctx: CanvasRenderingContext2D): void {
+    const img = getSaodiseng();
+    const rig = this.monk.rig;
+    drawTileShadow(ctx, rig.x, rig.y, 1);
+    if (img) ctx.drawImage(img, rig.x - 28, rig.y - 70, 56, 72);
   }
 
   // Bobbing road 秘籍 and silver pouches
@@ -467,11 +519,6 @@ export class WorldBoard {
       if (pickup) ctx.drawImage(pickup, pos.x - 16, pos.y - 46 + bob, 32, 32);
       ctx.restore();
     }
-    for (const pouch of state.pouches) {
-      const pos = nodeWorld(pouch.nodeId);
-      const pouchImg = getImage("/assets/board/pickup-silver-pouch.webp");
-      if (pouchImg) ctx.drawImage(pouchImg, pos.x + 4, pos.y - 34, 28, 28);
-    }
   }
 
   // Glowing wooden arrows at a waiting fork
@@ -485,8 +532,8 @@ export class WorldBoard {
       const len = Math.hypot(dx, dy) || 1;
       const pulse = 1 + 0.1 * Math.sin(this.time * 7);
       const bob = 6 * Math.sin(this.time * 7);
-      const x = from.x + (dx / len) * 44 + (dx / len) * bob;
-      const y = from.y + (dy / len) * 44 + (dy / len) * bob;
+      const x = from.x + (dx / len) * 52;
+      const y = from.y + (dy / len) * 52;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(Math.atan2(dy, dx));
@@ -497,47 +544,24 @@ export class WorldBoard {
     }
   }
 
-  // Draw one foot-anchored standee with shadow and status overlays
+  // Draw one foot-anchored hero on the golden tile
   drawActor(ctx: CanvasRenderingContext2D, actor: ActorDraw, state: GameState, monk: boolean): void {
-    const useSheet = !monk && actor.heroId === "guojing" && getGuojingSheet();
-    const img = monk ? getSaodiseng() : useSheet ? null : getStandee(actor.heroId as HeroId);
-    actor.animator.draw(ctx, img ?? undefined);
-    if (useSheet) this.drawGuojingSheet(ctx, actor, state);
-    const rig = actor.rig;
-    if (monk) {
-      ctx.strokeStyle = "rgba(242,184,48,0.55)";
-      ctx.beginPath();
-      ctx.arc(rig.x, rig.y - 46, 16 + 2 * Math.sin(this.time * 3), 0, Math.PI * 2);
-      ctx.stroke();
-      return;
-    }
+    if (monk) return;
     const player = state.players[Number(actor.id)];
     if (!player) return;
-    this.drawStatus(ctx, player, rig);
-  }
-
-  // Draw 郭靖 from the 4×2 spritesheet with left-facing walk cells
-  drawGuojingSheet(ctx: CanvasRenderingContext2D, actor: ActorDraw, state: GameState): void {
-    const sheet = getGuojingSheet();
-    if (!sheet) return;
-    const player = state.players[Number(actor.id)];
+    const offset = stackOffset(state, player.id);
     const walking = actor.animator.busy;
-    const row = walking ? 0 : 1;
-    let col = 0;
-    if (walking) col = Math.floor(this.time * 9) % 4;
-    else if (this.guojingPose === "happy") col = 1;
-    else if (this.guojingPose === "shocked") col = 2;
-    else if (this.guojingPose === "dizzy" || (player && player.sleepTurns > 0) || actor.animator.isDizzy) col = 3;
-    const size = 78;
-    const flip = actor.faceDx > 0 ? -1 : 1;
-    const rig = actor.rig;
-    ctx.save();
-    ctx.translate(rig.x + actor.animator.crowd.x, rig.y + actor.animator.crowd.y - rig.jumpZ);
-    ctx.rotate(rig.rotation);
-    ctx.scale(rig.scaleX * flip, rig.scaleY);
-    ctx.globalAlpha = rig.alpha;
-    ctx.drawImage(sheet, col * 256, row * 256, 256, 256, -size * 0.5, -size * 0.96, size, size);
-    ctx.restore();
+    let pose: Expression = player.expression;
+    if (player.heroId === "guojing") {
+      if (this.guojingPoseMs > 0) pose = this.guojingPose;
+      else if (player.sleepTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
+      if (!drawGuojingSprite(ctx, actor.rig, actor.faceDx, walking, pose, this.time, offset)) {
+        drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset);
+      }
+    } else {
+      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset);
+    }
+    this.drawStatus(ctx, player, { ...actor.rig, x: actor.rig.x + offset.x, y: actor.rig.y + offset.y });
   }
 
   // Speech bubble above 郭靖 while a reaction pose is showing
@@ -546,21 +570,45 @@ export class WorldBoard {
     const hero = state.players.find((seat) => seat.heroId === "guojing" && seat.alive);
     const actor = hero ? this.actors.get(String(hero.id)) : undefined;
     if (!actor) return;
-    const x = actor.rig.x + actor.animator.crowd.x;
-    const y = actor.rig.y + actor.animator.crowd.y - actor.rig.jumpZ - 92;
+    const offset = hero ? stackOffset(state, hero.id) : { x: 0, y: 0 };
+    const x = actor.rig.x + offset.x;
+    const y = actor.rig.y + offset.y - actor.rig.jumpZ - 96;
     ctx.save();
-    ctx.font = "bold 14px serif";
+    ctx.font = "bold 16px serif";
     ctx.textAlign = "center";
-    const w = Math.max(54, ctx.measureText(this.guojingBubble).width + 16);
+    const w = Math.max(64, ctx.measureText(this.guojingBubble).width + 18);
     ctx.fillStyle = "#fff8ea";
     ctx.strokeStyle = "#7a4a22";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 18, w, 24, 8);
+    ctx.roundRect(x - w / 2, y - 18, w, 26, 8);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = "#2b1e17";
     ctx.fillText(this.guojingBubble, x, y);
+    ctx.restore();
+  }
+
+  // Chunky landing caption above the active hero
+  drawLandPopup(ctx: CanvasRenderingContext2D, state: GameState): void {
+    if (this.landPopupMs <= 0 || !this.landPopup) return;
+    const actor = this.actors.get(String(state.currentPlayer));
+    if (!actor) return;
+    const x = actor.rig.x;
+    const y = actor.rig.y - actor.rig.jumpZ - 118;
+    ctx.save();
+    ctx.font = "bold 18px serif";
+    ctx.textAlign = "center";
+    const w = Math.max(88, ctx.measureText(this.landPopup).width + 24);
+    ctx.fillStyle = "#FFF8D6";
+    ctx.strokeStyle = "#2B1E17";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 22, w, 30, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#2B1E17";
+    ctx.fillText(this.landPopup, x, y);
     ctx.restore();
   }
 
@@ -654,8 +702,8 @@ export class WorldBoard {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const len = Math.hypot(dx, dy) || 1;
-      const x = from.x + (dx / len) * 44;
-      const y = from.y + (dy / len) * 44;
+      const x = from.x + (dx / len) * 52;
+      const y = from.y + (dy / len) * 52;
       if (Math.hypot(worldX - x, worldY - y) < 22) return next;
     }
     return null;
@@ -664,8 +712,8 @@ export class WorldBoard {
   // Convert a canvas click into world coordinates
   screenToWorld(sx: number, sy: number, viewW: number, viewH: number): { x: number; y: number } {
     return {
-      x: (sx - viewW / 2) / this.camera.zoom + this.camera.x,
-      y: (sy - viewH / 2) / this.camera.zoom + this.camera.y,
+      x: (sx - viewW / 2) / this.camera.scale + this.camera.x,
+      y: (sy - viewH / 2) / this.camera.scale + this.camera.y,
     };
   }
 }
