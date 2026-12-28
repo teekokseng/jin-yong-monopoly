@@ -103,34 +103,34 @@
     "lv1_inn": {
       "path": "assets/buildings/lv1_inn.webp",
       "size": [
-        312,
-        320
+        256,
+        256
       ],
-      "bytes": 27164
+      "bytes": 10618
     },
     "lv2_dojo": {
       "path": "assets/buildings/lv2_dojo.webp",
       "size": [
-        320,
-        310
+        256,
+        256
       ],
-      "bytes": 29032
+      "bytes": 15230
     },
     "lv3_bank": {
       "path": "assets/buildings/lv3_bank.webp",
       "size": [
-        320,
-        290
+        256,
+        256
       ],
-      "bytes": 35188
+      "bytes": 20168
     },
     "lv4_hq": {
       "path": "assets/buildings/lv4_hq.webp",
       "size": [
-        320,
-        319
+        256,
+        256
       ],
-      "bytes": 38866
+      "bytes": 20098
     }
   },
   "board": {
@@ -140,8 +140,8 @@
         1024,
         1024
       ],
-      "bytes": 289478
+      "bytes": 250308
     }
   },
-  "totalBytes": 926652
+  "totalBytes": 823346
 }
