@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
+import { wuxiaAudio } from "../audio/wuxiaAudioV3.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { nodeById } from "../data/mapV2.ts";
@@ -37,15 +38,25 @@ export function App() {
   const [screen, setScreen] = useState<"title" | "game">("title");
   const [unlocked, setUnlocked] = useState(() => localStorage.getItem(UNLOCK_KEY) === "1");
   const [state, setState] = useState<GameState | null>(null);
+  const [assetsReady, setAssetsReady] = useState(false);
 
   useEffect(() => {
-    void preloadAssets();
+    void preloadAssets().then(() => setAssetsReady(true));
   }, []);
 
   // Unlock 东方不败 after a win or the Kuihua cheat
   function unlockDongfang() {
     localStorage.setItem(UNLOCK_KEY, "1");
     setUnlocked(true);
+  }
+
+  if (!assetsReady) {
+    return (
+      <div className="load-gate">
+        <b>金庸大富翁</b>
+        <span>正在展开襄阳古镇…</span>
+      </div>
+    );
   }
 
   if (screen === "title" || !state) {
@@ -276,13 +287,9 @@ function GameScreen({
   function playBoard(next: GameState, events: GameEvent[]) {
     boardRef.current.sync(next, events);
     setBusy(true);
-    const toll = events.find((event) => event.type === "pay_toll");
-    if (toll) {
-      const owner = next.properties.find((prop) => prop.nodeId === toll.nodeId);
-      const ownerName = owner && owner.owner !== null ? next.players[owner.owner]?.name ?? "对手" : "对手";
-      const tile = toll.nodeId ? nodeById(toll.nodeId).name : "地产";
-      pendingToast.current = "路过" + ownerName + "的「" + tile + "」 " + (toll.amount ?? 0) + "两！";
-    }
+    const note = outcomeToast(next, events);
+    if (note) pendingToast.current = note;
+    if (next.phase === "AWAITING_DIRECTION") wuxiaAudio.playFork();
   }
 
   // Dispatch a command, play juice, and keep React state in sync
@@ -323,7 +330,7 @@ function GameScreen({
         pendingSync.current = null;
         setRolling(false);
         if (queued) playBoard(queued.state, queued.events);
-      }, speed === 3 ? 280 : speed === 2 ? 420 : 700);
+      }, Math.round(600 / speed));
     } else {
       playBoard(result.state, result.events);
     }
@@ -420,7 +427,7 @@ function GameScreen({
           dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: stateRef.current.pending.choices[0]! });
         } else if (phase === "PRE_ROLL") dispatch({ type: "ROLL_DICE" });
       }
-    }, speed === 3 ? 220 : speed === 2 ? 360 : 560);
+    }, Math.round(600 / speed));
     return () => window.clearTimeout(timer);
   }, [state, speed, presenting]);
 
@@ -494,7 +501,7 @@ function GameScreen({
           const rect = canvas.getBoundingClientRect();
           const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
           const arrow = boardRef.current.hitArrow(state, world.x, world.y);
-          if (arrow && humanTurn) dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: arrow });
+          if (arrow && humanTurn && actionReady) dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: arrow });
         }}
         onPointerMove={(event) => {
           const canvas = canvasRef.current!;
@@ -526,8 +533,8 @@ function GameScreen({
 
       {diceFace !== null && (rolling || busy) ? (
         <div className="dice-callout">
-          <b>{diceFace}</b>
-          <span>🎲 掷出 {diceFace} 点！</span>
+          <img src={"/assets-webp/ui/signifiers/dice-" + diceFace + ".webp"} alt="" />
+          <span>掷出 {diceFace} 点！</span>
         </div>
       ) : null}
 
@@ -621,8 +628,8 @@ function GameScreen({
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_DIRECTION" && humanTurn && actionReady && state.players[state.currentPlayer]!.nodeId !== "M0" ? (
-        <div className="status-pill fork-pill">岔路口：点地图上的箭头，或按方向键选路</div>
+      {state.phase === "AWAITING_DIRECTION" && humanTurn ? (
+        <div className="status-pill fork-pill">请选择前进方向！</div>
       ) : null}
 
       {(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" ? (
@@ -705,16 +712,39 @@ function turnStatus(
   diceFace: number | null,
   presenting: boolean,
 ): string {
+  if (state.phase === "AWAITING_DIRECTION" && !player.isAI) return "请选择前进方向！";
   if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
   if (presenting) return player.name + " 正在赶路…";
-  if (player.isAI) return diceFace !== null ? player.name + " 掷出 " + diceFace + " 点" : player.name + " 的回合";
-  if (canRoll) return "轮到你了（" + player.name + "）· 点击「掷骰子」或按空格键出发！";
+  if (player.isAI) return "【电脑·" + player.name + " 行动中】";
+  if (canRoll) return "【轮到 " + player.name + " 行动】· 点击「掷骰子」或按空格键出发！";
   if (state.phase === "AWAITING_LAND_CHOICE") return "停在地产上：买下、升级，或先放弃。";
   if (state.phase === "AWAITING_PASS_BANK") return "大宋银库：存钱、取钱，或继续赶路。";
   if (state.phase === "AWAITING_PASS_SHOP") return "路过店铺：买一件道具，或继续赶路。";
-  if (state.phase === "AWAITING_DIRECTION") return "岔路口：选一条继续走的路。";
   if (state.phase === "AWAITING_CHEST") return "奇遇宝箱：点一只箱子打开。";
-  return "轮到你了（" + player.name + "）";
+  return "【轮到 " + player.name + " 行动】";
+}
+
+// Clear outcome line for silver, property, chest, and rent beats
+function outcomeToast(state: GameState, events: GameEvent[]): string {
+  const toll = events.find((event) => event.type === "pay_toll" || event.type === "reverse_rent");
+  if (toll) {
+    const owner = state.properties.find((prop) => prop.nodeId === toll.nodeId);
+    const ownerName = owner && owner.owner !== null ? state.players[owner.owner]?.name ?? "对手" : "对手";
+    const tile = toll.nodeId ? nodeById(toll.nodeId).name : "地产";
+    const who = toll.playerId !== undefined ? state.players[toll.playerId]?.name ?? "侠客" : "侠客";
+    return "路过" + ownerName + "的「" + tile + "」，" + who + "付过路费 " + (toll.amount ?? 0) + " 两";
+  }
+  const buy = events.find((event) => event.type === "buy_land" || event.type === "upgrade_build");
+  if (buy) {
+    const who = buy.playerId !== undefined ? state.players[buy.playerId]?.name ?? "侠客" : "侠客";
+    const tile = buy.nodeId ? nodeById(buy.nodeId).name : "地产";
+    return who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」 " + (buy.amount ?? 0) + " 两";
+  }
+  const chest = events.find((event) => event.type === "chest_good" || event.type === "chest_curse" || event.type === "chest_item" || event.type === "valley_fine" || event.type === "wine" || event.type === "debuff_trigger" || event.type === "pass_start" || event.type === "collect_gold");
+  if (chest) return chest.message;
+  const cash = events.find((event) => event.amount && (event.type === "SILVER_TRANSFER" || event.type === "heaven_reward"));
+  if (cash) return cash.message;
+  return "";
 }
 
 // Rent a rival would pay after this lot reaches the offered level

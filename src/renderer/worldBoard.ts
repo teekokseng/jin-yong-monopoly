@@ -1,7 +1,7 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
+import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, ownerFlagUrl, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
   forkArrowUrl,
@@ -482,21 +482,26 @@ export class WorldBoard {
   drawOwnerBanner(ctx: CanvasRenderingContext2D, nodeId: string, ownerId: number, level: number): void {
     const anchor = plotAnchorWorld(nodeId);
     const color = roofColor(ownerId);
+    const flag = getImage(ownerFlagUrl(ownerId));
     ctx.save();
-    ctx.strokeStyle = "#2B1E17";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(anchor.x, anchor.y);
-    ctx.lineTo(anchor.x, anchor.y - 22);
-    ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(anchor.x, anchor.y - 22);
-    ctx.lineTo(anchor.x + 16, anchor.y - 16);
-    ctx.lineTo(anchor.x, anchor.y - 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (flag) {
+      ctx.drawImage(flag, anchor.x - 6, anchor.y - 36, 28, 36);
+    } else {
+      ctx.strokeStyle = "#2B1E17";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y);
+      ctx.lineTo(anchor.x, anchor.y - 22);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y - 22);
+      ctx.lineTo(anchor.x + 16, anchor.y - 16);
+      ctx.lineTo(anchor.x, anchor.y - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
     if (level > 0) {
       ctx.fillStyle = "#FFF8D6";
       ctx.font = wuxiaFont(11);
@@ -563,16 +568,15 @@ export class WorldBoard {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const len = Math.hypot(dx, dy) || 1;
-      const pulse = 1 + 0.1 * Math.sin(this.time * 7);
-      const bob = 6 * Math.sin(this.time * 7);
-      const x = from.x + (dx / len) * 52;
-      const y = from.y + (dy / len) * 52;
+      const pulse = 1 + 0.16 * Math.sin(this.time * 7);
+      const x = from.x + (dx / len) * 58;
+      const y = from.y + (dy / len) * 58;
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "down" : "up";
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(Math.atan2(dy, dx));
       ctx.scale(pulse, pulse);
-      const arrow = getImage(forkArrowUrl(this.forkHover === next));
-      if (arrow) ctx.drawImage(arrow, -22, -22, 44, 44);
+      const arrow = getImage("/assets-webp/ui/signifiers/fork-arrow-" + dir + ".webp") ?? getImage(forkArrowUrl(this.forkHover === next));
+      if (arrow) ctx.drawImage(arrow, -28, -28, 56, 56);
       ctx.restore();
     }
   }
@@ -782,9 +786,9 @@ export class WorldBoard {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const len = Math.hypot(dx, dy) || 1;
-      const x = from.x + (dx / len) * 52;
-      const y = from.y + (dy / len) * 52;
-      if (Math.hypot(worldX - x, worldY - y) < 22) return next;
+      const x = from.x + (dx / len) * 58;
+      const y = from.y + (dy / len) * 58;
+      if (Math.hypot(worldX - x, worldY - y) < 30) return next;
     }
     return null;
   }

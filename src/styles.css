@@ -12,7 +12,20 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; }
+html, body, #root { margin: 0; padding: 0; width: 100vw; height: 100dvh; overflow: hidden; position: relative; user-select: none; }
+.load-gate {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  background: #f3e2b8;
+  color: #2b1e17;
+  text-align: center;
+  z-index: 30;
+}
+.load-gate b { font-size: 42px; letter-spacing: 0.16em; }
+.dice-callout img { width: 84px; height: 84px; object-fit: contain; }
 button, input { font: inherit; }
 button { cursor: pointer; }
 
@@ -160,12 +173,15 @@ button { cursor: pointer; }
 }
 .jade-ribbon, .orange-stamp {
   margin-top: 4px;
-  padding: 6px 16px;
+  padding: 8px 18px;
   max-width: 420px;
   text-align: center;
-  background: center / 100% 100% no-repeat;
+  background: rgba(255, 244, 214, 0.94);
+  border: 2px solid #7a4a22;
+  border-radius: 999px;
   color: #2b1e17;
-  font-size: clamp(11px, 1.6dvh, 14px);
+  font-size: clamp(12px, 1.7dvh, 15px);
+  box-shadow: 0 2px 0 rgba(43, 30, 23, 0.28);
 }
 .orange-stamp { transform: rotate(-2deg); }
 .start-game {

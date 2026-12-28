@@ -2,63 +2,81 @@ import paintedNodes from "../data/xiangyang-v3-nodes.json";
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
-export const MAP_ZOOM = 1.2;
+export const MAP_ZOOM = 1.45;
 
 interface PaintedNode {
   id: number;
   x: number;
   y: number;
+  label?: string;
   plotAnchor?: number[];
 }
 
 const MAIN_LOOP = paintedNodes.mainLoop as PaintedNode[];
-const WEST_BRANCH = paintedNodes.westMarketBranch as Array<{ x: number; y: number }>;
+const EAST_BRANCH = paintedNodes.eastMarketBranch as PaintedNode[];
+const WEST_BRANCH = paintedNodes.westMarketBranch as PaintedNode[];
+const ALL_TILES = [...MAIN_LOOP, ...EAST_BRANCH, ...WEST_BRANCH];
 
 const OWNER_ROOF = ["#E8453C", "#2E86DE", "#27AE60", "#F4B400"] as const;
 
-// Circuit nodes sit on the painted golden loop; inner nodes sit on nearby street stones
+// Circuit nodes sit on the verified snapped golden loop
 const MAIN_TILE: Record<string, number> = {
   M0: 0,
   M1: 1,
-  M2: 3,
-  M3: 5,
-  M4: 6,
-  M5: 7,
-  M6: 9,
-  M7: 11,
-  M8: 13,
-  M9: 14,
-  M10: 15,
-  M11: 16,
-  M12: 17,
-  M13: 18,
-  M14: 19,
-  M15: 32,
-  M16: 35,
+  M2: 2,
+  M3: 3,
+  M4: 5,
+  M5: 6,
+  M6: 8,
+  M7: 9,
+  M8: 10,
+  M9: 12,
+  M10: 13,
+  M11: 14,
+  M12: 16,
+  M13: 17,
+  M14: 18,
+  M15: 19,
+  M16: 20,
 };
 
+// Inner graph nodes stand on nearby street stones, never in the arch or willows
 const INNER_POINT: Record<string, { x: number; y: number }> = {
-  M17: { x: 679, y: 319 },
-  M18: { x: 599, y: 275 },
-  M19: { x: 582, y: 244 },
-  M20: { x: 704, y: 272 },
-  M21: { x: 801, y: 386 },
-  M22: { x: 633, y: 282 },
-  M23: { x: 543, y: 414 },
-  M24: { x: 431, y: 272 },
-  M25: { x: 545, y: 179 },
+  M17: { x: 698, y: 357 },
+  M18: { x: 614, y: 316 },
+  M19: { x: 578, y: 253 },
+  M20: { x: 698, y: 247 },
+  M21: { x: 746, y: 348 },
+  M22: { x: 702, y: 292 },
+  M23: { x: 536, y: 404 },
+  M24: { x: 442, y: 330 },
+  M25: { x: 564, y: 174 },
 };
 
-const HEAVEN_TILE = [22, 23, 24, 25];
+const HEAVEN_POINT = [
+  { x: 962, y: 428 },
+  { x: 1024, y: 466 },
+  { x: 1012, y: 516 },
+  { x: 986, y: 562 },
+];
+
+const VALLEY_POINT = [
+  { x: 480, y: 476 },
+  { x: 430, y: 508 },
+  { x: 376, y: 542 },
+  { x: 322, y: 574 },
+  { x: 286, y: 604 },
+  { x: 248, y: 636 },
+];
 
 // Clamp a number into an inclusive range
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-// Painted stepping-tile coordinate for a mainLoop index
+// Painted stepping-tile coordinate for a snapped node id
 function loopNode(id: number): PaintedNode {
-  const node = MAIN_LOOP.find((entry) => entry.id === id);
+  const node = ALL_TILES.find((entry) => entry.id === id);
   if (!node) throw new Error("missing painted node " + id);
   return node;
 }
@@ -73,12 +91,12 @@ function paintedPoint(nodeId: string): { x: number; y: number } {
   const inner = INNER_POINT[nodeId];
   if (inner) return { x: inner.x, y: inner.y };
   if (nodeId.startsWith("E")) {
-    const point = WEST_BRANCH[Number(nodeId.slice(1))] ?? WEST_BRANCH[0]!;
+    const point = VALLEY_POINT[Number(nodeId.slice(1))] ?? VALLEY_POINT[0]!;
     return { x: point.x, y: point.y };
   }
   if (nodeId.startsWith("H")) {
-    const node = loopNode(HEAVEN_TILE[Number(nodeId.slice(1))] ?? 22);
-    return { x: node.x, y: node.y };
+    const point = HEAVEN_POINT[Number(nodeId.slice(1))] ?? HEAVEN_POINT[0]!;
+    return { x: point.x, y: point.y };
   }
   return { x: loopNode(0).x, y: loopNode(0).y };
 }
@@ -113,4 +131,10 @@ export function xiangyangMapUrl(): string {
 export function roofColor(owner: number | null): string {
   if (owner === null || owner < 0) return "#E07A3A";
   return OWNER_ROOF[owner] ?? "#E07A3A";
+}
+
+// Owner flag art for seats 0..3
+export function ownerFlagUrl(owner: number): string {
+  const seat = Math.max(1, Math.min(4, owner + 1));
+  return "/assets-webp/ui/signifiers/owner-flag-p" + seat + ".webp";
 }

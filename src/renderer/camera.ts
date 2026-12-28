@@ -9,19 +9,23 @@ export interface FollowCamera {
   dragY: number;
 }
 
+const DEADZONE_PX = 72;
+const DAMPING = 7;
+const MAX_PAN = 900;
+
 // Fresh follow camera parked on the opening tile at the play zoom
 export function makeFollowCamera(targetX: number, targetY: number): FollowCamera {
   return { x: targetX, y: targetY, scale: MAP_ZOOM, overview: false, dragX: 0, dragY: 0 };
 }
 
-// Play zoom stays near 1.2×; panorama uses the cover scale so the whole town fits
+// Play zoom stays at 1.45×; panorama eases toward a full-town cover scale
 export function cartoonScale(viewW: number, viewH: number, overview: boolean): number {
   const fill = Math.max(viewW / WORLD_W, viewH / WORLD_H);
-  if (overview) return fill;
+  if (overview) return Math.max(1, fill);
   return Math.max(MAP_ZOOM, fill);
 }
 
-// Ease the camera toward the hero, ignoring small moves inside the center deadzone
+// Damped follow with a center deadzone, a pan-speed cap, and no dark void
 export function tickFollowCamera(
   camera: FollowCamera,
   targetX: number,
@@ -30,19 +34,25 @@ export function tickFollowCamera(
   viewH: number,
   dt: number,
 ): void {
-  camera.scale = cartoonScale(viewW, viewH, camera.overview);
-  const wantX = targetX + camera.dragX;
-  const wantY = targetY + camera.dragY;
-  const dx = wantX - camera.x;
-  const dy = wantY - camera.y;
-  const dist = Math.hypot(dx, dy);
-  const dead = camera.overview ? 0 : 42 / camera.scale;
-  if (dist > dead) {
-    const alpha = 1 - Math.exp(-5 * dt);
-    const pull = (dist - dead) / dist;
-    camera.x += dx * pull * alpha;
-    camera.y += dy * pull * alpha;
-  }
+  const step = Math.min(dt, 0.05);
+  const wantScale = cartoonScale(viewW, viewH, camera.overview);
+  const scaleAlpha = 1 - Math.exp(-step / 0.12);
+  camera.scale += (wantScale - camera.scale) * scaleAlpha;
+
+  const focusX = targetX + camera.dragX;
+  const focusY = targetY + camera.dragY;
+  let desiredX = camera.x;
+  let desiredY = camera.y;
+  const dead = camera.overview ? 0 : DEADZONE_PX;
+  if (Math.abs(focusX - camera.x) > dead) desiredX = focusX - Math.sign(focusX - camera.x) * dead;
+  if (Math.abs(focusY - camera.y) > dead) desiredY = focusY - Math.sign(focusY - camera.y) * dead;
+
+  const alpha = 1 - Math.exp(-DAMPING * step);
+  const maxDelta = MAX_PAN * step;
+  const dx = clamp((desiredX - camera.x) * alpha, -maxDelta, maxDelta);
+  const dy = clamp((desiredY - camera.y) * alpha, -maxDelta, maxDelta);
+  camera.x += dx;
+  camera.y += dy;
   clampCamera(camera, viewW, viewH);
 }
 
@@ -50,14 +60,12 @@ export function tickFollowCamera(
 export function clampCamera(camera: FollowCamera, viewW: number, viewH: number): void {
   const halfW = viewW / (2 * camera.scale);
   const halfH = viewH / (2 * camera.scale);
-  const minX = halfW;
-  const maxX = WORLD_W - halfW;
-  const minY = halfH;
-  const maxY = WORLD_H - halfH;
-  camera.x = maxX < minX ? WORLD_W / 2 : clamp(camera.x, minX, maxX);
-  camera.y = maxY < minY ? WORLD_H / 2 : clamp(camera.y, minY, maxY);
-  camera.x = clamp(camera.x, 0, WORLD_W);
-  camera.y = clamp(camera.y, 0, WORLD_H);
+  const minX = Math.min(halfW, WORLD_W / 2);
+  const maxX = Math.max(WORLD_W - halfW, WORLD_W / 2);
+  const minY = Math.min(halfH, WORLD_H / 2);
+  const maxY = Math.max(WORLD_H - halfH, WORLD_H / 2);
+  camera.x = clamp(camera.x, minX, maxX);
+  camera.y = clamp(camera.y, minY, maxY);
 }
 
 // Top-left of the camera window in world pixels

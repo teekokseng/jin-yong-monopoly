@@ -1,3 +1,5 @@
+import { wuxiaAudio } from "./wuxiaAudioV3.ts";
+
 // 100% Web Audio procedural wuxia-arcade BGM and SFX.
 
 type SfxName =
@@ -26,12 +28,21 @@ export class SoundEngine {
   private step = 0;
   private nextNote = 0;
   muted = false;
-  bgmOn = true;
+
+  // Flip the shared mute flag and the v3 BGM
+  setMuted(flag: boolean): void {
+    this.muted = flag;
+    wuxiaAudio.setMuted(flag);
+    this.applyMute();
+  }
+  bgmOn = false;
   sfxOn = true;
   mini = false;
 
   // Create the audio graph after a user gesture
   unlock(): void {
+    wuxiaAudio.unlock();
+    if (!wuxiaAudio.muted) wuxiaAudio.startBgm();
     if (this.ctx) {
       if (this.ctx.state === "suspended") void this.ctx.resume();
       return;
@@ -51,11 +62,6 @@ export class SoundEngine {
     this.timer = window.setInterval(() => this.pump(), 40);
   }
 
-  // Global mute for BGM and SFX together
-  setMuted(muted: boolean): void {
-    this.muted = muted;
-    this.applyMute();
-  }
 
   // Toggle the looping score
   setBgm(on: boolean): void {
@@ -73,23 +79,19 @@ export class SoundEngine {
     this.mini = on;
   }
 
-  // Play one named effect
+  // Play one named effect through the v3 wuxia kit
   play(name: SfxName): void {
-    if (!this.ctx || !this.sfxGain || !this.sfxOn || this.muted) return;
-    const t = this.ctx.currentTime;
-    if (name === "dice_roll") this.noise(t, 0.18, 900, 0.2);
-    else if (name === "step_hop") this.blip(t, 520, 0.06, "square", 0.08);
-    else if (name === "buy_land") this.chord(t, [392, 523, 659], 0.22);
-    else if (name === "upgrade_build") this.chord(t, [330, 415, 494, 659], 0.28);
-    else if (name === "pay_toll") this.blip(t, 196, 0.16, "sawtooth", 0.1);
-    else if (name === "collect_gold") this.chord(t, [523, 659, 784], 0.2);
-    else if (name === "item_cast") this.sweep(t, 420, 880, 0.18);
-    else if (name === "debuff_trigger") this.sweep(t, 300, 140, 0.22);
-    else if (name === "shrine_open") this.chord(t, [294, 370, 440, 587], 0.4);
-    else if (name === "unlucky_hit") this.noise(t, 0.22, 240, 0.22);
-    else if (name === "minigame_win") this.chord(t, [523, 659, 784, 1046], 0.36);
-    else if (name === "minigame_lose") this.sweep(t, 360, 160, 0.3);
-    else if (name === "cheat_unlock") this.chord(t, [440, 554, 659, 880], 0.45);
+    if (this.muted || wuxiaAudio.muted) return;
+    if (name === "dice_roll") wuxiaAudio.playDiceRoll();
+    else if (name === "step_hop") wuxiaAudio.playStep();
+    else if (name === "buy_land" || name === "upgrade_build") wuxiaAudio.playBuy();
+    else if (name === "pay_toll") wuxiaAudio.playRent();
+    else if (name === "collect_gold") wuxiaAudio.playCoin();
+    else if (name === "shrine_open") wuxiaAudio.playChest();
+    else if (name === "debuff_trigger" || name === "unlucky_hit") wuxiaAudio.playShocked();
+    else if (name === "minigame_win" || name === "cheat_unlock") wuxiaAudio.playHappy();
+    else if (name === "minigame_lose") wuxiaAudio.playDizzy();
+    else if (name === "item_cast") wuxiaAudio.playDragonVfx();
   }
 
   // Map engine event types onto effects

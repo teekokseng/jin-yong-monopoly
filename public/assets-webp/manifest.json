@@ -1,0 +1,1509 @@
+{
+  "version": 2,
+  "project": "jinyong-monopoly",
+  "generated": "2026-12-28T05:13:27.519508+00:00",
+  "totalAssets": 99,
+  "totalBytes": 4241556,
+  "totalKB": 3654.6,
+  "canonicalItemsDir": "ui/items",
+  "assets": {
+    "animations/chest-choreography-strip.webp": {
+      "path": "animations/chest-choreography-strip.webp",
+      "width": 768,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 104082
+    },
+    "animations/dust-impact-strip.webp": {
+      "path": "animations/dust-impact-strip.webp",
+      "width": 384,
+      "height": 64,
+      "mode": "RGBA",
+      "bytes": 7528
+    },
+    "animations/idle-props-sheet.webp": {
+      "path": "animations/idle-props-sheet.webp",
+      "width": 512,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 67132
+    },
+    "animations/skill-slash-fx-strip.webp": {
+      "path": "animations/skill-slash-fx-strip.webp",
+      "width": 768,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 51114
+    },
+    "animations/status-overlays-sheet.webp": {
+      "path": "animations/status-overlays-sheet.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 67012
+    },
+    "animations/yuanbao-spin-strip.webp": {
+      "path": "animations/yuanbao-spin-strip.webp",
+      "width": 512,
+      "height": 64,
+      "mode": "RGBA",
+      "bytes": 12326
+    },
+    "board/building-lv0-plot.webp": {
+      "path": "board/building-lv0-plot.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 31494
+    },
+    "board/building-lv1-inn.webp": {
+      "path": "board/building-lv1-inn.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 41644
+    },
+    "board/building-lv2-dojo.webp": {
+      "path": "board/building-lv2-dojo.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 40924
+    },
+    "board/building-lv3-bank.webp": {
+      "path": "board/building-lv3-bank.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 48846
+    },
+    "board/building-lv4-hq.webp": {
+      "path": "board/building-lv4-hq.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 51324
+    },
+    "board/building-lv5-statue.webp": {
+      "path": "board/building-lv5-statue.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 50958
+    },
+    "board/centerpiece.webp": {
+      "path": "board/centerpiece.webp",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 223524
+    },
+    "board/fork-arrow-active.webp": {
+      "path": "board/fork-arrow-active.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 14298
+    },
+    "board/fork-arrow-glow.webp": {
+      "path": "board/fork-arrow-glow.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 14514
+    },
+    "board/fork-arrow.webp": {
+      "path": "board/fork-arrow.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 14514
+    },
+    "board/pickup-bomb.webp": {
+      "path": "board/pickup-bomb.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 14522
+    },
+    "board/pickup-roadblock.webp": {
+      "path": "board/pickup-roadblock.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 19502
+    },
+    "board/pickup-scroll.webp": {
+      "path": "board/pickup-scroll.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 17986
+    },
+    "board/pickup-silver-pouch.webp": {
+      "path": "board/pickup-silver-pouch.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 21398
+    },
+    "board/tile-marker-bank.webp": {
+      "path": "board/tile-marker-bank.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6862
+    },
+    "board/tile-marker-fork.webp": {
+      "path": "board/tile-marker-fork.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7084
+    },
+    "board/tile-marker-heaven.webp": {
+      "path": "board/tile-marker-heaven.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 8118
+    },
+    "board/tile-marker-minigame.webp": {
+      "path": "board/tile-marker-minigame.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7524
+    },
+    "board/tile-marker-property.webp": {
+      "path": "board/tile-marker-property.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6524
+    },
+    "board/tile-marker-shop.webp": {
+      "path": "board/tile-marker-shop.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7628
+    },
+    "board/tile-marker-shrine.webp": {
+      "path": "board/tile-marker-shrine.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7716
+    },
+    "board/tile-marker-trap.webp": {
+      "path": "board/tile-marker-trap.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7806
+    },
+    "board/town-map-v2.webp": {
+      "path": "board/town-map-v2.webp",
+      "width": 1600,
+      "height": 900,
+      "mode": "RGB",
+      "bytes": 375764
+    },
+    "board/world-map-v2.webp": {
+      "path": "board/world-map-v2.webp",
+      "width": 1600,
+      "height": 900,
+      "mode": "RGB",
+      "bytes": 375764
+    },
+    "buildings/lv1_inn.webp": {
+      "path": "buildings/lv1_inn.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 41644
+    },
+    "buildings/lv2_dojo.webp": {
+      "path": "buildings/lv2_dojo.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 40924
+    },
+    "buildings/lv3_bank.webp": {
+      "path": "buildings/lv3_bank.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 48846
+    },
+    "buildings/lv4_hq.webp": {
+      "path": "buildings/lv4_hq.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 51324
+    },
+    "buildings/lv5_statue.webp": {
+      "path": "buildings/lv5_statue.webp",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 50958
+    },
+    "heroes/dongfang-portrait.webp": {
+      "path": "heroes/dongfang-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 27656
+    },
+    "heroes/dongfang.webp": {
+      "path": "heroes/dongfang.webp",
+      "width": 391,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 68774
+    },
+    "heroes/guojing-portrait.webp": {
+      "path": "heroes/guojing-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 20336
+    },
+    "heroes/guojing.webp": {
+      "path": "heroes/guojing.webp",
+      "width": 292,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 39172
+    },
+    "heroes/huangrong-portrait.webp": {
+      "path": "heroes/huangrong-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 23248
+    },
+    "heroes/huangrong.webp": {
+      "path": "heroes/huangrong.webp",
+      "width": 378,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 54410
+    },
+    "heroes/linghuchong-portrait.webp": {
+      "path": "heroes/linghuchong-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 22678
+    },
+    "heroes/linghuchong.webp": {
+      "path": "heroes/linghuchong.webp",
+      "width": 307,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 48680
+    },
+    "heroes/weixiaobao-portrait.webp": {
+      "path": "heroes/weixiaobao-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 25420
+    },
+    "heroes/weixiaobao.webp": {
+      "path": "heroes/weixiaobao.webp",
+      "width": 334,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 53852
+    },
+    "heroes/yangguo-portrait.webp": {
+      "path": "heroes/yangguo-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 15704
+    },
+    "heroes/yangguo.webp": {
+      "path": "heroes/yangguo.webp",
+      "width": 276,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 32966
+    },
+    "heroes/zhangwuji-portrait.webp": {
+      "path": "heroes/zhangwuji-portrait.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 24696
+    },
+    "heroes/zhangwuji.webp": {
+      "path": "heroes/zhangwuji.webp",
+      "width": 327,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 49332
+    },
+    "npcs/saodiseng.webp": {
+      "path": "npcs/saodiseng.webp",
+      "width": 225,
+      "height": 384,
+      "mode": "RGBA",
+      "bytes": 28912
+    },
+    "ui/chest-closed.webp": {
+      "path": "ui/chest-closed.webp",
+      "width": 220,
+      "height": 220,
+      "mode": "RGBA",
+      "bytes": 16366
+    },
+    "ui/chest-open.webp": {
+      "path": "ui/chest-open.webp",
+      "width": 220,
+      "height": 220,
+      "mode": "RGBA",
+      "bytes": 20000
+    },
+    "ui/deed-scroll.webp": {
+      "path": "ui/deed-scroll.webp",
+      "width": 480,
+      "height": 360,
+      "mode": "RGBA",
+      "bytes": 40840
+    },
+    "ui/dice-cup.webp": {
+      "path": "ui/dice-cup.webp",
+      "width": 200,
+      "height": 200,
+      "mode": "RGBA",
+      "bytes": 15336
+    },
+    "ui/fork-arrow.webp": {
+      "path": "ui/fork-arrow.webp",
+      "width": 160,
+      "height": 160,
+      "mode": "RGBA",
+      "bytes": 8716
+    },
+    "ui/hero-medallion-frame.webp": {
+      "path": "ui/hero-medallion-frame.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 18788
+    },
+    "ui/hero-plinth.webp": {
+      "path": "ui/hero-plinth.webp",
+      "width": 420,
+      "height": 180,
+      "mode": "RGBA",
+      "bytes": 17446
+    },
+    "ui/hud-plaque-active.webp": {
+      "path": "ui/hud-plaque-active.webp",
+      "width": 400,
+      "height": 150,
+      "mode": "RGBA",
+      "bytes": 17004
+    },
+    "ui/hud-plaque.webp": {
+      "path": "ui/hud-plaque.webp",
+      "width": 400,
+      "height": 150,
+      "mode": "RGBA",
+      "bytes": 12288
+    },
+    "ui/items-sheet.webp": {
+      "path": "ui/items-sheet.webp",
+      "width": 512,
+      "height": 384,
+      "mode": "RGBA",
+      "bytes": 72572
+    },
+    "ui/minigame-stage.webp": {
+      "path": "ui/minigame-stage.webp",
+      "width": 1280,
+      "height": 720,
+      "mode": "RGB",
+      "bytes": 140360
+    },
+    "ui/ribbon-jade.webp": {
+      "path": "ui/ribbon-jade.webp",
+      "width": 320,
+      "height": 80,
+      "mode": "RGBA",
+      "bytes": 6200
+    },
+    "ui/shop-counter.webp": {
+      "path": "ui/shop-counter.webp",
+      "width": 720,
+      "height": 160,
+      "mode": "RGBA",
+      "bytes": 12374
+    },
+    "ui/stamp-weakness.webp": {
+      "path": "ui/stamp-weakness.webp",
+      "width": 240,
+      "height": 150,
+      "mode": "RGBA",
+      "bytes": 8642
+    },
+    "ui/start-seal-btn.webp": {
+      "path": "ui/start-seal-btn.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16746
+    },
+    "ui/title-bg.webp": {
+      "path": "ui/title-bg.webp",
+      "width": 1280,
+      "height": 720,
+      "mode": "RGB",
+      "bytes": 141534
+    },
+    "ui/title-plaque.webp": {
+      "path": "ui/title-plaque.webp",
+      "width": 640,
+      "height": 220,
+      "mode": "RGBA",
+      "bytes": 18310
+    },
+    "ui/top-ribbon.webp": {
+      "path": "ui/top-ribbon.webp",
+      "width": 640,
+      "height": 96,
+      "mode": "RGBA",
+      "bytes": 7438
+    },
+    "ui/wax-seal-stamp.webp": {
+      "path": "ui/wax-seal-stamp.webp",
+      "width": 160,
+      "height": 160,
+      "mode": "RGBA",
+      "bytes": 9530
+    },
+    "ui/badges/bomb.webp": {
+      "path": "ui/badges/bomb.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6450
+    },
+    "ui/badges/clone.webp": {
+      "path": "ui/badges/clone.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6614
+    },
+    "ui/badges/deed.webp": {
+      "path": "ui/badges/deed.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6972
+    },
+    "ui/badges/douzhuan.webp": {
+      "path": "ui/badges/douzhuan.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 9802
+    },
+    "ui/badges/ingot.webp": {
+      "path": "ui/badges/ingot.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 5406
+    },
+    "ui/badges/safe.webp": {
+      "path": "ui/badges/safe.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6360
+    },
+    "ui/badges/sleep.webp": {
+      "path": "ui/badges/sleep.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7596
+    },
+    "ui/badges/tiyunzong.webp": {
+      "path": "ui/badges/tiyunzong.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 11420
+    },
+    "ui/items/clone_split.webp": {
+      "path": "ui/items/clone_split.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7302
+    },
+    "ui/items/control_dice.webp": {
+      "path": "ui/items/control_dice.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 9166
+    },
+    "ui/items/demon_edict.webp": {
+      "path": "ui/items/demon_edict.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 9012
+    },
+    "ui/items/equalize_cash.webp": {
+      "path": "ui/items/equalize_cash.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 8234
+    },
+    "ui/items/finger_snipe.webp": {
+      "path": "ui/items/finger_snipe.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6398
+    },
+    "ui/items/fly_cloud.webp": {
+      "path": "ui/items/fly_cloud.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 11030
+    },
+    "ui/items/reverse_rent.webp": {
+      "path": "ui/items/reverse_rent.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7850
+    },
+    "ui/items/roadblock.webp": {
+      "path": "ui/items/roadblock.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7394
+    },
+    "ui/items/sleep_spell.webp": {
+      "path": "ui/items/sleep_spell.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 7192
+    },
+    "ui/items/swap_pos.webp": {
+      "path": "ui/items/swap_pos.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6790
+    },
+    "ui/items/teleport.webp": {
+      "path": "ui/items/teleport.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 9608
+    },
+    "ui/items/time_bomb.webp": {
+      "path": "ui/items/time_bomb.webp",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA",
+      "bytes": 6270
+    },
+    "board/landmark-start-gate.webp": {
+      "path": "board/landmark-start-gate.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16482
+    },
+    "board/landmark-bank.webp": {
+      "path": "board/landmark-bank.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 21138
+    },
+    "board/landmark-shop.webp": {
+      "path": "board/landmark-shop.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 17746
+    },
+    "board/landmark-minigame.webp": {
+      "path": "board/landmark-minigame.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16902
+    },
+    "board/landmark-shrine.webp": {
+      "path": "board/landmark-shrine.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 23144
+    },
+    "board/landmark-trap.webp": {
+      "path": "board/landmark-trap.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 15970
+    },
+    "board/landmark-heaven-gate.webp": {
+      "path": "board/landmark-heaven-gate.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 20594
+    },
+    "board/landmark-heaven-pavilion.webp": {
+      "path": "board/landmark-heaven-pavilion.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 20594
+    },
+    "board/landmark-evil-cave.webp": {
+      "path": "board/landmark-evil-cave.webp",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "bytes": 16844
+    },
+    "board/town-map-v2-base.webp": {
+      "path": "board/town-map-v2-base.webp",
+      "width": 1600,
+      "height": 900,
+      "mode": "RGB",
+      "bytes": 320568
+    },
+    "heroes/guojing-spritesheet.webp": {
+      "w": 1024,
+      "h": 512,
+      "bytes": 82294
+    },
+    "maps/xiangyang-map-v3-concept.webp": {
+      "w": 1280,
+      "h": 720,
+      "bytes": 416960
+    }
+  },
+  "categories": {
+    "animations": [
+      {
+        "path": "animations/chest-choreography-strip.webp",
+        "width": 768,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 104082
+      },
+      {
+        "path": "animations/dust-impact-strip.webp",
+        "width": 384,
+        "height": 64,
+        "mode": "RGBA",
+        "bytes": 7528
+      },
+      {
+        "path": "animations/idle-props-sheet.webp",
+        "width": 512,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 67132
+      },
+      {
+        "path": "animations/skill-slash-fx-strip.webp",
+        "width": 768,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 51114
+      },
+      {
+        "path": "animations/status-overlays-sheet.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 67012
+      },
+      {
+        "path": "animations/yuanbao-spin-strip.webp",
+        "width": 512,
+        "height": 64,
+        "mode": "RGBA",
+        "bytes": 12326
+      }
+    ],
+    "board": [
+      {
+        "path": "board/building-lv0-plot.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 31494
+      },
+      {
+        "path": "board/building-lv1-inn.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 41644
+      },
+      {
+        "path": "board/building-lv2-dojo.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 40924
+      },
+      {
+        "path": "board/building-lv3-bank.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 48846
+      },
+      {
+        "path": "board/building-lv4-hq.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 51324
+      },
+      {
+        "path": "board/building-lv5-statue.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 50958
+      },
+      {
+        "path": "board/centerpiece.webp",
+        "width": 1024,
+        "height": 1024,
+        "mode": "RGB",
+        "bytes": 223524
+      },
+      {
+        "path": "board/fork-arrow-active.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 14298
+      },
+      {
+        "path": "board/fork-arrow-glow.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 14514
+      },
+      {
+        "path": "board/fork-arrow.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 14514
+      },
+      {
+        "path": "board/pickup-bomb.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 14522
+      },
+      {
+        "path": "board/pickup-roadblock.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 19502
+      },
+      {
+        "path": "board/pickup-scroll.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 17986
+      },
+      {
+        "path": "board/pickup-silver-pouch.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 21398
+      },
+      {
+        "path": "board/tile-marker-bank.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6862
+      },
+      {
+        "path": "board/tile-marker-fork.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7084
+      },
+      {
+        "path": "board/tile-marker-heaven.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 8118
+      },
+      {
+        "path": "board/tile-marker-minigame.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7524
+      },
+      {
+        "path": "board/tile-marker-property.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6524
+      },
+      {
+        "path": "board/tile-marker-shop.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7628
+      },
+      {
+        "path": "board/tile-marker-shrine.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7716
+      },
+      {
+        "path": "board/tile-marker-trap.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7806
+      },
+      {
+        "path": "board/town-map-v2.webp",
+        "width": 1600,
+        "height": 900,
+        "mode": "RGB",
+        "bytes": 375764
+      },
+      {
+        "path": "board/world-map-v2.webp",
+        "width": 1600,
+        "height": 900,
+        "mode": "RGB",
+        "bytes": 375764
+      },
+      {
+        "path": "board/landmark-start-gate.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 16482
+      },
+      {
+        "path": "board/landmark-bank.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 21138
+      },
+      {
+        "path": "board/landmark-shop.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 17746
+      },
+      {
+        "path": "board/landmark-minigame.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 16902
+      },
+      {
+        "path": "board/landmark-shrine.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 23144
+      },
+      {
+        "path": "board/landmark-trap.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 15970
+      },
+      {
+        "path": "board/landmark-heaven-gate.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 20594
+      },
+      {
+        "path": "board/landmark-heaven-pavilion.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 20594
+      },
+      {
+        "path": "board/landmark-evil-cave.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 16844
+      },
+      {
+        "path": "board/town-map-v2-base.webp",
+        "width": 1600,
+        "height": 900,
+        "mode": "RGB",
+        "bytes": 320568
+      }
+    ],
+    "buildings": [
+      {
+        "path": "buildings/lv1_inn.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 41644
+      },
+      {
+        "path": "buildings/lv2_dojo.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 40924
+      },
+      {
+        "path": "buildings/lv3_bank.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 48846
+      },
+      {
+        "path": "buildings/lv4_hq.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 51324
+      },
+      {
+        "path": "buildings/lv5_statue.webp",
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 50958
+      }
+    ],
+    "heroes": [
+      {
+        "path": "heroes/dongfang-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 27656
+      },
+      {
+        "path": "heroes/dongfang.webp",
+        "width": 391,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 68774
+      },
+      {
+        "path": "heroes/guojing-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 20336
+      },
+      {
+        "path": "heroes/guojing.webp",
+        "width": 292,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 39172
+      },
+      {
+        "path": "heroes/huangrong-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 23248
+      },
+      {
+        "path": "heroes/huangrong.webp",
+        "width": 378,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 54410
+      },
+      {
+        "path": "heroes/linghuchong-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 22678
+      },
+      {
+        "path": "heroes/linghuchong.webp",
+        "width": 307,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 48680
+      },
+      {
+        "path": "heroes/weixiaobao-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 25420
+      },
+      {
+        "path": "heroes/weixiaobao.webp",
+        "width": 334,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 53852
+      },
+      {
+        "path": "heroes/yangguo-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 15704
+      },
+      {
+        "path": "heroes/yangguo.webp",
+        "width": 276,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 32966
+      },
+      {
+        "path": "heroes/zhangwuji-portrait.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 24696
+      },
+      {
+        "path": "heroes/zhangwuji.webp",
+        "width": 327,
+        "height": 512,
+        "mode": "RGBA",
+        "bytes": 49332
+      }
+    ],
+    "npcs": [
+      {
+        "path": "npcs/saodiseng.webp",
+        "width": 225,
+        "height": 384,
+        "mode": "RGBA",
+        "bytes": 28912
+      }
+    ],
+    "ui": [
+      {
+        "path": "ui/chest-closed.webp",
+        "width": 220,
+        "height": 220,
+        "mode": "RGBA",
+        "bytes": 16366
+      },
+      {
+        "path": "ui/chest-open.webp",
+        "width": 220,
+        "height": 220,
+        "mode": "RGBA",
+        "bytes": 20000
+      },
+      {
+        "path": "ui/deed-scroll.webp",
+        "width": 480,
+        "height": 360,
+        "mode": "RGBA",
+        "bytes": 40840
+      },
+      {
+        "path": "ui/dice-cup.webp",
+        "width": 200,
+        "height": 200,
+        "mode": "RGBA",
+        "bytes": 15336
+      },
+      {
+        "path": "ui/fork-arrow.webp",
+        "width": 160,
+        "height": 160,
+        "mode": "RGBA",
+        "bytes": 8716
+      },
+      {
+        "path": "ui/hero-medallion-frame.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 18788
+      },
+      {
+        "path": "ui/hero-plinth.webp",
+        "width": 420,
+        "height": 180,
+        "mode": "RGBA",
+        "bytes": 17446
+      },
+      {
+        "path": "ui/hud-plaque-active.webp",
+        "width": 400,
+        "height": 150,
+        "mode": "RGBA",
+        "bytes": 17004
+      },
+      {
+        "path": "ui/hud-plaque.webp",
+        "width": 400,
+        "height": 150,
+        "mode": "RGBA",
+        "bytes": 12288
+      },
+      {
+        "path": "ui/items-sheet.webp",
+        "width": 512,
+        "height": 384,
+        "mode": "RGBA",
+        "bytes": 72572
+      },
+      {
+        "path": "ui/minigame-stage.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 140360
+      },
+      {
+        "path": "ui/ribbon-jade.webp",
+        "width": 320,
+        "height": 80,
+        "mode": "RGBA",
+        "bytes": 6200
+      },
+      {
+        "path": "ui/shop-counter.webp",
+        "width": 720,
+        "height": 160,
+        "mode": "RGBA",
+        "bytes": 12374
+      },
+      {
+        "path": "ui/stamp-weakness.webp",
+        "width": 240,
+        "height": 150,
+        "mode": "RGBA",
+        "bytes": 8642
+      },
+      {
+        "path": "ui/start-seal-btn.webp",
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA",
+        "bytes": 16746
+      },
+      {
+        "path": "ui/title-bg.webp",
+        "width": 1280,
+        "height": 720,
+        "mode": "RGB",
+        "bytes": 141534
+      },
+      {
+        "path": "ui/title-plaque.webp",
+        "width": 640,
+        "height": 220,
+        "mode": "RGBA",
+        "bytes": 18310
+      },
+      {
+        "path": "ui/top-ribbon.webp",
+        "width": 640,
+        "height": 96,
+        "mode": "RGBA",
+        "bytes": 7438
+      },
+      {
+        "path": "ui/wax-seal-stamp.webp",
+        "width": 160,
+        "height": 160,
+        "mode": "RGBA",
+        "bytes": 9530
+      },
+      {
+        "path": "ui/badges/bomb.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6450
+      },
+      {
+        "path": "ui/badges/clone.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6614
+      },
+      {
+        "path": "ui/badges/deed.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6972
+      },
+      {
+        "path": "ui/badges/douzhuan.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 9802
+      },
+      {
+        "path": "ui/badges/ingot.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 5406
+      },
+      {
+        "path": "ui/badges/safe.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6360
+      },
+      {
+        "path": "ui/badges/sleep.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7596
+      },
+      {
+        "path": "ui/badges/tiyunzong.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 11420
+      },
+      {
+        "path": "ui/items/clone_split.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7302
+      },
+      {
+        "path": "ui/items/control_dice.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 9166
+      },
+      {
+        "path": "ui/items/demon_edict.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 9012
+      },
+      {
+        "path": "ui/items/equalize_cash.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 8234
+      },
+      {
+        "path": "ui/items/finger_snipe.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6398
+      },
+      {
+        "path": "ui/items/fly_cloud.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 11030
+      },
+      {
+        "path": "ui/items/reverse_rent.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7850
+      },
+      {
+        "path": "ui/items/roadblock.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7394
+      },
+      {
+        "path": "ui/items/sleep_spell.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 7192
+      },
+      {
+        "path": "ui/items/swap_pos.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6790
+      },
+      {
+        "path": "ui/items/teleport.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 9608
+      },
+      {
+        "path": "ui/items/time_bomb.webp",
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA",
+        "bytes": 6270
+      }
+    ]
+  },
+  "spriteSheets": {
+    "guojing": {
+      "path": "heroes/guojing-spritesheet.webp",
+      "cellW": 256,
+      "cellH": 256,
+      "cols": 4,
+      "rows": {
+        "walk": 0,
+        "reactions": 1
+      },
+      "reactionCols": {
+        "idle": 0,
+        "happy": 1,
+        "shocked": 2,
+        "dizzy": 3
+      },
+      "walkFps": 9,
+      "defaultFacing": "left",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.96
+      },
+      "flipXForRight": true
+    },
+    "guojing4Dir": {
+      "file": "heroes/guojing-spritesheet-4dir.webp",
+      "width": 1024,
+      "height": 768,
+      "cellW": 256,
+      "cellH": 256,
+      "fps": 9,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.953
+      },
+      "rows": {
+        "walk_sw": {
+          "row": 0,
+          "frames": 4,
+          "flipXFor": "walk_se"
+        },
+        "walk_nw": {
+          "row": 1,
+          "frames": 4,
+          "flipXFor": "walk_ne"
+        },
+        "reactions": {
+          "row": 2,
+          "cols": {
+            "idle": 0,
+            "happy": 1,
+            "shocked": 2,
+            "dizzy": 3
+          }
+        }
+      }
+    }
+  },
+  "v3Map": {
+    "image": "maps/xiangyang-map-v3-concept.webp",
+    "nodesJson": "maps/xiangyang-v3-nodes.json",
+    "nodeCount": 21,
+    "eastBranchCount": 8,
+    "westBranchCount": 4
+  },
+  "audioEngine": "audio/wuxia-audio-v3.js",
+  "signifiers": {
+    "dice": [
+      "ui/signifiers/dice-1.webp",
+      "ui/signifiers/dice-2.webp",
+      "ui/signifiers/dice-3.webp",
+      "ui/signifiers/dice-4.webp",
+      "ui/signifiers/dice-5.webp",
+      "ui/signifiers/dice-6.webp"
+    ],
+    "forkArrows": {
+      "right": "ui/signifiers/fork-arrow-right.webp",
+      "left": "ui/signifiers/fork-arrow-left.webp",
+      "up": "ui/signifiers/fork-arrow-up.webp",
+      "down": "ui/signifiers/fork-arrow-down.webp"
+    },
+    "ownerFlags": {
+      "p1": "ui/signifiers/owner-flag-p1.webp",
+      "p2": "ui/signifiers/owner-flag-p2.webp",
+      "p3": "ui/signifiers/owner-flag-p3.webp",
+      "p4": "ui/signifiers/owner-flag-p4.webp"
+    }
+  }
+}

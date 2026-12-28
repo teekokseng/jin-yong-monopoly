@@ -122,7 +122,7 @@ export function ClassicHud({
         <button type="button" className={overview ? "on" : ""} onClick={onOverview}>
           {overview ? "跟随" : "全景"}
         </button>
-        <button type="button" onClick={onToggleMute}>音律</button>
+        <button type="button" onClick={onToggleMute}>音效</button>
       </div>
 
       {bagOpen ? (

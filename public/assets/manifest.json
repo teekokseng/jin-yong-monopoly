@@ -3,7 +3,7 @@
   "project": "jinyong-monopoly",
   "generated": "2026-12-28T05:13:27.519508+00:00",
   "totalAssets": 99,
-  "totalBytes": 3824596,
+  "totalBytes": 4241556,
   "totalKB": 3654.6,
   "canonicalItemsDir": "ui/items",
   "assets": {
@@ -704,6 +704,11 @@
       "w": 1024,
       "h": 512,
       "bytes": 82294
+    },
+    "maps/xiangyang-map-v3-concept.webp": {
+      "w": 1280,
+      "h": 720,
+      "bytes": 416960
     }
   },
   "categories": {
@@ -1469,6 +1474,36 @@
           }
         }
       }
+    }
+  },
+  "v3Map": {
+    "image": "maps/xiangyang-map-v3-concept.webp",
+    "nodesJson": "maps/xiangyang-v3-nodes.json",
+    "nodeCount": 21,
+    "eastBranchCount": 8,
+    "westBranchCount": 4
+  },
+  "audioEngine": "audio/wuxia-audio-v3.js",
+  "signifiers": {
+    "dice": [
+      "ui/signifiers/dice-1.webp",
+      "ui/signifiers/dice-2.webp",
+      "ui/signifiers/dice-3.webp",
+      "ui/signifiers/dice-4.webp",
+      "ui/signifiers/dice-5.webp",
+      "ui/signifiers/dice-6.webp"
+    ],
+    "forkArrows": {
+      "right": "ui/signifiers/fork-arrow-right.webp",
+      "left": "ui/signifiers/fork-arrow-left.webp",
+      "up": "ui/signifiers/fork-arrow-up.webp",
+      "down": "ui/signifiers/fork-arrow-down.webp"
+    },
+    "ownerFlags": {
+      "p1": "ui/signifiers/owner-flag-p1.webp",
+      "p2": "ui/signifiers/owner-flag-p2.webp",
+      "p3": "ui/signifiers/owner-flag-p3.webp",
+      "p4": "ui/signifiers/owner-flag-p4.webp"
     }
   }
 }

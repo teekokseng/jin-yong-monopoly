@@ -40,8 +40,8 @@ export type GameSpeed = 1 | 2 | 3;
 
 // Speed multiplier: 2× and 3× stay snappy without skipping landings
 export function speedMult(speed: GameSpeed): number {
-  if (speed === 3) return 2.55;
-  if (speed === 2) return 1.85;
+  if (speed === 3) return 3;
+  if (speed === 2) return 2;
   return 1;
 }
 
@@ -87,7 +87,7 @@ export function makeHop(fromX: number, fromY: number, toX: number, toY: number, 
     ctrlX: midX - dy * 0.14,
     ctrlY: midY + dx * 0.14,
     elapsed: 0,
-    duration: 0.28,
+    duration: 0.35,
     fly,
     boost,
   };

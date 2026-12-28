@@ -175,6 +175,7 @@ export function guojingSheetUrl(): string {
 
 // Canonical named 秘籍 icon from the items pack
 export function itemUrl(itemId: ItemId): string {
+  if (itemId === "reverse_rent") return "/assets/ui/items/reverse_rent.webp";
   return "/assets/items/" + itemId + ".webp";
 }
 
@@ -309,6 +310,15 @@ export function preloadAssets(): Promise<void> {
     ...ANIM_FILES.map((file) => "/assets/animations/" + file),
     ...HERO_IDS.flatMap((id) => [standeeUrl(id), portraitUrl(id)]),
     guojingSheetUrl(),
+    ...[1, 2, 3, 4, 5, 6].map((face) => "/assets-webp/ui/signifiers/dice-" + face + ".webp"),
+    "/assets-webp/ui/signifiers/fork-arrow-up.webp",
+    "/assets-webp/ui/signifiers/fork-arrow-down.webp",
+    "/assets-webp/ui/signifiers/fork-arrow-left.webp",
+    "/assets-webp/ui/signifiers/fork-arrow-right.webp",
+    "/assets-webp/ui/signifiers/owner-flag-p1.webp",
+    "/assets-webp/ui/signifiers/owner-flag-p2.webp",
+    "/assets-webp/ui/signifiers/owner-flag-p3.webp",
+    "/assets-webp/ui/signifiers/owner-flag-p4.webp",
     "/assets/tiles/house-red-inn.webp",
     "/assets/tiles/house-blue-dojo.webp",
     "/assets/tiles/house-green-teahouse.webp",
