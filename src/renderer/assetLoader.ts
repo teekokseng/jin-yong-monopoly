@@ -310,26 +310,30 @@ export function hasBakedLandmark(nodeId: string): boolean {
   return landmarkNodes.has(nodeId);
 }
 
-// Preload the whole WebP kit once for the session
-export function preloadAssets(): Promise<void> {
-  if (preloadPromise) return preloadPromise;
-  const urls = [
-    worldMapUrl(),
+const ESSENTIAL_URLS = [
+  worldMapUrl(),
+  ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
+  ...[1, 2, 3, 4, 5, 6].map((face) => "/assets-webp/ui/signifiers/dice-" + face + ".webp"),
+  "/assets-webp/ui/signifiers/fork-arrow-up.webp",
+  "/assets-webp/ui/signifiers/fork-arrow-down.webp",
+  "/assets-webp/ui/signifiers/fork-arrow-left.webp",
+  "/assets-webp/ui/signifiers/fork-arrow-right.webp",
+  "/assets-webp/ui/signifiers/owner-flag-p1.webp",
+  "/assets-webp/ui/signifiers/owner-flag-p2.webp",
+  "/assets-webp/ui/signifiers/owner-flag-p3.webp",
+  "/assets-webp/ui/signifiers/owner-flag-p4.webp",
+];
+
+let secondaryPromise: Promise<void> | null = null;
+
+// Secondary art that can arrive after the board is already open
+function secondaryUrls(): string[] {
+  return [
     saodisengUrl(),
     ...UI_FILES.map((file) => "/assets/ui/" + file),
     ...BOARD_FILES.map((file) => "/assets/board/" + file),
     ...ANIM_FILES.map((file) => "/assets/animations/" + file),
     ...HERO_IDS.flatMap((id) => [standeeUrl(id), portraitUrl(id)]),
-    ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
-    ...[1, 2, 3, 4, 5, 6].map((face) => "/assets-webp/ui/signifiers/dice-" + face + ".webp"),
-    "/assets-webp/ui/signifiers/fork-arrow-up.webp",
-    "/assets-webp/ui/signifiers/fork-arrow-down.webp",
-    "/assets-webp/ui/signifiers/fork-arrow-left.webp",
-    "/assets-webp/ui/signifiers/fork-arrow-right.webp",
-    "/assets-webp/ui/signifiers/owner-flag-p1.webp",
-    "/assets-webp/ui/signifiers/owner-flag-p2.webp",
-    "/assets-webp/ui/signifiers/owner-flag-p3.webp",
-    "/assets-webp/ui/signifiers/owner-flag-p4.webp",
     "/assets/tiles/house-red-inn.webp",
     "/assets/tiles/house-blue-dojo.webp",
     "/assets/tiles/house-green-teahouse.webp",
@@ -339,10 +343,22 @@ export function preloadAssets(): Promise<void> {
     "/assets/buildings/lv3_bank.webp",
     "/assets/buildings/lv4_hq.webp",
     "/assets/buildings/lv5_statue.webp",
-    ...ITEM_IDS.flatMap((id) => [itemUrl(id), uiItemUrl(id)]),
+    ...ITEM_IDS.flatMap((id) => [itemUrl(id), uiItemUrl(id), "/assets/items/" + id + ".webp"]),
   ];
-  preloadPromise = Promise.all([loadBoardManifest(), ...urls.map(loadOne)]).then(() => undefined);
+}
+
+// Preload only the turn-1 map, hero sheets, dice, arrows, and flags
+export function preloadAssets(): Promise<void> {
+  if (preloadPromise) return preloadPromise;
+  preloadPromise = Promise.all(ESSENTIAL_URLS.map(loadOne)).then(() => undefined);
   return preloadPromise;
+}
+
+// Load shop, building, and unused-hero art after the board opens
+export function preloadSecondaryAssets(): Promise<void> {
+  if (secondaryPromise) return secondaryPromise;
+  secondaryPromise = Promise.all([loadBoardManifest(), ...secondaryUrls().map(loadOne)]).then(() => undefined);
+  return secondaryPromise;
 }
 
 // Return a decoded image, or null when it failed or is still loading

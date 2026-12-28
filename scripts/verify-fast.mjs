@@ -173,12 +173,23 @@ check(ITEM_IDS.length === 12, "12 items");
   const offer = state.pending.offers.find((id) => id !== "fly_cloud") ?? state.pending.offers[0];
   const cashBeforeBuy = state.players[0].cash;
   state = must(state, { type: "PASS_SHOP", action: "BUY", itemId: offer }, "buy one");
-  const again = applyCommand(state, { type: "PASS_SHOP", action: "BUY", itemId: state.pending.offers.find((id) => id !== offer) ?? offer });
+  check(state.phase !== "AWAITING_PASS_SHOP", "shop closes after one buy");
+  check(state.players[0].items.includes(offer), "bought item enters the bag");
+  check(state.players[0].cash < cashBeforeBuy, "shop buy spent silver");
+  const again = applyCommand(state, { type: "PASS_SHOP", action: "BUY", itemId: offer });
   check(again.events.some((e) => e.type === "reject"), "shop buy cap");
+}
+{
+  let state = match(32, ["huangrong", "guojing", "yangguo", "zhangwuji"]);
+  state = place(state, "M2");
+  state.players[0].lastNodeId = "M1";
+  state.players[0].cash = 2000;
+  state.players[0].items = ["fly_cloud"];
+  state = must(state, { type: "ROLL_DICE", cheatSteps: 2 }, "pass shop to sell");
+  state = settleUntil(state, "AWAITING_PASS_SHOP");
   const cashBeforeSell = state.players[0].cash;
   state = must(state, { type: "PASS_SHOP", action: "SELL", itemId: "fly_cloud" }, "sell fly_cloud");
   check(state.players[0].cash === cashBeforeSell + 350, "fly_cloud sell 350");
-  check(cashBeforeBuy > state.players[0].cash - 350, "shop buy spent silver");
   const soldAgain = applyCommand(state, { type: "PASS_SHOP", action: "SELL", itemId: state.players[0].items[0] ?? "roadblock" });
   check(!state.players[0].items.includes("fly_cloud"), "fly_cloud sold");
   check(soldAgain.events.some((e) => e.type === "reject"), "shop sell cap");

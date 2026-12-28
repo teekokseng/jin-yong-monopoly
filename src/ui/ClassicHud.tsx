@@ -43,9 +43,9 @@ function HeroMedallion({ heroId, pose }: { heroId: PlayerState["heroId"]; pose: 
   );
 }
 
-// Pocket cash plus bank silver shown on the scoreboard
+// Pocket cash shown on the scoreboard and medallion
 function silverOf(player: PlayerState): number {
-  return player.cash + player.bank;
+  return player.cash;
 }
 
 // Count of lots this seat currently owns
@@ -103,7 +103,7 @@ export function ClassicHud({
               <Portrait heroId={seat.heroId} expression={seat.expression} size={28} />
               <b>{seat.name}</b>
               <span>{silverOf(seat).toLocaleString("en-US")}两</span>
-              <em>地产 {lotsOf(state, seat.id)}</em>
+              <em>地产 {lotsOf(state, seat.id)} · 钱庄 {seat.bank.toLocaleString("en-US")}</em>
             </div>
           ))}
         </div>
@@ -159,7 +159,8 @@ export function ClassicHud({
         </div>
         <div className="hero-nameplate">{player.name}</div>
         <div className="cash-bar">
-          <span>{silverOf(player).toLocaleString("en-US")}两</span>
+          <span>现银 {silverOf(player).toLocaleString("en-US")}两</span>
+          <span>钱庄 {player.bank.toLocaleString("en-US")}两</span>
         </div>
         {dicePick ? <div className="dice-hint">点一个步数</div> : null}
         {humanTurn ? null : <div className="dice-hint">电脑回合</div>}

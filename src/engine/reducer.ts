@@ -145,7 +145,7 @@ function equalizeCash(state: GameState, events: GameEvent[]): void {
   const total = living.reduce((sum, player) => sum + player.cash, 0);
   const share = silver(total / living.length);
   for (const player of living) player.cash = share;
-  emit(state, events, "equalize", "劫富济贫，随身现金均分为" + share + "两。", { amount: share });
+  emit(state, events, "equalize", "现银均分为" + share + "两。", { amount: share });
 }
 
 // Open a shuffled 3-chest gamble
@@ -897,7 +897,8 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
       if (!giveItem(player, cmd.itemId)) return reject(state, events, "行囊已满。");
       player.cash -= price;
       pending.bought = true;
-      emit(state, events, "shop_buy", player.name + "买下" + itemById(cmd.itemId).name + "。", { playerId: player.id, itemId: cmd.itemId, amount: -price });
+      emit(state, events, "shop_buy", "购得 " + itemById(cmd.itemId).name + " " + (-price) + " 两", { playerId: player.id, itemId: cmd.itemId, amount: -price });
+      resumeAfterInterrupt(state, events);
       return { state, events };
     }
     if (cmd.action === "SELL") {

@@ -17,6 +17,7 @@ import {
   medallionFrameUrl,
   portraitUrl,
   preloadAssets,
+  preloadSecondaryAssets,
   shopCounterUrl,
   startSealUrl,
   titleBgUrl,
@@ -39,7 +40,19 @@ export function App() {
   const [assetsReady, setAssetsReady] = useState(false);
 
   useEffect(() => {
-    void preloadAssets().then(() => setAssetsReady(true));
+    let opened = false;
+    const openBoard = () => {
+      if (opened) return;
+      opened = true;
+      setAssetsReady(true);
+      void preloadSecondaryAssets();
+    };
+    const timer = window.setTimeout(openBoard, 4000);
+    void preloadAssets().then(() => {
+      window.clearTimeout(timer);
+      openBoard();
+    });
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Unlock 东方不败 after a win or the Kuihua cheat
@@ -627,11 +640,11 @@ function GameScreen({
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_DIRECTION" && humanTurn ? (
+      {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI ? (
         <div className="status-pill fork-pill">请选择前进方向！</div>
       ) : null}
 
-      {state.phase === "AWAITING_DIRECTION" && humanTurn && actionReady && state.pending?.kind === "direction" ? (
+      {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady && state.pending?.kind === "direction" ? (
         <ForkArrowButtons
           board={boardRef.current}
           canvas={canvasRef.current}
@@ -721,7 +734,7 @@ function turnStatus(
   diceFace: number | null,
   presenting: boolean,
 ): string {
-  if (state.phase === "AWAITING_DIRECTION" && !player.isAI) return "请选择前进方向！";
+  if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "请选择前进方向！";
   if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
   if (presenting) return player.name + " 正在赶路…";
   if (player.isAI) return "【电脑·" + player.name + " 行动中】";
@@ -760,6 +773,17 @@ function outcomeToast(state: GameState, events: GameEvent[]): string {
     const tile = buy.nodeId ? nodeById(buy.nodeId).name : "地产";
     return who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」 " + silverDelta(buy.amount);
   }
+  const shopBuy = events.find((event) => event.type === "shop_buy");
+  if (shopBuy) {
+    const itemName = shopBuy.itemId ? itemById(shopBuy.itemId).name : "秘籍";
+    return "购得 " + itemName + " " + silverDelta(shopBuy.amount);
+  }
+  const equalized = events.find((event) => event.type === "equalize");
+  if (equalized) {
+    const seat = equalized.playerId !== undefined ? state.players[equalized.playerId] : state.players[state.currentPlayer];
+    const cash = seat?.cash ?? equalized.amount ?? 0;
+    return "现银均分为 " + cash + " 两";
+  }
   const noted = events.find((event) =>
     event.type === "chest_good" ||
     event.type === "chest_curse" ||
@@ -773,12 +797,10 @@ function outcomeToast(state: GameState, events: GameEvent[]): string {
     event.type === "collect_gold" ||
     event.type === "steal" ||
     event.type === "gift" ||
-    event.type === "equalize" ||
     event.type === "interest" ||
     event.type === "bomb_boom" ||
     event.type === "bank_deposit" ||
     event.type === "bank_withdraw" ||
-    event.type === "shop_buy" ||
     event.type === "shop_sell" ||
     (event.type === "cheat_unlock" && event.amount !== undefined),
   );

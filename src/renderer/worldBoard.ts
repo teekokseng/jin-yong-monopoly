@@ -448,21 +448,22 @@ export class WorldBoard {
       ctx.restore();
     }
     if (this.walkLeft > 0 && actor) {
-      const label = "剩 " + this.walkLeft + " 步";
+      const label = "剩 " + this.walkLeft;
       ctx.save();
-      ctx.font = wuxiaFont(16);
+      ctx.font = wuxiaFont(18);
       ctx.textAlign = "center";
-      const w = ctx.measureText(label).width + 16;
-      const y = actor.rig.y - actor.rig.jumpZ - 92;
-      ctx.fillStyle = "#FFF8D6";
-      ctx.strokeStyle = "#2B1E17";
-      ctx.lineWidth = 2;
+      const w = ctx.measureText(label).width + 18;
+      const y = actor.rig.y - actor.rig.jumpZ - 78;
+      const x = actor.rig.x + 28;
+      ctx.fillStyle = "#2B1E17";
+      ctx.strokeStyle = "#FFF4C2";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(actor.rig.x - w / 2, y - 16, w, 22, 8);
+      ctx.roundRect(x - w / 2, y - 18, w, 26, 8);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#2B1E17";
-      ctx.fillText(label, actor.rig.x, y);
+      ctx.fillStyle = "#FFF8D6";
+      ctx.fillText(label, x, y + 1);
       ctx.restore();
     }
     this.hopPreview.forEach((nodeId, index) => {
@@ -567,6 +568,7 @@ export class WorldBoard {
   // Glowing wooden arrows at a waiting fork
   drawForkArrows(ctx: CanvasRenderingContext2D, state: GameState): void {
     if (state.phase !== "AWAITING_DIRECTION" || state.pending?.kind !== "direction") return;
+    if (state.players[state.currentPlayer]!.isAI) return;
     const from = nodeWorld(state.players[state.currentPlayer]!.nodeId);
     for (const next of state.pending.choices) {
       const to = nodeWorld(next);
@@ -783,6 +785,7 @@ export class WorldBoard {
   // Hit-test a fork arrow in world space
   hitArrow(state: GameState, worldX: number, worldY: number): string | null {
     if (state.phase !== "AWAITING_DIRECTION" || state.pending?.kind !== "direction") return null;
+    if (state.players[state.currentPlayer]!.isAI) return null;
     const from = nodeWorld(state.players[state.currentPlayer]!.nodeId);
     for (const next of state.pending.choices) {
       const to = nodeWorld(next);
