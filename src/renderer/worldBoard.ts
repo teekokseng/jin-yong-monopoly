@@ -353,7 +353,7 @@ export class WorldBoard {
         if (kind === "valley") ctx.fillStyle = (c + r) % 2 === 0 ? "#6B4C7A" : "#7A5888";
         else if (kind === "heaven") ctx.fillStyle = (c + r) % 2 === 0 ? "#F6E7A8" : "#FFE9A0";
         else if (kind === "courtyard") ctx.fillStyle = "#D9C7A2";
-        else if (kind === "cobble") ctx.fillStyle = PALETTE.roadSlate;
+        else if (kind === "cobble" || kind === "gold") ctx.fillStyle = PALETTE.flagstone;
         else ctx.fillStyle = (c + r) % 2 === 0 ? PALETTE.grassBase : PALETTE.grassHighlight;
         ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
         if (kind === "grass" || kind === "lot") {
@@ -361,7 +361,7 @@ export class WorldBoard {
           ctx.fillRect(x + 10, y + 18, 4, 4);
           ctx.fillRect(x + 62, y + 54, 3, 3);
         }
-        if (kind === "cobble") this.drawRoadDash(ctx, c, r);
+        if (kind === "cobble" || kind === "gold") this.drawFlagstone(ctx, c, r);
         if (hasTree(c, r)) this.drawTree(ctx, x + TILE_SIZE * 0.5, y + TILE_SIZE * 0.78);
       }
     }
@@ -383,37 +383,74 @@ export class WorldBoard {
     }
   }
 
-  // White dashed center line on a slate street cell
-  drawRoadDash(ctx: CanvasRenderingContext2D, c: number, r: number): void {
-    const x = c * TILE_SIZE;
-    const y = r * TILE_SIZE;
-    ctx.fillStyle = PALETTE.roadDash;
-    const left = tileKind(c - 1, r) === "cobble" || tileKind(c - 1, r) === "gold";
-    const right = tileKind(c + 1, r) === "cobble" || tileKind(c + 1, r) === "gold";
-    const up = tileKind(c, r - 1) === "cobble" || tileKind(c, r - 1) === "gold";
-    const down = tileKind(c, r + 1) === "cobble" || tileKind(c, r + 1) === "gold";
-    if (left || right) ctx.fillRect(x + 28, y + TILE_SIZE * 0.46, 40, 6);
-    else if (up || down) ctx.fillRect(x + TILE_SIZE * 0.46, y + 28, 6, 40);
+  // True when a neighbor cell continues the flagstone street
+  streetNeighbor(c: number, r: number): boolean {
+    if (c < 0 || r < 0 || c >= GRID_COLS || r >= GRID_ROWS) return false;
+    const kind = tileKind(c, r);
+    return kind === "cobble" || kind === "gold";
   }
 
-  // Chunky golden stepping tile with ink outline and center dot
+  // Sunlit 青石板 slabs, mortar joints, and carved curbs on one street cell
+  drawFlagstone(ctx: CanvasRenderingContext2D, c: number, r: number): void {
+    const x = c * TILE_SIZE;
+    const y = r * TILE_SIZE;
+    const slabs = [
+      { x: 3, y: 3, w: 44, h: 44 },
+      { x: 49, y: 3, w: 44, h: 44 },
+      { x: 3, y: 49, w: 44, h: 44 },
+      { x: 49, y: 49, w: 44, h: 44 },
+    ];
+    ctx.fillStyle = PALETTE.flagstoneMortar;
+    ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+    for (let i = 0; i < slabs.length; i++) {
+      const slab = slabs[i]!;
+      const tone = (c + r + i) % 3;
+      ctx.fillStyle = tone === 0 ? PALETTE.flagstone : tone === 1 ? PALETTE.flagstoneAlt : PALETTE.flagstoneSlab;
+      ctx.fillRect(x + slab.x, y + slab.y, slab.w, slab.h);
+      ctx.fillStyle = "#EFE6D2";
+      ctx.fillRect(x + slab.x, y + slab.y, slab.w, 3);
+    }
+    ctx.fillStyle = PALETTE.flagstoneCurb;
+    if (!this.streetNeighbor(c, r - 1)) ctx.fillRect(x, y, TILE_SIZE, 5);
+    if (!this.streetNeighbor(c, r + 1)) ctx.fillRect(x, y + TILE_SIZE - 5, TILE_SIZE, 5);
+    if (!this.streetNeighbor(c - 1, r)) ctx.fillRect(x, y, 5, TILE_SIZE);
+    if (!this.streetNeighbor(c + 1, r)) ctx.fillRect(x + TILE_SIZE - 5, y, 5, TILE_SIZE);
+  }
+
+  // Carved 金纹方砖 stepping slab with a golden border and corner marks
   drawGoldStep(ctx: CanvasRenderingContext2D, nodeId: string, state: GameState): void {
     const cell = nodeCell(nodeId);
-    const x = cell.c * TILE_SIZE + 4;
-    const y = cell.r * TILE_SIZE + 4;
-    const size = TILE_SIZE - 8;
+    const x = cell.c * TILE_SIZE + 6;
+    const y = cell.r * TILE_SIZE + 6;
+    const size = TILE_SIZE - 12;
+    ctx.fillStyle = PALETTE.flagstoneAlt;
+    ctx.fillRect(x - 2, y - 2, size + 4, size + 4);
     ctx.fillStyle = PALETTE.stepTileFill;
     ctx.strokeStyle = PALETTE.stepTileInk;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(x, y, size, size, 8);
+    ctx.roundRect(x, y, size, size, 6);
     ctx.fill();
     ctx.stroke();
     ctx.strokeStyle = PALETTE.stepTileBorder;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x + 5, y + 5, size - 10, size - 10);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 6, y + 6, size - 12, size - 12);
     ctx.fillStyle = "#FFF3B0";
-    ctx.fillRect(x + 8, y + 8, size - 16, 8);
+    ctx.fillRect(x + 10, y + 10, size - 20, 6);
+    ctx.fillStyle = "#C97A16";
+    ctx.fillRect(x + 10, y + size - 14, size - 20, 4);
+    ctx.fillStyle = PALETTE.stepTileBorder;
+    const corners = [
+      [x + 12, y + 12],
+      [x + size - 12, y + 12],
+      [x + 12, y + size - 12],
+      [x + size - 12, y + size - 12],
+    ];
+    for (const corner of corners) {
+      ctx.beginPath();
+      ctx.arc(corner[0]!, corner[1]!, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = PALETTE.stepTileCenterDot;
     ctx.beginPath();
     ctx.arc(x + size / 2, y + size / 2, 5, 0, Math.PI * 2);
