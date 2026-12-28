@@ -1,5 +1,6 @@
 import { getStandee, getImage, miniStageUrl } from "../renderer/assetLoader.ts";
 import { clampDt, makeMotion, tickFacing, type SpriteMotionState } from "../renderer/motionRig.ts";
+import { wuxiaFont } from "../renderer/wuxiaFont.ts";
 import type { GameState, MiniGameId } from "../engine/types.ts";
 
 export interface ArcadeResult {
@@ -234,19 +235,19 @@ export function playArcade(
     ctx.fillStyle = "rgba(43,30,23,0.45)";
     ctx.fillRect(40, 24, 1520, 54);
     ctx.fillStyle = "#f7eed8";
-    ctx.font = "bold 22px serif";
+    ctx.font = wuxiaFont(22);
     ctx.fillText(gameId === "catch_gold" ? "天降元宝" : gameId === "flag_reflex" ? "武林旗令" : "轻功百米", 60, 58);
     ctx.fillText(Math.max(0, duration - Math.max(0, elapsed - 2.2)).toFixed(1) + "s", 1400, 58);
     racers.forEach((racer, index) => {
       ctx.fillText(String(Math.round(racer.score || racer.x)), 360 + index * 220, 58);
     });
-    ctx.font = "16px serif";
+    ctx.font = wuxiaFont(16, 400);
     ctx.fillText(gameId === "catch_gold" ? "← → 或拖动接元宝" : gameId === "flag_reflex" ? "← 红旗  → 蓝旗" : "交替按 A/D 或 ←/→", 60, 860);
     if (gameId === "flag_reflex" && splash <= 0) {
       ctx.fillStyle = flagCmd.show === "red" ? "#d94436" : "#3b7dd8";
       ctx.fillRect(700, 200, 200, 120);
       ctx.fillStyle = "#fff8ea";
-      ctx.font = "bold 28px serif";
+      ctx.font = wuxiaFont(28);
       ctx.fillText(flagCmd.text, 720, 270);
     }
     if (gameId === "catch_gold") {
@@ -280,7 +281,7 @@ export function playArcade(
     ctx.fillStyle = "rgba(15,10,6,0.28)";
     ctx.fillRect(0, 0, 1600, 900);
     ctx.fillStyle = "#f2b830";
-    ctx.font = "bold 84px serif";
+    ctx.font = wuxiaFont(84);
     ctx.textAlign = "center";
     const n = splash > 1.4 ? "3" : splash > 0.7 ? "2" : splash > 0.2 ? "1" : "开打!";
     ctx.fillText(n, 800, 460);

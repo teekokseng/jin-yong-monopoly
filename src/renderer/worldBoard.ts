@@ -21,7 +21,9 @@ import {
 } from "./animation-runtime-v2.ts";
 import { makeFollowCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
 import { drawGuojingSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
-import { clampDt, makeMotion, speedMult, type SpriteMotionState } from "./motionRig.ts";
+import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
+import { TownAtmosphere } from "./atmosphere.ts";
+import { wuxiaFont } from "./wuxiaFont.ts";
 
 export { WORLD_H, WORLD_W, nodeWorld };
 
@@ -31,6 +33,7 @@ export interface BoardFx {
   pops: Array<{ x: number; y: number; text: string; color: string; age: number }>;
   coins: Array<{ x: number; y: number; vx: number; vy: number; age: number; tx: number; ty: number; spin: number }>;
   dust: Array<{ x: number; y: number; age: number }>;
+  bursts: Array<{ x: number; y: number; kind: "dragon" | "ink" | "gold"; age: number; facing: number }>;
   shake: number;
 }
 
@@ -55,7 +58,7 @@ export function makeCamera(): CameraState {
 
 // Empty juice buffers
 export function makeFx(): BoardFx {
-  return { pops: [], coins: [], dust: [], shake: 0 };
+  return { pops: [], coins: [], dust: [], bursts: [], shake: 0 };
 }
 
 // Living board renderer with hop queues and camera follow
@@ -65,7 +68,8 @@ export class WorldBoard {
   actors = new Map<string, ActorDraw>();
   monk: ActorDraw;
   time = 0;
-  speed: 1 | 2 = 1;
+  speed: GameSpeed = 1;
+  air = new TownAtmosphere();
   forkHover: string | null = null;
   assets = new AnimationAssets("/assets/");
   coins = new YuanbaoShowerSystem(this.assets);
@@ -182,11 +186,12 @@ export class WorldBoard {
     for (const event of events) {
       const player = event.playerId !== undefined ? state.players[event.playerId] : undefined;
       const pos = player ? nodeWorld(player.nodeId) : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
-      if (event.amount && (event.type === "SILVER_TRANSFER" || event.type === "pay_toll" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "wine" || event.type === "heaven_reward" || event.type === "valley_fine")) {
+      if (event.amount && (event.type === "SILVER_TRANSFER" || event.type === "pay_toll" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "wine" || event.type === "heaven_reward" || event.type === "valley_fine" || event.type === "buy_land" || event.type === "upgrade_build")) {
         const gain = event.amount > 0;
-        this.fx.pops.push({ x: pos.x, y: pos.y - 36, text: (gain ? "+" : "") + event.amount + "两", color: gain ? "#ffd166" : "#ff595e", age: 0 });
+        this.fx.pops.push({ x: pos.x, y: pos.y - 36, text: (gain ? "+" : "") + event.amount + "两", color: gain ? "#FFE7A0" : "#FF8A7A", age: 0 });
         if (gain) this.spawnCoins(pos.x, pos.y, event.amount, player?.id ?? 0, (gain ? "+" : "") + event.amount + "两");
       }
+      this.noteBurst(state, event, pos);
       if (event.type === "wine") {
         this.fx.pops.push({ x: pos.x, y: pos.y - 48, text: "-20两 🍶", color: "#ff595e", age: 0 });
       }
@@ -196,6 +201,22 @@ export class WorldBoard {
         this.landPopupMs = 900;
       }
       this.noteGuojingReaction(state, event);
+    }
+  }
+
+  // Punchy ink or golden burst for skills, items, rolls, buys, and rent
+  noteBurst(state: GameState, event: GameEvent, pos: { x: number; y: number }): void {
+    const player = event.playerId !== undefined ? state.players[event.playerId] : state.players[state.currentPlayer];
+    const facing = player ? (this.actors.get(String(player.id))?.faceDx ?? -1) : -1;
+    const dragon = player?.heroId === "guojing" && (event.type === "SKILL_CUTIN" || event.type === "item_cast" || event.type === "dice_roll" || event.type === "buy_land" || event.type === "pay_toll");
+    if (event.type === "SKILL_CUTIN" || event.type === "item_cast" || event.type === "dice_roll" || event.type === "buy_land" || event.type === "upgrade_build" || event.type === "pay_toll") {
+      this.fx.bursts.push({
+        x: pos.x,
+        y: pos.y - 18,
+        kind: dragon ? "dragon" : event.type === "item_cast" || event.type === "pay_toll" ? "ink" : "gold",
+        age: 0,
+        facing: facing >= 0 ? 1 : -1,
+      });
     }
   }
 
@@ -249,6 +270,7 @@ export class WorldBoard {
     const dtMs = raw * 1000;
     const mult = speedMult(this.speed);
     this.time += dt;
+    this.air.tick(dt);
     for (const player of state.players) {
       const actor = this.actors.get(String(player.id));
       if (!actor) continue;
@@ -301,6 +323,8 @@ export class WorldBoard {
     for (const puff of this.fx.dust) puff.age += dt;
     this.fx.dust = this.fx.dust.filter((puff) => puff.age < 0.28);
     if (this.fx.shake > 0) this.fx.shake = Math.max(0, this.fx.shake - dt);
+    for (const burst of this.fx.bursts) burst.age += dt;
+    this.fx.bursts = this.fx.bursts.filter((burst) => burst.age < 0.42);
   }
 
   // Follow the active hero and clamp the window to the town
@@ -325,9 +349,12 @@ export class WorldBoard {
     ctx.translate(-this.camera.x, -this.camera.y);
 
     this.drawTown(ctx, state);
+    this.air.drawCanal(ctx, this.time);
+    this.air.drawLanterns(ctx, this.time);
     this.drawRoadItems(ctx, state);
     this.drawForkArrows(ctx, state);
     this.drawSortedCast(ctx, state);
+    this.air.drawPetals(ctx);
     this.drawGuojingBubble(ctx, state);
     this.drawLandPopup(ctx, state);
     this.drawFx(ctx);
@@ -406,7 +433,7 @@ export class WorldBoard {
     ctx.stroke();
     if (level > 0) {
       ctx.fillStyle = "#FFF8D6";
-      ctx.font = "bold 11px serif";
+      ctx.font = wuxiaFont(11);
       ctx.textAlign = "left";
       ctx.fillText("★".repeat(Math.max(1, Math.min(5, level))), anchor.x + 2, anchor.y + 12);
     }
@@ -491,15 +518,16 @@ export class WorldBoard {
     if (!player) return;
     const offset = stackOffset(state, player.id);
     const walking = actor.animator.busy;
+    const active = player.id === state.currentPlayer;
     let pose: Expression = player.expression;
     if (player.heroId === "guojing") {
       if (this.guojingPoseMs > 0) pose = this.guojingPose;
       else if (player.sleepTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
-      if (!drawGuojingSprite(ctx, actor.rig, actor.faceDx, walking, pose, this.time, offset)) {
-        drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset);
+      if (!drawGuojingSprite(ctx, actor.rig, actor.faceDx, walking, pose, this.time, offset, active)) {
+        drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time);
       }
     } else {
-      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset);
+      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time);
     }
     this.drawStatus(ctx, player, { ...actor.rig, x: actor.rig.x + offset.x, y: actor.rig.y + offset.y });
   }
@@ -514,7 +542,7 @@ export class WorldBoard {
     const x = actor.rig.x + offset.x;
     const y = actor.rig.y + offset.y - actor.rig.jumpZ - 96;
     ctx.save();
-    ctx.font = "bold 16px serif";
+    ctx.font = wuxiaFont(16);
     ctx.textAlign = "center";
     const w = Math.max(64, ctx.measureText(this.guojingBubble).width + 18);
     ctx.fillStyle = "#fff8ea";
@@ -537,7 +565,7 @@ export class WorldBoard {
     const x = actor.rig.x;
     const y = actor.rig.y - actor.rig.jumpZ - 118;
     ctx.save();
-    ctx.font = "bold 18px serif";
+    ctx.font = wuxiaFont(18);
     ctx.textAlign = "center";
     const w = Math.max(88, ctx.measureText(this.landPopup).width + 24);
     ctx.fillStyle = "#FFF8D6";
@@ -580,7 +608,7 @@ export class WorldBoard {
       ctx.arc(x + 18, y, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#fff";
-      ctx.font = "bold 11px sans-serif";
+      ctx.font = wuxiaFont(11);
       ctx.fillText(String(player.bombTurns), x + 18, y + 4);
     }
     if (player.reverseTurns > 0) {
@@ -604,6 +632,7 @@ export class WorldBoard {
         ctx.drawImage(dust, frame * 64, 0, 64, 64, puff.x - 24, puff.y - 28, 48, 48);
       }
     }
+    this.drawBursts(ctx);
     this.coins.draw(ctx);
     const yuanbao = getImage(yuanbaoStripUrl());
     for (const coin of this.fx.coins) {
@@ -621,14 +650,59 @@ export class WorldBoard {
       ctx.save();
       ctx.translate(pop.x, pop.y - Math.min(42, t * 70));
       ctx.scale(scale, scale);
-      ctx.font = "bold 20px serif";
+      ctx.font = wuxiaFont(22);
       ctx.textAlign = "center";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.strokeStyle = "#2b1e17";
       ctx.strokeText(pop.text, 0, 0);
       ctx.fillStyle = pop.color;
       ctx.globalAlpha = t > 0.57 ? 1 - (t - 0.57) / 0.25 : 1;
       ctx.fillText(pop.text, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // Golden dragon sweep, ink slash, or petal burst
+  drawBursts(ctx: CanvasRenderingContext2D): void {
+    for (const burst of this.fx.bursts) {
+      const t = Math.min(1, burst.age / 0.42);
+      ctx.save();
+      ctx.translate(burst.x, burst.y);
+      ctx.scale(burst.facing, 1);
+      ctx.globalAlpha = 1 - t;
+      if (burst.kind === "dragon") {
+        ctx.strokeStyle = "#F2B830";
+        ctx.lineWidth = 5 - t * 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-28, 10);
+        ctx.quadraticCurveTo(-4, -26 - t * 10, 34 + t * 18, -6);
+        ctx.stroke();
+        ctx.strokeStyle = "#FFF3B0";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (burst.kind === "ink") {
+        ctx.strokeStyle = "rgba(28, 18, 14, 0.88)";
+        ctx.lineWidth = 6 - t * 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-26, 8);
+        ctx.quadraticCurveTo(0, -18, 30, 4);
+        ctx.stroke();
+        for (let i = 0; i < 6; i++) {
+          const a = -0.8 + i * 0.32;
+          ctx.fillStyle = "rgba(244, 164, 184, 0.85)";
+          ctx.beginPath();
+          ctx.ellipse(Math.cos(a) * (12 + t * 22), Math.sin(a) * (8 + t * 16), 3.4, 1.8, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.strokeStyle = "#FFD54F";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10 + t * 26, -0.4, 2.4);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

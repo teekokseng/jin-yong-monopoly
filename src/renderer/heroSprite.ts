@@ -30,13 +30,30 @@ export function stackOffset(state: GameState, playerId: number): { x: number; y:
   return IDLE_FAN[index] ?? { x: 0, y: 0 };
 }
 
-// Soft oval shadow under a hero standing on a golden tile
+// Soft elliptical contact shadow cast down-right by the warm daylight
 export function drawTileShadow(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number): void {
   ctx.save();
-  ctx.fillStyle = "rgba(43, 30, 23, 0.28)";
+  ctx.fillStyle = "rgba(62, 38, 18, 0.34)";
   ctx.beginPath();
-  ctx.ellipse(x, y + 2, 16 * scale, 6 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 5 * scale, y + 4 * scale, 18 * scale, 7 * scale, 0.28, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+// Crisp pulsing 淡金光圈 under the active hero's feet
+export function drawFootRing(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  const pulse = 0.55 + 0.35 * Math.sin(time * 5.2);
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 236, 170, " + pulse + ")";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.ellipse(x, y + 2, 15, 7, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 248, 214, " + (pulse * 0.55) + ")";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(x, y + 2, 19, 9, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -49,6 +66,7 @@ export function drawGuojingSprite(
   pose: Expression,
   time: number,
   offset: { x: number; y: number },
+  active = false,
 ): boolean {
   const sheet = getGuojingSheet();
   if (!sheet) return false;
@@ -59,6 +77,7 @@ export function drawGuojingSprite(
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
   drawTileShadow(ctx, x, y, rig.shadowScale);
+  if (active) drawFootRing(ctx, x, y, time);
   ctx.save();
   ctx.translate(x, y - rig.jumpZ);
   ctx.rotate(rig.rotation);
@@ -86,11 +105,14 @@ export function drawStandeeSprite(
   rig: SpriteMotionState,
   faceDx: number,
   offset: { x: number; y: number },
+  active = false,
+  time = 0,
 ): void {
   const img = getStandee(heroId);
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
   drawTileShadow(ctx, x, y, rig.shadowScale);
+  if (active) drawFootRing(ctx, x, y, time);
   if (!img) return;
   const h = 62;
   const w = h * (img.width / Math.max(1, img.height));

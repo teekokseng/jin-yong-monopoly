@@ -236,7 +236,7 @@ function GameScreen({
   const miniRef = useRef<HTMLCanvasElement>(null);
   const boardRef = useRef(new WorldBoard());
   const stateRef = useRef(state);
-  const [speed, setSpeed] = useState<1 | 2>(1);
+  const [speed, setSpeed] = useState<1 | 2 | 3>(1);
   const [rolling, setRolling] = useState(false);
   const [targetItem, setTargetItem] = useState<ItemId | null>(null);
   const [cheat, setCheat] = useState("");
@@ -290,7 +290,7 @@ function GameScreen({
     const heroId = next.players[hit.playerId ?? next.currentPlayer]?.heroId;
     if (!heroId) return;
     setCutin({ heroId, title: hit.message });
-    window.setTimeout(() => setCutin(null), speed === 2 ? 450 : 800);
+    window.setTimeout(() => setCutin(null), speed === 3 ? 280 : speed === 2 ? 450 : 800);
   }
 
   useEffect(() => {
@@ -323,7 +323,7 @@ function GameScreen({
     const timer = window.setTimeout(() => {
       const cmd = chooseAiCommand(stateRef.current);
       dispatch(cmd);
-    }, speed === 2 ? 180 : 360);
+    }, speed === 3 ? 110 : speed === 2 ? 180 : 360);
     return () => window.clearTimeout(timer);
   }, [state, speed]);
 
@@ -416,10 +416,12 @@ function GameScreen({
         dicePick={dicePick}
         bagOpen={bagOpen}
         demoOpen={demoOpen}
+        speed={speed}
         onRoll={() => roll()}
         onToggleBag={() => setBagOpen((open) => !open)}
         onToggleMute={() => soundEngine.setMuted(!soundEngine.muted)}
         onToggleDemo={() => setDemoOpen((open) => !open)}
+        onSpeed={setSpeed}
         onUseItem={useBagItem}
         onHappy={() => boardRef.current.flashGuojingReaction("happy", 1500)}
         onShocked={() => boardRef.current.flashGuojingReaction("shocked", 1500)}

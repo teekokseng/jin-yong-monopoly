@@ -53,10 +53,12 @@ export function ClassicHud({
   dicePick,
   bagOpen,
   demoOpen,
+  speed,
   onRoll,
   onToggleBag,
   onToggleMute,
   onToggleDemo,
+  onSpeed,
   onUseItem,
   onHappy,
   onShocked,
@@ -73,10 +75,12 @@ export function ClassicHud({
   dicePick: boolean;
   bagOpen: boolean;
   demoOpen: boolean;
+  speed: 1 | 2 | 3;
   onRoll: () => void;
   onToggleBag: () => void;
   onToggleMute: () => void;
   onToggleDemo: () => void;
+  onSpeed: (speed: 1 | 2 | 3) => void;
   onUseItem: (itemId: ItemId) => void;
   onHappy: () => void;
   onShocked: () => void;
@@ -91,6 +95,13 @@ export function ClassicHud({
   return (
     <>
       <div className="classic-tools">
+        <div className="speed-pill" role="group" aria-label="游戏速度">
+          {([1, 2, 3] as const).map((step) => (
+            <button key={step} type="button" className={speed === step ? "on" : ""} onClick={() => onSpeed(step)}>
+              {step}×
+            </button>
+          ))}
+        </div>
         <button type="button" onClick={onToggleBag}>🎒 秘籍</button>
         <button type="button" onClick={onToggleMute}>🔊</button>
         <button type="button" onClick={onToggleDemo}>🎬 试看</button>

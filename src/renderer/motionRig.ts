@@ -36,9 +36,13 @@ export function clampDt(dt: number): number {
   return Math.min(0.05, Math.max(0, dt));
 }
 
-// Speed multiplier: 2× uses 1.85 so landings still feel tactile
-export function speedMult(speed: 1 | 2): number {
-  return speed === 2 ? 1.85 : 1;
+export type GameSpeed = 1 | 2 | 3;
+
+// Speed multiplier: 2× and 3× stay snappy without skipping landings
+export function speedMult(speed: GameSpeed): number {
+  if (speed === 3) return 2.55;
+  if (speed === 2) return 1.85;
+  return 1;
 }
 
 // Ease helpers for hop arcs and UI pops
