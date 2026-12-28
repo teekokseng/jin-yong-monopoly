@@ -1,0 +1,678 @@
+{
+  "kit": "金庸大富翁 V2 UI & iconography kit",
+  "style": "1998 HK/TW cel-shaded anime wuxia; palette ink #2B1E17, parchment #F7EED8, vermilion #D94436, gold #F2B830, jade #3FA37A",
+  "basePath": "assets/ui/",
+  "ui": {
+    "title_bg": {
+      "path": "assets/ui/title-bg.webp",
+      "size": [
+        1280,
+        720
+      ],
+      "bytes": 141534,
+      "kb": 138.2,
+      "alpha": false,
+      "usage": "Full-screen title / hero select painted backdrop. Opaque.",
+      "opaque": true
+    },
+    "minigame_stage": {
+      "path": "assets/ui/minigame-stage.webp",
+      "size": [
+        1280,
+        720
+      ],
+      "bytes": 140360,
+      "kb": 137.1,
+      "alpha": false,
+      "usage": "Full-screen 4P mini-game wooden stage backdrop. Opaque.",
+      "opaque": true
+    },
+    "hud_plaque": {
+      "path": "assets/ui/hud-plaque.webp",
+      "size": [
+        400,
+        150
+      ],
+      "bytes": 12288,
+      "kb": 12.0,
+      "alpha": true,
+      "usage": "Corner hero HUD plaque frame (400x150). Draw hero portrait UNDER the plaque inside the transparent circular socket, then overlay name/cash/bank text on the parchment panel.",
+      "portraitSocket": {
+        "cx": 100.2,
+        "cy": 74.0,
+        "rx": 40.3,
+        "ry": 42.9,
+        "diameter": [
+          80.6,
+          85.8
+        ]
+      },
+      "textPanel": {
+        "x": 172,
+        "y": 30,
+        "w": 190,
+        "h": 92
+      },
+      "nineSlice": {
+        "left": 60,
+        "right": 40,
+        "top": 36,
+        "bottom": 36,
+        "note": "Prefer uniform scaling; the circular socket distorts if stretched horizontally."
+      }
+    },
+    "hud_plaque_active": {
+      "path": "assets/ui/hud-plaque-active.webp",
+      "size": [
+        400,
+        150
+      ],
+      "bytes": 17004,
+      "kb": 16.6,
+      "alpha": true,
+      "usage": "Active-turn variant of hud_plaque with golden glow border. Same layout; swap texture on the active player.",
+      "portraitSocket": {
+        "cx": 110.2,
+        "cy": 75.3,
+        "rx": 35.0,
+        "ry": 35.4,
+        "diameter": [
+          70.0,
+          70.8
+        ]
+      },
+      "textPanel": {
+        "x": 172,
+        "y": 30,
+        "w": 180,
+        "h": 90
+      }
+    },
+    "dice_cup": {
+      "path": "assets/ui/dice-cup.webp",
+      "size": [
+        200,
+        200
+      ],
+      "bytes": 15336,
+      "kb": 15.0,
+      "alpha": true,
+      "usage": "Chunky 掷骰 dice cup button (bottom-right dock). Shake/squash on click; Space badge can be drawn beside it."
+    },
+    "deed_scroll": {
+      "path": "assets/ui/deed-scroll.webp",
+      "size": [
+        480,
+        360
+      ],
+      "bytes": 40840,
+      "kb": 39.9,
+      "alpha": true,
+      "usage": "Parchment deed scroll with wooden rollers for buy/upgrade land. Text area is the parchment between rollers.",
+      "textPanel": {
+        "x": 95,
+        "y": 60,
+        "w": 290,
+        "h": 240
+      },
+      "nineSlice": {
+        "left": 90,
+        "right": 90,
+        "top": 50,
+        "bottom": 50
+      }
+    },
+    "wax_seal_stamp": {
+      "path": "assets/ui/wax-seal-stamp.webp",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 9530,
+      "kb": 9.3,
+      "alpha": true,
+      "usage": "Red vermilion wax seal button for 盖章买下 / 升级建筑. Overlay label text; slam-scale animation on purchase."
+    },
+    "top_ribbon": {
+      "path": "assets/ui/top-ribbon.webp",
+      "size": [
+        640,
+        96
+      ],
+      "bytes": 7438,
+      "kb": 7.3,
+      "alpha": true,
+      "usage": "Top-center turn/calendar scroll ribbon (第 N 月 · 第 N 回合).",
+      "textPanel": {
+        "x": 70,
+        "y": 18,
+        "w": 500,
+        "h": 60
+      },
+      "nineSlice": {
+        "left": 70,
+        "right": 70,
+        "top": 20,
+        "bottom": 20
+      }
+    },
+    "shop_counter": {
+      "path": "assets/ui/shop-counter.webp",
+      "size": [
+        720,
+        160
+      ],
+      "bytes": 12374,
+      "kb": 12.1,
+      "alpha": true,
+      "usage": "Wooden shop counter strip for pass-by 钱庄 / 百宝阁 quick strips. Place buttons/cards on the counter front.",
+      "nineSlice": {
+        "left": 120,
+        "right": 120,
+        "top": 50,
+        "bottom": 30
+      }
+    },
+    "fork_arrow": {
+      "path": "assets/ui/fork-arrow.webp",
+      "size": [
+        160,
+        160
+      ],
+      "bytes": 8716,
+      "kb": 8.5,
+      "alpha": true,
+      "usage": "Glowing red-and-gold wooden crossroad arrow pointing RIGHT. Rotate 180 for left, -90 for up, +90 for down."
+    },
+    "chest_closed": {
+      "path": "assets/ui/chest-closed.webp",
+      "size": [
+        220,
+        220
+      ],
+      "bytes": 16366,
+      "kb": 16.0,
+      "alpha": true,
+      "usage": "3-chest 仙人圈 closed treasure chest."
+    },
+    "chest_open": {
+      "path": "assets/ui/chest-open.webp",
+      "size": [
+        220,
+        220
+      ],
+      "bytes": 20000,
+      "kb": 19.5,
+      "alpha": true,
+      "usage": "3-chest 仙人圈 opened chest with gold ingots and sparkles. Same 220x220 canvas as closed; anchor bottom-center."
+    },
+    "items_sheet": {
+      "path": "assets/ui/items-sheet.webp",
+      "size": [
+        512,
+        384
+      ],
+      "bytes": 72572,
+      "kb": 70.9,
+      "alpha": true,
+      "usage": "Combined 4x3 sheet of the 12 秘籍 icons, 128x128 cells. Order left-to-right, top-to-bottom: teleport, fly_cloud, clone_split, reverse_rent, roadblock, time_bomb, finger_snipe, sleep_spell, control_dice, equalize_cash, swap_pos, demon_edict",
+      "grid": {
+        "cols": 4,
+        "rows": 3,
+        "cell": [
+          128,
+          128
+        ],
+        "order": [
+          "teleport",
+          "fly_cloud",
+          "clone_split",
+          "reverse_rent",
+          "roadblock",
+          "time_bomb",
+          "finger_snipe",
+          "sleep_spell",
+          "control_dice",
+          "equalize_cash",
+          "swap_pos",
+          "demon_edict"
+        ]
+      }
+    },
+    "title_plaque": {
+      "path": "assets/ui/title-plaque.webp",
+      "size": [
+        640,
+        220
+      ],
+      "bytes": 18310,
+      "kb": 17.9,
+      "alpha": true,
+      "usage": "Vermilion-and-gold lacquered title header plaque for 《金庸大富翁》 calligraphy.",
+      "textPanel": {
+        "x": 90,
+        "y": 40,
+        "w": 460,
+        "h": 140
+      },
+      "nineSlice": {
+        "left": 80,
+        "right": 80,
+        "top": 50,
+        "bottom": 50
+      }
+    },
+    "start_seal_btn": {
+      "path": "assets/ui/start-seal-btn.webp",
+      "size": [
+        256,
+        256
+      ],
+      "bytes": 16746,
+      "kb": 16.4,
+      "alpha": true,
+      "usage": "Chunky brass & vermilion round seal button frame for 「踏入江湖」. Overlay label."
+    },
+    "hero_medallion_frame": {
+      "path": "assets/ui/hero-medallion-frame.webp",
+      "size": [
+        256,
+        256
+      ],
+      "bytes": 18788,
+      "kb": 18.3,
+      "alpha": true,
+      "usage": "Circular brass medallion frame with TRANSPARENT center hole. Draw hero portrait underneath, clipped to the hole circle.",
+      "centerHole": {
+        "cx": 127.3,
+        "cy": 127.3,
+        "rx": 95.9,
+        "ry": 95.4,
+        "diameter": [
+          191.8,
+          190.8
+        ]
+      }
+    },
+    "hero_plinth": {
+      "path": "assets/ui/hero-plinth.webp",
+      "size": [
+        420,
+        180
+      ],
+      "bytes": 17446,
+      "kb": 17.0,
+      "alpha": true,
+      "usage": "Painted wooden spotlight plinth for the full-body hero stage. Stand the hero standee with feet on the top ellipse (around y=40)."
+    },
+    "ribbon_jade": {
+      "path": "assets/ui/ribbon-jade.webp",
+      "size": [
+        320,
+        80
+      ],
+      "bytes": 6200,
+      "kb": 6.1,
+      "alpha": true,
+      "usage": "Green jade ribbon badge for 绝学. Overlay text.",
+      "nineSlice": {
+        "left": 40,
+        "right": 40,
+        "top": 16,
+        "bottom": 16
+      }
+    },
+    "stamp_weakness": {
+      "path": "assets/ui/stamp-weakness.webp",
+      "size": [
+        240,
+        150
+      ],
+      "bytes": 8642,
+      "kb": 8.4,
+      "alpha": true,
+      "usage": "Comic orange rubber stamp badge for 弱点. Overlay text.",
+      "textPanel": {
+        "x": 40,
+        "y": 30,
+        "w": 160,
+        "h": 90
+      }
+    }
+  },
+  "items": {
+    "teleport": {
+      "path": "assets/ui/items/teleport.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 9608,
+      "kb": 9.4,
+      "alpha": true,
+      "index": 1,
+      "name": "缩地成寸",
+      "price": 350,
+      "sheetCell": {
+        "col": 0,
+        "row": 0,
+        "x": 0,
+        "y": 0
+      },
+      "notes": "Blue temple gate with swirling portal (任意门). Sliced from items_12_4x3."
+    },
+    "fly_cloud": {
+      "path": "assets/ui/items/fly_cloud.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 11030,
+      "kb": 10.8,
+      "alpha": true,
+      "index": 2,
+      "name": "梯云纵",
+      "price": 250,
+      "sheetCell": {
+        "col": 1,
+        "row": 0,
+        "x": 128,
+        "y": 0
+      },
+      "notes": "Cyan cloud-walking boots with wind swirls (竹蜻蜓). Sliced from items_12_4x3."
+    },
+    "clone_split": {
+      "path": "assets/ui/items/clone_split.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 7302,
+      "kb": 7.1,
+      "alpha": true,
+      "index": 3,
+      "name": "左右互搏",
+      "price": 400,
+      "sheetCell": {
+        "col": 2,
+        "row": 0,
+        "x": 256,
+        "y": 0
+      },
+      "notes": "Scroll with yin-yang and two figures (一分为二刀). Sliced from items_12_4x3."
+    },
+    "reverse_rent": {
+      "path": "assets/ui/items/reverse_rent.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 7850,
+      "kb": 7.7,
+      "alpha": true,
+      "index": 4,
+      "name": "斗转星移",
+      "price": 450,
+      "sheetCell": {
+        "col": 3,
+        "row": 0,
+        "x": 384,
+        "y": 0
+      },
+      "notes": "Swirling yin-yang taiji orb with gold orbit. Sliced from items_12_4x3."
+    },
+    "roadblock": {
+      "path": "assets/ui/items/roadblock.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 7394,
+      "kb": 7.2,
+      "alpha": true,
+      "index": 5,
+      "name": "缩骨障",
+      "price": 200,
+      "sheetCell": {
+        "col": 0,
+        "row": 1,
+        "x": 0,
+        "y": 128
+      },
+      "notes": "Wooden barricade with purple ribbons and floor spikes. Sliced from items_12_4x3."
+    },
+    "time_bomb": {
+      "path": "assets/ui/items/time_bomb.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6270,
+      "kb": 6.1,
+      "alpha": true,
+      "index": 6,
+      "name": "霹雳雷火弹",
+      "price": 350,
+      "sheetCell": {
+        "col": 1,
+        "row": 1,
+        "x": 128,
+        "y": 128
+      },
+      "notes": "Angry black cartoon bomb with lit fuse. Sliced from items_12_4x3."
+    },
+    "finger_snipe": {
+      "path": "assets/ui/items/finger_snipe.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6398,
+      "kb": 6.2,
+      "alpha": true,
+      "index": 7,
+      "name": "弹指神通",
+      "price": 250,
+      "sheetCell": {
+        "col": 2,
+        "row": 1,
+        "x": 256,
+        "y": 128
+      },
+      "notes": "Hand flicking a golden energy pellet into a silver money pouch. Newly generated (source sheet had no matching icon)."
+    },
+    "sleep_spell": {
+      "path": "assets/ui/items/sleep_spell.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 7192,
+      "kb": 7.0,
+      "alpha": true,
+      "index": 8,
+      "name": "移魂大法",
+      "price": 300,
+      "sheetCell": {
+        "col": 3,
+        "row": 1,
+        "x": 384,
+        "y": 128
+      },
+      "notes": "Sleeping red gourd with purple dream smoke. Sliced from items_12_4x3."
+    },
+    "control_dice": {
+      "path": "assets/ui/items/control_dice.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 9166,
+      "kb": 9.0,
+      "alpha": true,
+      "index": 9,
+      "name": "控步骰",
+      "price": 250,
+      "sheetCell": {
+        "col": 0,
+        "row": 2,
+        "x": 0,
+        "y": 256
+      },
+      "notes": "Glowing ivory die with sparkles. Sliced from items_12_4x3."
+    },
+    "equalize_cash": {
+      "path": "assets/ui/items/equalize_cash.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 8234,
+      "kb": 8.0,
+      "alpha": true,
+      "index": 10,
+      "name": "劫富济贫令",
+      "price": 400,
+      "sheetCell": {
+        "col": 1,
+        "row": 2,
+        "x": 128,
+        "y": 256
+      },
+      "notes": "Brass balance scale with two silver ingots. Sliced from items_12_4x3."
+    },
+    "swap_pos": {
+      "path": "assets/ui/items/swap_pos.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6790,
+      "kb": 6.6,
+      "alpha": true,
+      "index": 11,
+      "name": "乾坤大挪移",
+      "price": 350,
+      "sheetCell": {
+        "col": 2,
+        "row": 2,
+        "x": 256,
+        "y": 256
+      },
+      "notes": "Two wooden position tokens with hero silhouettes inside purple-gold swap arrows. Newly generated (source sheet had no matching icon)."
+    },
+    "demon_edict": {
+      "path": "assets/ui/items/demon_edict.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 9012,
+      "kb": 8.8,
+      "alpha": true,
+      "index": 12,
+      "name": "东方令箭",
+      "price": 500,
+      "sheetCell": {
+        "col": 3,
+        "row": 2,
+        "x": 384,
+        "y": 256
+      },
+      "notes": "Red dragon manual with flames. Sliced from items_12_4x3."
+    }
+  },
+  "badges": {
+    "ingot": {
+      "path": "assets/ui/badges/ingot.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 5406,
+      "kb": 5.3,
+      "alpha": true,
+      "usage": "银两 currency icon (pocket cash)."
+    },
+    "safe": {
+      "path": "assets/ui/badges/safe.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6360,
+      "kb": 6.2,
+      "alpha": true,
+      "usage": "钱庄 bank safe icon."
+    },
+    "deed": {
+      "path": "assets/ui/badges/deed.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6972,
+      "kb": 6.8,
+      "alpha": true,
+      "usage": "地产 mini deed icon (property count)."
+    },
+    "bomb": {
+      "path": "assets/ui/badges/bomb.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6450,
+      "kb": 6.3,
+      "alpha": true,
+      "usage": "Status badge: 霹雳雷火弹 bomb (draw countdown number over it)."
+    },
+    "tiyunzong": {
+      "path": "assets/ui/badges/tiyunzong.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 11420,
+      "kb": 11.2,
+      "alpha": true,
+      "usage": "Status badge: 梯云纵 flying boots."
+    },
+    "douzhuan": {
+      "path": "assets/ui/badges/douzhuan.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 9802,
+      "kb": 9.6,
+      "alpha": true,
+      "usage": "Status badge: 斗转星移 yin-yang."
+    },
+    "sleep": {
+      "path": "assets/ui/badges/sleep.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 7596,
+      "kb": 7.4,
+      "alpha": true,
+      "usage": "Status badge: 昏睡 sleeping gourd with Zzz."
+    },
+    "clone": {
+      "path": "assets/ui/badges/clone.webp",
+      "size": [
+        128,
+        128
+      ],
+      "bytes": 6614,
+      "kb": 6.5,
+      "alpha": true,
+      "usage": "Status badge: 分身 clone silhouettes."
+    }
+  },
+  "totalBytes": 757356,
+  "totalKB": 739.6,
+  "preview": "assets/ui/_preview-contact-sheet.png"
+}

@@ -1,0 +1,974 @@
+{
+  "$schema": "jinyong-monopoly/animation-config-v2",
+  "version": "2.0.0",
+  "source": "motion-choreography-v2.md (canonical 60fps motion spec)",
+  "fps": 60,
+  "frameMs": 16.6667,
+  "dtClampSec": 0.05,
+  "speed": {
+    "normal": 1,
+    "fast": 1.85,
+    "note": "2x toggle multiplies animation dt by 1.85, never raw 2.0, so impact frames stay tactile"
+  },
+  "rig": {
+    "anchor": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "fields": [
+      "x",
+      "y",
+      "jumpZ",
+      "scaleX",
+      "scaleY",
+      "rotation",
+      "facing",
+      "flipScaleX",
+      "shadowScale",
+      "alpha"
+    ],
+    "shadow": {
+      "rx": 22,
+      "ry": 8,
+      "color": "rgba(45, 28, 16, 0.28)",
+      "scaleFormula": "clamp(1 - jumpZ / 95, 0.45, 1.0)"
+    },
+    "cloneAlpha": 0.55,
+    "crowdOffsets": {
+      "2": [
+        [
+          -16,
+          -4
+        ],
+        [
+          16,
+          4
+        ]
+      ],
+      "3": [
+        [
+          -18,
+          6
+        ],
+        [
+          18,
+          6
+        ],
+        [
+          0,
+          -14
+        ]
+      ],
+      "4": [
+        [
+          -18,
+          -10
+        ],
+        [
+          18,
+          -10
+        ],
+        [
+          -18,
+          10
+        ],
+        [
+          18,
+          10
+        ]
+      ],
+      "springMs": 140
+    }
+  },
+  "easing": {
+    "linear": "linear",
+    "easeInOutQuad": "cubic-bezier(0.45, 0, 0.55, 1)",
+    "easeOutCubic": "cubic-bezier(0.33, 1, 0.68, 1)",
+    "easeInCubic": "cubic-bezier(0.32, 0, 0.67, 0)",
+    "easeInQuart": "cubic-bezier(0.5, 0, 0.75, 0)",
+    "easeOutQuart": "cubic-bezier(0.25, 1, 0.5, 1)",
+    "easeOutExpo": "cubic-bezier(0.16, 1, 0.3, 1)",
+    "easeInOutSine": "cubic-bezier(0.37, 0, 0.63, 1)",
+    "easeOutBack": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+    "easeOutBackStrong": {
+      "css": "cubic-bezier(0.34, 1.8, 0.64, 1)",
+      "overshoot": 1.35
+    },
+    "easeOutBounce": "bounce"
+  },
+  "hop": {
+    "durationMs": 240,
+    "durationFrames": 14.4,
+    "briskDurationMs": 190,
+    "briskDurationFrames": 11.4,
+    "briskWhenStepsRemainingAtLeast": 5,
+    "apexJumpZ": 34,
+    "corner": {
+      "mode": "quadraticBezier",
+      "controlPullTowardBisector": 0.14,
+      "note": "consecutive prev->curr->next steps with no pause"
+    },
+    "phases": [
+      {
+        "name": "anticipation",
+        "t0": 0,
+        "t1": 0.14,
+        "scaleX": 1.16,
+        "scaleY": 0.84,
+        "jumpZ": 0,
+        "fx": [
+          "footDustTiny"
+        ]
+      },
+      {
+        "name": "ascentApex",
+        "t0": 0.14,
+        "t1": 0.58,
+        "u": "(t - 0.14) / 0.72",
+        "path": "quadBezier(A, ctrl, B, easeInOutQuad(u))",
+        "jumpZ": "34 * sin(PI * u)",
+        "scaleX": 0.9,
+        "scaleY": 1.12,
+        "rotation": "facing * 0.08 * cos(PI * u)"
+      },
+      {
+        "name": "descent",
+        "t0": 0.58,
+        "t1": 0.86,
+        "u": "(t - 0.14) / 0.72",
+        "jumpZ": "34 * sin(PI * u)",
+        "scaleX": "lerp(0.90, 1.0)",
+        "scaleY": "lerp(1.12, 1.0)",
+        "rotation": "facing * 0.08 * cos(PI * u)"
+      },
+      {
+        "name": "landingImpact",
+        "t0": 0.86,
+        "t1": 1,
+        "jumpZ": 0,
+        "scaleX": "lerp(1.24, 1.0, easeOutBack)",
+        "scaleY": "lerp(0.76, 1.0, easeOutBack)",
+        "fx": [
+          "dustRing4",
+          "tileDepression"
+        ]
+      }
+    ],
+    "keyframes": [
+      {
+        "t": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "offsetY": 0,
+        "rotation": 0
+      },
+      {
+        "t": 0.07,
+        "scaleX": 1.16,
+        "scaleY": 0.84,
+        "offsetY": 0,
+        "rotation": 0
+      },
+      {
+        "t": 0.14,
+        "scaleX": 1.04,
+        "scaleY": 0.96,
+        "offsetY": 0,
+        "rotation": 0.08
+      },
+      {
+        "t": 0.22,
+        "scaleX": 0.9,
+        "scaleY": 1.12,
+        "offsetY": -12,
+        "rotation": 0.075
+      },
+      {
+        "t": 0.5,
+        "scaleX": 0.9,
+        "scaleY": 1.12,
+        "offsetY": -34,
+        "rotation": 0
+      },
+      {
+        "t": 0.78,
+        "scaleX": 0.95,
+        "scaleY": 1.06,
+        "offsetY": -12,
+        "rotation": -0.075
+      },
+      {
+        "t": 0.86,
+        "scaleX": 1.24,
+        "scaleY": 0.76,
+        "offsetY": 0,
+        "rotation": 0
+      },
+      {
+        "t": 0.93,
+        "scaleX": 0.97,
+        "scaleY": 1.03,
+        "offsetY": 0,
+        "rotation": 0
+      },
+      {
+        "t": 1,
+        "scaleX": 1,
+        "scaleY": 1,
+        "offsetY": 0,
+        "rotation": 0
+      }
+    ],
+    "tileDepression": {
+      "px": 2,
+      "durationMs": 90,
+      "durationFrames": 5.4
+    },
+    "dustRing": {
+      "particles": 4,
+      "strip": "dust-impact-strip",
+      "frames": [
+        1,
+        2,
+        3,
+        5
+      ]
+    },
+    "facing": {
+      "flipThresholdDx": 1.5,
+      "flipDurationMs": 90,
+      "flipDurationFrames": 5.4,
+      "easing": "easeInOutSine",
+      "defaultFacing": 1
+    }
+  },
+  "specialMovement": {
+    "fly_cloud": {
+      "jumpZ": "28 + 5 * sin(time * 6)",
+      "cloudPuffEveryMs": 90,
+      "hoverScaleAmp": 0.03,
+      "leanRotation": "facing * 0.10",
+      "strip": "status-overlays-sheet",
+      "anim": "cloud"
+    },
+    "clone_split": {
+      "alpha": 0.62,
+      "rimGlow": "gold",
+      "trailDelayMs": 110,
+      "parkedOffset": [
+        14,
+        -6
+      ]
+    },
+    "linghuchongWineStep": {
+      "text": "-20两 🍶",
+      "durationMs": 450,
+      "pausesLocomotion": false
+    }
+  },
+  "fork": {
+    "nodes": [
+      "M3",
+      "M7",
+      "M11",
+      "M14",
+      "M18"
+    ],
+    "arrivalSettle": {
+      "scaleX": 1.26,
+      "scaleY": 0.74
+    },
+    "lookAround": {
+      "intervalMs": 650,
+      "intervalFrames": 39,
+      "tiltRad": 0.07,
+      "glance": "flipScaleX toward candidate forks"
+    },
+    "arrows": {
+      "distancePx": 44,
+      "pulse": "1.0 + 0.10 * sin(t * 7)",
+      "bobPx": 6
+    },
+    "hoverSnapsFacing": true,
+    "confirmHopBoost": 1.2,
+    "confirmHopBoostNote": "+20% boost arc: apexJumpZ * 1.2 and stretch +20% on the hop leaving the fork"
+  },
+  "roadblock": {
+    "bonkAtT": 0.45,
+    "hitStopMs": 60,
+    "hitStopFrames": 3.6,
+    "squash": {
+      "scaleX": 0.72,
+      "scaleY": 1.25
+    },
+    "bounceBack": true,
+    "dizzyMs": 800,
+    "dizzyFrames": 48,
+    "flipFacing": true
+  },
+  "warps": {
+    "trapFall": {
+      "spinShrinkMs": 280,
+      "rotationDelta": 12.566,
+      "scaleTo": 0.1,
+      "vortex": "dark purple",
+      "cameraPanMs": 220,
+      "dropFromJumpZ": 140,
+      "landSquash": {
+        "scaleX": 1.38,
+        "scaleY": 0.62
+      },
+      "shake": {
+        "px": 4,
+        "ms": 140
+      }
+    },
+    "heavenAscent": {
+      "burstMs": 320,
+      "floatJumpZ": [
+        0,
+        120
+      ],
+      "sparkles": [
+        "peach",
+        "gold"
+      ],
+      "landing": "gentle feather landing"
+    },
+    "swap_pos": {
+      "style": "spinShrink out + drop in",
+      "spinShrinkMs": 280,
+      "dropMs": 220
+    }
+  },
+  "idle": {
+    "breathing": {
+      "periodMs": 2200,
+      "periodFrames": 132,
+      "scaleYAmp": 0.025,
+      "scaleXAmp": -0.018
+    },
+    "anticTriggerSec": [
+      3.5,
+      6
+    ],
+    "anticDurationSec": [
+      1.4,
+      1.8
+    ],
+    "showcase": "Title/Hero Select plinth"
+  },
+  "heroes": {
+    "linghuchong": {
+      "name": "令狐冲",
+      "antic": "gourdWineSipHiccup",
+      "durationMs": 1700,
+      "tiltRad": -0.14,
+      "tiltMs": 400,
+      "glugBobs": 3,
+      "hiccupJumpZ": 10,
+      "props": [
+        "gourd_tilt_sip",
+        "rosy_cheeks",
+        "hiccup_bubble"
+      ],
+      "cutInTitle": "「酒瘾发作！」",
+      "accent": "#e8872b"
+    },
+    "guojing": {
+      "name": "郭靖",
+      "antic": "xianglongHorseStance",
+      "durationMs": 1600,
+      "stanceMs": 350,
+      "stance": {
+        "scaleX": 1.14,
+        "scaleY": 0.86
+      },
+      "qiRingRadius": [
+        12,
+        42
+      ],
+      "qiAlpha": [
+        0.8,
+        0
+      ],
+      "props": [
+        "palm_qi_small",
+        "palm_qi_mid",
+        "palm_qi_large"
+      ],
+      "cutInTitle": "「降龙十八掌！」",
+      "accent": "#3f8f4a"
+    },
+    "huangrong": {
+      "name": "黄蓉",
+      "antic": "bambooStaffTwirlSnackPeek",
+      "durationMs": 1600,
+      "doubleHopJumpZ": 12,
+      "snackTickEveryTurns": 5,
+      "props": [
+        "bamboo_staff_sparkle",
+        "chicken_thought_bubble"
+      ],
+      "cutInTitle": "「打狗棒法！」",
+      "accent": "#f29ac0"
+    },
+    "weixiaobao": {
+      "name": "韦小宝",
+      "antic": "loadedDiceTossCatch",
+      "durationMs": 1700,
+      "kneeBounce": {
+        "scaleY": 0.88
+      },
+      "diceApexPx": 55,
+      "diceFlightMs": 700,
+      "catchLeanRad": 0.1,
+      "props": [
+        "loaded_dice_pair",
+        "die_tumble_a",
+        "die_tumble_b",
+        "grin_sparkle"
+      ],
+      "cutInTitle": "「赌神附体！」",
+      "accent": "#3b6fd8"
+    },
+    "yangguo": {
+      "name": "杨过",
+      "antic": "sleeveFlutterEagleGlint",
+      "durationMs": 1600,
+      "swayRad": 0.06,
+      "swayPeriodMs": 1600,
+      "qinghuaPetals": "qinghua_thorn_petals",
+      "props": [
+        "sword_flash_glint",
+        "eagle_feather",
+        "qinghua_thorn_petals"
+      ],
+      "cutInTitle": "「神雕掠阵！」",
+      "accent": "#8a6a4a"
+    },
+    "zhangwuji": {
+      "name": "张无忌",
+      "antic": "taijiBreath",
+      "durationMs": 1600,
+      "figure8OffsetX": 4,
+      "auraRadius": 28,
+      "auraAlpha": 0.35,
+      "quarterTurnMs": 1600,
+      "props": [
+        "taiji_aura"
+      ],
+      "cutInTitle": "「乾坤大挪移！」",
+      "accent": "#7fb3e6"
+    },
+    "dongfang": {
+      "name": "东方不败",
+      "antic": "crimsonNeedleFlourish",
+      "durationMs": 1500,
+      "ribbonTraceMs": 1200,
+      "ribbonColor": "#e63946",
+      "props": [
+        "crimson_needle",
+        "needle_thread_swirl",
+        "silk_ribbon_swirl",
+        "red_silk_petals"
+      ],
+      "cutInTitle": "「葵花宝典！」",
+      "accent": "#d62828"
+    },
+    "saodiseng": {
+      "name": "扫地僧",
+      "npc": true,
+      "antic": "broomSweepZenHalo",
+      "durationMs": 1800,
+      "sweepRad": 0.08,
+      "sweepPeriodMs": 1200,
+      "leaves": 2,
+      "props": [
+        "broom",
+        "golden_leaves",
+        "zen_halo"
+      ],
+      "cutInTitle": "「仙人指路！」",
+      "accent": "#c9a24a"
+    }
+  },
+  "statusOverlays": {
+    "anchor": "hero.x, hero.y - heroHeight - 10",
+    "sheet": "status-overlays-sheet",
+    "dizzy": {
+      "row": 0,
+      "stars": 3,
+      "orbitRx": 22,
+      "orbitRy": 7,
+      "angularSpeed": 4.5,
+      "heroWobble": "0.08 * sin(t * 10)",
+      "fps": 12,
+      "triggers": [
+        "sleep_spell",
+        "finger_snipe",
+        "minigame stun"
+      ]
+    },
+    "sweat": {
+      "row": 1,
+      "popInMs": 100,
+      "popInScale": [
+        0,
+        1.15
+      ],
+      "slideMs": 420,
+      "slideePx": 14,
+      "popOutMs": 80,
+      "triggers": [
+        "big rent",
+        "恶人谷",
+        "broke",
+        "wrong flag"
+      ]
+    },
+    "chicken": {
+      "row": 2,
+      "bounce": "14 * abs(sin(t * 6))",
+      "steamRiseePx": 18,
+      "steamFadeMs": 600,
+      "triggers": [
+        "huangrong snack",
+        "catch_gold +200"
+      ]
+    },
+    "peach": {
+      "row": 3,
+      "count": [
+        5,
+        8
+      ],
+      "vx": "-18 + 12 * sin(t * 3)",
+      "vy": 22,
+      "tumbleRadPerSec": 2.2,
+      "triggers": [
+        "桃花岛/桃花林",
+        "侠客岛",
+        "blessing"
+      ]
+    },
+    "bomb": {
+      "row": 4,
+      "pulseHz": {
+        "1": 8,
+        "2": 4,
+        "3": 2
+      },
+      "redFlashOn1": true
+    },
+    "reverse": {
+      "row": 5,
+      "spinRadPerSec": 2,
+      "orbitRing": "cyan-gold around feet"
+    },
+    "sleep": {
+      "row": 6,
+      "note": "Zzz companion to dizzy for 昏睡"
+    },
+    "cloud": {
+      "row": 7,
+      "note": "梯云纵 trailing puff"
+    }
+  },
+  "skillCutIn": {
+    "durationMs": 800,
+    "frames": 48,
+    "fastDurationMs": 450,
+    "nonBlocking": true,
+    "banner": {
+      "heightPx": 118,
+      "tiltDeg": -6,
+      "colors": [
+        "vermilion",
+        "gold"
+      ]
+    },
+    "backgroundDim": "rgba(15, 10, 6, 0.25)",
+    "portrait": "assets-webp/heroes/<id>-portrait.webp",
+    "timeline": [
+      {
+        "frames": [
+          0,
+          7
+        ],
+        "ms": [
+          0,
+          120
+        ],
+        "beat": "diagonalBannerWipe",
+        "scaleX": [
+          0,
+          1
+        ],
+        "easing": "easeOutExpo"
+      },
+      {
+        "frames": [
+          5,
+          14
+        ],
+        "ms": [
+          80,
+          230
+        ],
+        "beat": "portraitSlideIn",
+        "offsetX": [
+          -260,
+          0
+        ],
+        "easing": "easeOutBack(1.35)",
+        "speedlines": {
+          "count": 12,
+          "vx": 1800
+        }
+      },
+      {
+        "frames": [
+          12,
+          36
+        ],
+        "ms": [
+          200,
+          600
+        ],
+        "beat": "calligraphyFlashHold",
+        "titleScale": [
+          1.7,
+          1
+        ],
+        "slamMs": 90,
+        "microShakePx": 3,
+        "portraitDriftPx": 12,
+        "gleamStrip": "skill-slash-fx-strip"
+      },
+      {
+        "frames": [
+          36,
+          48
+        ],
+        "ms": [
+          600,
+          800
+        ],
+        "beat": "snapExit",
+        "portraitOffsetX": [
+          0,
+          320
+        ],
+        "easing": "easeInQuart",
+        "bannerScaleY": [
+          1,
+          0
+        ]
+      }
+    ],
+    "triggers": [
+      "swap_pos 乾坤大挪移",
+      "time_bomb 霹雳雷火弹",
+      "reverse_rent 斗转星移",
+      "demon_edict 东方令箭",
+      "神雕掠阵",
+      "酒瘾发作",
+      "toll >= 400两"
+    ]
+  },
+  "yuanbaoShower": {
+    "strip": "yuanbao-spin-strip",
+    "spinFps": 16,
+    "spinFrames": 8,
+    "count": "clamp(ceil(amount / 80), 4, 18)",
+    "fountain": {
+      "ms": [
+        0,
+        380
+      ],
+      "spawnOffsetY": -20,
+      "vx": [
+        -140,
+        140
+      ],
+      "vy": [
+        -280,
+        -170
+      ],
+      "gravity": 760
+    },
+    "bounce": {
+      "ms": [
+        380,
+        540
+      ],
+      "groundJitter": [
+        -8,
+        8
+      ],
+      "restitution": -0.42,
+      "sparkle": true
+    },
+    "magnet": {
+      "ms": [
+        540,
+        900
+      ],
+      "curve": "cubic ease-in bezier",
+      "target": "recipient corner plaque coin icon (screen coords)"
+    },
+    "counterBump": {
+      "scale": [
+        1,
+        1.22,
+        1
+      ],
+      "ms": 110,
+      "rollUpMs": 300
+    },
+    "deltaText": {
+      "positive": "#ffd166",
+      "negative": "#ff595e",
+      "stroke": "3px dark ink",
+      "popScale": [
+        0.5,
+        1.25,
+        1
+      ],
+      "popMs": 120,
+      "riseePx": 42,
+      "riseEasing": "easeOutCubic",
+      "holdMs": 450,
+      "fadeMs": 250,
+      "totalMs": 820
+    }
+  },
+  "threeChest": {
+    "strip": "chest-choreography-strip",
+    "trigger": "AWAITING_CHEST (M11, M18, roaming 扫地僧)",
+    "dropIn": {
+      "ms": [
+        0,
+        320
+      ],
+      "fromY": -160,
+      "staggerMs": 70,
+      "easing": "easeOutBounce",
+      "landSquash": [
+        1.28,
+        0.72
+      ]
+    },
+    "shuffle": {
+      "ms": [
+        320,
+        1120
+      ],
+      "swaps": 4,
+      "swapMs": 200,
+      "arcOffsetY": 38
+    },
+    "idle": {
+      "rockRad": 0.05,
+      "rockPeriodMs": 1100,
+      "hoverLiftPx": 10,
+      "hoverScale": 1.1,
+      "hoverWiggleRad": 0.09,
+      "hoverWiggleMs": 220
+    },
+    "chosenFlip": {
+      "ms": [
+        0,
+        650
+      ],
+      "squash": [
+        1.25,
+        0.75
+      ],
+      "squashMs": 100,
+      "popJumpZ": 36,
+      "popMs": 120,
+      "good": [
+        "yuanbao shower",
+        "peach petals"
+      ],
+      "curse": [
+        "purple smoke puff",
+        "sweat drop"
+      ]
+    },
+    "unpickedPeek": {
+      "ms": [
+        450,
+        1200
+      ],
+      "alpha": 0.75,
+      "popAwayMs": 180
+    }
+  },
+  "minigames": {
+    "catch_gold": {
+      "durationSec": 12,
+      "runBob": "jumpZ = 8 * abs(sin(dist * 0.14))",
+      "forwardTilt": "clamp(vx / 900, -0.18, 0.18)",
+      "reversalDust": true,
+      "catch": {
+        "squash": [
+          1.22,
+          0.8
+        ],
+        "ms": 140,
+        "scores": {
+          "yuanbao": 100,
+          "roastChicken": 200
+        }
+      },
+      "hazard": {
+        "hitStopMs": 50,
+        "squash": [
+          1.35,
+          0.65
+        ],
+        "dizzyMs": 700,
+        "vxDamp": 0.25,
+        "wobble": "0.14 * sin(t * 18)",
+        "penalty": -100
+      }
+    },
+    "flag_reflex": {
+      "rounds": 8,
+      "refereeSnapMs": 110,
+      "refereeEasing": "easeOutBack",
+      "answerWindowMs": 1200,
+      "correct": {
+        "hopJumpZ": 26,
+        "hopMs": 220,
+        "flagProp": [
+          "red_flag",
+          "blue_flag"
+        ],
+        "sparkle": "check_mark"
+      },
+      "wrong": {
+        "sweat": true,
+        "slumpScaleY": 0.82,
+        "ms": 400,
+        "fakeOutMark": "cross_mark"
+      }
+    },
+    "qinggong_sprint": {
+      "durationSec": 10,
+      "dash": {
+        "scaleX": 1.18,
+        "scaleY": 0.86,
+        "strideJumpZ": 14,
+        "trails": [
+          "speed wisps",
+          "ink footprints"
+        ]
+      },
+      "photoFinish": {
+        "slowMoMs": 120,
+        "timeScale": 0.35,
+        "burst": [
+          "confetti",
+          "petals"
+        ]
+      },
+      "podium": {
+        "first": "looping triumphant double-hops",
+        "fourth": "sits with sweat drop"
+      }
+    },
+    "payouts": {
+      "1st": 600,
+      "2nd": 350,
+      "3rd": 200,
+      "4th": 80
+    }
+  },
+  "visualEvents": [
+    "TILE_HOP",
+    "FORK_WAIT",
+    "ROADBLOCK_BONK",
+    "WARP_TRAP",
+    "WARP_HEAVEN",
+    "SILVER_TRANSFER",
+    "SKILL_CUTIN",
+    "CHEST_OPEN",
+    "STATUS_APPLIED"
+  ],
+  "sprites": {
+    "yuanbao-spin-strip": {
+      "file": "assets/animations/yuanbao-spin-strip.webp",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 8,
+      "fps": 16,
+      "loop": true,
+      "anchor": [
+        0.5,
+        0.5
+      ]
+    },
+    "status-overlays-sheet": {
+      "file": "assets/animations/status-overlays-sheet.webp",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 8,
+      "rows": 8,
+      "anchor": [
+        0.5,
+        0.5
+      ]
+    },
+    "chest-choreography-strip": {
+      "file": "assets/animations/chest-choreography-strip.webp",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frameCount": 6,
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.92
+      ]
+    },
+    "dust-impact-strip": {
+      "file": "assets/animations/dust-impact-strip.webp",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 6,
+      "fps": 20,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.72
+      ]
+    },
+    "skill-slash-fx-strip": {
+      "file": "assets/animations/skill-slash-fx-strip.webp",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frameCount": 6,
+      "fps": 15,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.5
+      ]
+    },
+    "idle-props-sheet": {
+      "file": "assets/animations/idle-props-sheet.webp",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 8,
+      "rows": 4,
+      "anchor": [
+        0.5,
+        0.5
+      ]
+    }
+  }
+}

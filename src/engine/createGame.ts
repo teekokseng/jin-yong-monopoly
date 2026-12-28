@@ -1,34 +1,36 @@
 import { heroById } from "../data/characters.ts";
-import { MAP_V1 } from "../data/mapV1.ts";
-import { seedRng } from "./rng.ts";
-import type { CreateGameOptions, GameState, PlayerState, TileState } from "./types.ts";
+import { ITEM_IDS } from "../data/items.ts";
+import { MAP_V2 } from "../data/mapV2.ts";
+import { pickOne, seedRng } from "./rng.ts";
+import type { CreateGameOptions, GameState, ItemId, PlayerState, PropertyState } from "./types.ts";
 
 // Build a fresh player from a hero and seat
-export function makePlayer(id: number, heroId: PlayerState["heroId"], isAI: boolean, name?: string): PlayerState {
+export function makePlayer(id: number, heroId: PlayerState["heroId"], isAI: boolean, name: string | undefined, rng: { rngState: number }): PlayerState {
   const hero = heroById(heroId);
+  const items: ItemId[] = hero.startItems.slice();
+  if (heroId === "linghuchong") {
+    for (let i = 0; i < 3; i++) items.push(pickOne(rng, ITEM_IDS));
+  }
   return {
     id,
     heroId,
     name: name ?? hero.name,
     isAI,
     cash: hero.startCash,
-    bank: 0,
-    position: 0,
-    items: hero.startItems.slice(),
+    bank: hero.startBank,
+    nodeId: "M0",
+    zone: "main",
+    lastNodeId: null,
+    items,
     alive: true,
-    stunned: 0,
     turnsTaken: 0,
-    laps: 0,
-    rentImmuneTurns: 0,
-    nextRollForced: null,
-    poisonTurns: 0,
-    cannotUseItems: false,
-    hungryPenalty: false,
-    doubleDiceArmed: false,
-    shoesArmed: false,
-    controlArmed: null,
-    skipTurn: false,
-    bonusSteps: 0,
+    sleepTurns: 0,
+    flyTurns: 0,
+    cloneTurns: 0,
+    reverseTurns: 0,
+    bombTurns: 0,
+    controlSteps: null,
+    unluckyTurns: 0,
     expression: "idle",
     banter: hero.banter[0]!,
     tilesBought: 0,
@@ -37,16 +39,13 @@ export function makePlayer(id: number, heroId: PlayerState["heroId"], isAI: bool
   };
 }
 
-// Empty board matching the 28-tile map
-export function makeTiles(): TileState[] {
-  return MAP_V1.map((tile) => ({
-    index: tile.index,
+// Empty property plots for every buyable node
+export function makeProperties(): PropertyState[] {
+  return MAP_V2.filter((node) => node.type === "property").map((node) => ({
+    nodeId: node.id,
     owner: null,
     level: 0,
     invested: 0,
-    poisonOwner: null,
-    ironTurns: 0,
-    ironOwner: null,
   }));
 }
 
@@ -55,30 +54,40 @@ export function createGame(options: CreateGameOptions): GameState {
   if (options.players.length < 1 || options.players.length > 4) {
     throw new Error("players must be 1-4");
   }
-  const players = options.players.map((seat, id) => makePlayer(id, seat.heroId, seat.isAI, seat.name));
-  const state: GameState = {
+  const rng = { rngState: seedRng(options.seed) };
+  const players = options.players.map((seat, id) => makePlayer(id, seat.heroId, seat.isAI, seat.name, rng));
+  return {
     seed: options.seed,
-    rngState: seedRng(options.seed),
+    rngState: rng.rngState,
     seq: 0,
     mode: options.mode,
     phase: "PRE_ROLL",
     round: 1,
+    month: 1,
     maxRounds: options.mode === "quick" ? 30 : null,
     currentPlayer: 0,
     players,
-    tiles: makeTiles(),
+    properties: makeProperties(),
     pending: null,
     winnerIds: [],
     lastDice: [],
     lastSteps: 0,
+    remainingSteps: 0,
+    pendingStepInterrupt: null,
     turnSerial: 1,
     dongfangUnlocked: Boolean(options.dongfangUnlocked),
+    stepControl: false,
+    saodisengNode: "M18",
+    roadItems: [],
+    pouches: [],
+    roadblockNode: null,
+    roadblockOwner: null,
+    chestOpenedThisStep: false,
     log: ["襄阳城门大开，江湖大富翁开局。"],
   };
-  return state;
 }
 
 // Build a custom state for tests without going through the title screen
 export function scenario(base: GameState, patch: Partial<GameState>): GameState {
-  return { ...structuredClone(base), ...patch };
+  return { ...base, ...patch };
 }

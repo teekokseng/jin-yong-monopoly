@@ -2,7 +2,7 @@
   "name": "jin-yong-monopoly",
   "version": "1.0.0",
   "private": true,
-  "description": "金庸大富翁 — Jin Yong Wuxia Monopoly v1",
+  "description": "金庸大富翁 — Jin Yong Wuxia Monopoly v2",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -11,29 +11,33 @@ export function hashState(state: GameState): string {
     currentPlayer: state.currentPlayer,
     winnerIds: state.winnerIds,
     lastDice: state.lastDice,
-    lastSteps: state.lastSteps,
+    remainingSteps: state.remainingSteps,
     pending: state.pending,
-    players: state.players.map((p) => ({
-      heroId: p.heroId,
-      cash: p.cash,
-      bank: p.bank,
-      position: p.position,
-      items: p.items,
-      alive: p.alive,
-      stunned: p.stunned,
-      turnsTaken: p.turnsTaken,
-      laps: p.laps,
-      rentImmuneTurns: p.rentImmuneTurns,
-      nextRollForced: p.nextRollForced,
-      poisonTurns: p.poisonTurns,
+    saodisengNode: state.saodisengNode,
+    roadblockNode: state.roadblockNode,
+    players: state.players.map((player) => ({
+      heroId: player.heroId,
+      cash: player.cash,
+      bank: player.bank,
+      nodeId: player.nodeId,
+      zone: player.zone,
+      lastNodeId: player.lastNodeId,
+      items: player.items,
+      alive: player.alive,
+      sleepTurns: player.sleepTurns,
+      flyTurns: player.flyTurns,
+      cloneTurns: player.cloneTurns,
+      reverseTurns: player.reverseTurns,
+      bombTurns: player.bombTurns,
     })),
-    tiles: state.tiles.map((t) => ({
-      owner: t.owner,
-      level: t.level,
-      invested: t.invested,
-      poisonOwner: t.poisonOwner,
-      ironTurns: t.ironTurns,
+    properties: state.properties.map((prop) => ({
+      nodeId: prop.nodeId,
+      owner: prop.owner,
+      level: prop.level,
+      invested: prop.invested,
     })),
+    roadItems: state.roadItems,
+    pouches: state.pouches,
   });
   let hash = 0x811c9dc5;
   for (let i = 0; i < payload.length; i++) {
@@ -43,10 +47,11 @@ export function hashState(state: GameState): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-// True when every numeric field in the state is finite
+// True when every numeric field in the state is finite and purses stay non-negative
 export function stateIsFinite(state: GameState): boolean {
-  const nums = [state.rngState, state.seq, state.round, state.currentPlayer, state.lastSteps];
-  for (const p of state.players) nums.push(p.cash, p.bank, p.position, p.stunned, p.turnsTaken, p.laps);
-  for (const t of state.tiles) nums.push(t.level, t.invested, t.ironTurns);
-  return nums.every((n) => Number.isFinite(n));
+  const nums = [state.rngState, state.seq, state.round, state.currentPlayer, state.lastSteps, state.remainingSteps];
+  for (const player of state.players) nums.push(player.cash, player.bank, player.turnsTaken, player.sleepTurns, player.bombTurns);
+  for (const prop of state.properties) nums.push(prop.level, prop.invested);
+  if (!nums.every((n) => Number.isFinite(n))) return false;
+  return state.players.every((player) => player.cash >= 0 && player.bank >= 0);
 }

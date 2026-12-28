@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { Expression, HeroId, PlayerState } from "../engine/types.ts";
-import { imageFailed, markImageFailed, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
+import type { Expression, HeroId, ItemId, PlayerState } from "../engine/types.ts";
+import { imageFailed, itemUrl, markImageFailed, numberedItemUrl, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
 
 const SKIN = "#F6D7B0";
 const INK = "#2B1E17";
@@ -82,8 +82,8 @@ export function StandeeArt({ heroId, className }: { heroId: HeroId; className?: 
 
 // Pick a comic mark from the live player state
 export function markForPlayer(player: PlayerState): DebuffMark {
-  if (player.heroId === "huangrong" && (player.hungryPenalty || player.turnsTaken % 5 === 0)) return "chicken";
-  if (player.heroId === "yangguo" && player.poisonTurns > 0) return "petals";
+  if (player.heroId === "huangrong" && player.turnsTaken % 5 === 0) return "chicken";
+  if (player.heroId === "yangguo" && player.turnsTaken % 4 === 0) return "petals";
   if (player.heroId === "linghuchong" && player.expression === "dizzy") return "wine";
   if (player.heroId === "dongfang" && player.turnsTaken > 0 && player.turnsTaken % 6 === 0) return "hoop";
   if (player.expression === "dizzy") return "stars";
@@ -201,14 +201,19 @@ function hairPath(heroId: HeroId): string {
   return "M21 30 Q23 13 36 13 Q49 13 51 30 Q45 18 36 18 Q27 18 21 30 Z";
 }
 
-// Tiny item glyph
+// Illustrated 秘籍 icon from the named kit, then the numbered UI sheet
 export function ItemGlyph({ id }: { id: string }) {
+  const itemId = id as ItemId;
   return (
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-      <rect x="2" y="2" width="24" height="24" rx="4" fill="#F7EED8" stroke={INK} strokeWidth="2" />
-      <text x="14" y="18" textAnchor="middle" fontSize="11" fill="#D94436">
-        {id.slice(0, 1).toUpperCase()}
-      </text>
-    </svg>
+    <img
+      className="item-glyph"
+      src={itemUrl(itemId)}
+      alt=""
+      onError={(event) => {
+        const img = event.currentTarget;
+        if (img.src.indexOf("/assets/items/") < 0) img.src = "/assets/items/" + itemId + ".webp";
+        else img.src = numberedItemUrl(itemId);
+      }}
+    />
   );
 }

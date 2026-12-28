@@ -1,4 +1,4 @@
-import type { GameEvent, GameState } from "./types.ts";
+import type { GameEvent, GameState, PendingChoice, PlayerState, PropertyState } from "./types.ts";
 
 // Append a monotonic event and a short log line
 export function emit(
@@ -15,6 +15,20 @@ export function emit(
   if (state.log.length > 80) state.log.shift();
 }
 
+// Copy one player without sharing the item bag
+function clonePlayer(player: PlayerState): PlayerState {
+  return { ...player, items: player.items.slice() };
+}
+
+// Copy a pending choice without sharing arrays
+function clonePending(pending: PendingChoice | null): PendingChoice | null {
+  if (!pending) return null;
+  if (pending.kind === "direction") return { kind: "direction", choices: pending.choices.slice() };
+  if (pending.kind === "shop") return { ...pending, offers: pending.offers.slice() };
+  if (pending.kind === "chest") return { kind: "chest", chests: pending.chests.slice() };
+  return { ...pending };
+}
+
 // Deep-clone game state so reducers never mutate the input
 export function cloneState(state: GameState): GameState {
   return {
@@ -24,20 +38,26 @@ export function cloneState(state: GameState): GameState {
     mode: state.mode,
     phase: state.phase,
     round: state.round,
+    month: state.month,
     maxRounds: state.maxRounds,
     currentPlayer: state.currentPlayer,
-    players: state.players.map((p) => ({ ...p, items: p.items.slice() })),
-    tiles: state.tiles.map((t) => ({ ...t })),
-    pending: state.pending
-      ? state.pending.kind === "shop"
-        ? { kind: "shop", offers: state.pending.offers.slice() }
-        : { ...state.pending }
-      : null,
+    players: state.players.map(clonePlayer),
+    properties: state.properties.map((prop: PropertyState) => ({ ...prop })),
+    pending: clonePending(state.pending),
     winnerIds: state.winnerIds.slice(),
     lastDice: state.lastDice.slice(),
     lastSteps: state.lastSteps,
+    remainingSteps: state.remainingSteps,
+    pendingStepInterrupt: state.pendingStepInterrupt,
     turnSerial: state.turnSerial,
     dongfangUnlocked: state.dongfangUnlocked,
+    stepControl: state.stepControl,
+    saodisengNode: state.saodisengNode,
+    roadItems: state.roadItems.map((item) => ({ ...item })),
+    pouches: state.pouches.map((pouch) => ({ ...pouch })),
+    roadblockNode: state.roadblockNode,
+    roadblockOwner: state.roadblockOwner,
+    chestOpenedThisStep: state.chestOpenedThisStep,
     log: state.log.slice(),
   };
 }

@@ -1,147 +1,451 @@
 {
-  "heroes": {
-    "guojing": {
-      "standee": "assets/heroes/guojing.webp",
-      "standeeSize": [
-        292,
-        512
-      ],
-      "standeeBytes": 39172,
-      "portrait": "assets/heroes/guojing-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 20336
+  "generated": "2026-12-28",
+  "assets": {
+    "animations/chest-choreography-strip.webp": {
+      "w": 768,
+      "h": 128,
+      "bytes": 104082
     },
-    "huangrong": {
-      "standee": "assets/heroes/huangrong.webp",
-      "standeeSize": [
-        378,
-        512
-      ],
-      "standeeBytes": 54410,
-      "portrait": "assets/heroes/huangrong-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 23248
+    "animations/dust-impact-strip.webp": {
+      "w": 384,
+      "h": 64,
+      "bytes": 7528
     },
-    "yangguo": {
-      "standee": "assets/heroes/yangguo.webp",
-      "standeeSize": [
-        276,
-        512
-      ],
-      "standeeBytes": 32966,
-      "portrait": "assets/heroes/yangguo-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 15704
+    "animations/idle-props-sheet.webp": {
+      "w": 512,
+      "h": 256,
+      "bytes": 67132
     },
-    "linghuchong": {
-      "standee": "assets/heroes/linghuchong.webp",
-      "standeeSize": [
-        307,
-        512
-      ],
-      "standeeBytes": 48680,
-      "portrait": "assets/heroes/linghuchong-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 22678
+    "animations/skill-slash-fx-strip.webp": {
+      "w": 768,
+      "h": 128,
+      "bytes": 51114
     },
-    "weixiaobao": {
-      "standee": "assets/heroes/weixiaobao.webp",
-      "standeeSize": [
-        334,
-        512
-      ],
-      "standeeBytes": 53852,
-      "portrait": "assets/heroes/weixiaobao-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 25420
+    "animations/status-overlays-sheet.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 67012
     },
-    "zhangwuji": {
-      "standee": "assets/heroes/zhangwuji.webp",
-      "standeeSize": [
-        327,
-        512
-      ],
-      "standeeBytes": 49332,
-      "portrait": "assets/heroes/zhangwuji-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 24696
+    "animations/yuanbao-spin-strip.webp": {
+      "w": 512,
+      "h": 64,
+      "bytes": 12326
     },
-    "dongfang": {
-      "standee": "assets/heroes/dongfang.webp",
-      "standeeSize": [
-        391,
-        512
-      ],
-      "standeeBytes": 68774,
-      "portrait": "assets/heroes/dongfang-portrait.webp",
-      "portraitSize": [
-        256,
-        256
-      ],
-      "portraitBytes": 27656
+    "board/building-lv0-plot.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 31494
+    },
+    "board/building-lv1-inn.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 41644
+    },
+    "board/building-lv2-dojo.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 40924
+    },
+    "board/building-lv3-bank.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 48846
+    },
+    "board/building-lv4-hq.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 51324
+    },
+    "board/building-lv5-statue.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 50958
+    },
+    "board/centerpiece.webp": {
+      "w": 1024,
+      "h": 1024,
+      "bytes": 223524
+    },
+    "board/fork-arrow-active.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 14298
+    },
+    "board/fork-arrow-glow.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 14514
+    },
+    "board/fork-arrow.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 14514
+    },
+    "board/pickup-bomb.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 14522
+    },
+    "board/pickup-roadblock.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 19502
+    },
+    "board/pickup-scroll.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 17986
+    },
+    "board/pickup-silver-pouch.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 21398
+    },
+    "board/tile-marker-bank.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6862
+    },
+    "board/tile-marker-fork.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7084
+    },
+    "board/tile-marker-heaven.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 8118
+    },
+    "board/tile-marker-minigame.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7524
+    },
+    "board/tile-marker-property.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6524
+    },
+    "board/tile-marker-shop.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7628
+    },
+    "board/tile-marker-shrine.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7716
+    },
+    "board/tile-marker-trap.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7806
+    },
+    "board/town-map-v2.webp": {
+      "w": 1600,
+      "h": 900,
+      "bytes": 320568
+    },
+    "board/world-map-v2.webp": {
+      "w": 1600,
+      "h": 900,
+      "bytes": 320568
+    },
+    "buildings/lv1_inn.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 41644
+    },
+    "buildings/lv2_dojo.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 40924
+    },
+    "buildings/lv3_bank.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 48846
+    },
+    "buildings/lv4_hq.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 51324
+    },
+    "buildings/lv5_statue.webp": {
+      "w": 512,
+      "h": 512,
+      "bytes": 50958
+    },
+    "heroes/dongfang-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 27656
+    },
+    "heroes/dongfang.webp": {
+      "w": 391,
+      "h": 512,
+      "bytes": 68774
+    },
+    "heroes/guojing-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 20336
+    },
+    "heroes/guojing.webp": {
+      "w": 292,
+      "h": 512,
+      "bytes": 39172
+    },
+    "heroes/huangrong-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 23248
+    },
+    "heroes/huangrong.webp": {
+      "w": 378,
+      "h": 512,
+      "bytes": 54410
+    },
+    "heroes/linghuchong-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 22678
+    },
+    "heroes/linghuchong.webp": {
+      "w": 307,
+      "h": 512,
+      "bytes": 48680
+    },
+    "heroes/weixiaobao-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 25420
+    },
+    "heroes/weixiaobao.webp": {
+      "w": 334,
+      "h": 512,
+      "bytes": 53852
+    },
+    "heroes/yangguo-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 15704
+    },
+    "heroes/yangguo.webp": {
+      "w": 276,
+      "h": 512,
+      "bytes": 32966
+    },
+    "heroes/zhangwuji-portrait.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 24696
+    },
+    "heroes/zhangwuji.webp": {
+      "w": 327,
+      "h": 512,
+      "bytes": 49332
+    },
+    "npcs/saodiseng.webp": {
+      "w": 225,
+      "h": 384,
+      "bytes": 28912
+    },
+    "ui/chest-closed.webp": {
+      "w": 220,
+      "h": 220,
+      "bytes": 16366
+    },
+    "ui/chest-open.webp": {
+      "w": 220,
+      "h": 220,
+      "bytes": 20000
+    },
+    "ui/deed-scroll.webp": {
+      "w": 480,
+      "h": 360,
+      "bytes": 40840
+    },
+    "ui/dice-cup.webp": {
+      "w": 200,
+      "h": 200,
+      "bytes": 15336
+    },
+    "ui/fork-arrow.webp": {
+      "w": 160,
+      "h": 160,
+      "bytes": 8716
+    },
+    "ui/hero-medallion-frame.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 18788
+    },
+    "ui/hero-plinth.webp": {
+      "w": 420,
+      "h": 180,
+      "bytes": 17446
+    },
+    "ui/hud-plaque-active.webp": {
+      "w": 400,
+      "h": 150,
+      "bytes": 17004
+    },
+    "ui/hud-plaque.webp": {
+      "w": 400,
+      "h": 150,
+      "bytes": 12288
+    },
+    "ui/items-sheet.webp": {
+      "w": 512,
+      "h": 384,
+      "bytes": 72572
+    },
+    "ui/minigame-stage.webp": {
+      "w": 1280,
+      "h": 720,
+      "bytes": 140360
+    },
+    "ui/ribbon-jade.webp": {
+      "w": 320,
+      "h": 80,
+      "bytes": 6200
+    },
+    "ui/shop-counter.webp": {
+      "w": 720,
+      "h": 160,
+      "bytes": 12374
+    },
+    "ui/stamp-weakness.webp": {
+      "w": 240,
+      "h": 150,
+      "bytes": 8642
+    },
+    "ui/start-seal-btn.webp": {
+      "w": 256,
+      "h": 256,
+      "bytes": 16746
+    },
+    "ui/title-bg.webp": {
+      "w": 1280,
+      "h": 720,
+      "bytes": 141534
+    },
+    "ui/title-plaque.webp": {
+      "w": 640,
+      "h": 220,
+      "bytes": 18310
+    },
+    "ui/top-ribbon.webp": {
+      "w": 640,
+      "h": 96,
+      "bytes": 7438
+    },
+    "ui/wax-seal-stamp.webp": {
+      "w": 160,
+      "h": 160,
+      "bytes": 9530
+    },
+    "ui/badges/bomb.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6450
+    },
+    "ui/badges/clone.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6614
+    },
+    "ui/badges/deed.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6972
+    },
+    "ui/badges/douzhuan.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 9802
+    },
+    "ui/badges/ingot.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 5406
+    },
+    "ui/badges/safe.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6360
+    },
+    "ui/badges/sleep.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7596
+    },
+    "ui/badges/tiyunzong.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 11420
+    },
+    "ui/items/clone_split.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7302
+    },
+    "ui/items/control_dice.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 9166
+    },
+    "ui/items/demon_edict.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 9012
+    },
+    "ui/items/equalize_cash.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 8234
+    },
+    "ui/items/finger_snipe.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6398
+    },
+    "ui/items/fly_cloud.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 11030
+    },
+    "ui/items/reverse_rent.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7850
+    },
+    "ui/items/roadblock.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7394
+    },
+    "ui/items/sleep_spell.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 7192
+    },
+    "ui/items/swap_pos.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6790
+    },
+    "ui/items/teleport.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 9608
+    },
+    "ui/items/time_bomb.webp": {
+      "w": 128,
+      "h": 128,
+      "bytes": 6270
     }
   },
-  "buildings": {
-    "lv1_inn": {
-      "path": "assets/buildings/lv1_inn.webp",
-      "size": [
-        256,
-        256
-      ],
-      "bytes": 10618
-    },
-    "lv2_dojo": {
-      "path": "assets/buildings/lv2_dojo.webp",
-      "size": [
-        256,
-        256
-      ],
-      "bytes": 15230
-    },
-    "lv3_bank": {
-      "path": "assets/buildings/lv3_bank.webp",
-      "size": [
-        256,
-        256
-      ],
-      "bytes": 20168
-    },
-    "lv4_hq": {
-      "path": "assets/buildings/lv4_hq.webp",
-      "size": [
-        256,
-        256
-      ],
-      "bytes": 20098
-    }
-  },
-  "board": {
-    "centerpiece": {
-      "path": "assets/board/centerpiece.webp",
-      "size": [
-        1024,
-        1024
-      ],
-      "bytes": 250308
-    }
-  },
-  "totalBytes": 823346
+  "totalBytes": 3141928
 }

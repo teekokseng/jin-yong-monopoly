@@ -1,29 +1,30 @@
 import type { ItemDef, ItemId } from "../engine/types.ts";
 
-// Fifteen 秘籍 / 奇物 items
+// Twelve chaotic board-interaction 秘籍
 export const ITEMS: ItemDef[] = [
-  { id: "control_dice", name: "控步骰", price: 800, text: "指定下一次掷出 1–6 点。", needsTarget: "dice" },
-  { id: "qinggong_shoes", name: "轻功鞋", price: 700, text: "下一次改掷两枚骰子（2–12）。", needsTarget: "none" },
-  { id: "turtle_breath", name: "龟息功", price: 600, text: "指定自己或对手，下次强制掷出 1。", needsTarget: "rival_or_self" },
-  { id: "acupoint", name: "葵花点穴手", price: 900, text: "令一名对手眩晕 1 回合。", needsTarget: "rival" },
-  { id: "soft_armor", name: "护身软猬甲", price: 800, text: "被动护盾，挡下一次过路费或攻击/陷阱后消耗。", needsTarget: "none" },
-  { id: "star_absorb", name: "吸星大法", price: 1200, text: "吸取对手 1,500 两现金（钱庄存款不动）。", needsTarget: "rival" },
-  { id: "heaven_shift", name: "乾坤大挪移", price: 1400, text: "与一名对手交换棋盘位置。", needsTarget: "rival" },
-  { id: "five_poison", name: "五毒散", price: 900, text: "在当前格布下毒阵，下一名踏入的对手失去 1,400 两并眩晕。", needsTarget: "none" },
-  { id: "equalize_wealth", name: "劫富济贫令", price: 1600, text: "均分所有存活侠客的现金，钱庄存款不受影响。", needsTarget: "none" },
-  { id: "dragon_palm", name: "降龙十八掌", price: 1500, text: "将任意对手建筑降低 1 级。", needsTarget: "tile" },
-  { id: "disguise_buy", name: "易容购地帖", price: 1800, text: "以 1.2 倍原价强购脚下对手的 Lv0–Lv2 地产。", needsTarget: "none" },
-  { id: "jade_honey", name: "玉蜂浆", price: 600, text: "清除全部负面状态，并获得 800 两。", needsTarget: "none" },
-  { id: "dog_beating", name: "打狗免租令", price: 1000, text: "接下来 2 回合免疫对手过路费。", needsTarget: "none" },
-  { id: "iron_shirt", name: "铁布衫地契", price: 900, text: "保护自己的一块地 3 回合，免疫降级/强购，过路费 +30%。", needsTarget: "own_tile" },
-  { id: "alliance_token", name: "武林盟主令", price: 2000, text: "向每位其他存活侠客收取 600 两。", needsTarget: "none" },
+  { id: "teleport", name: "缩地成寸", price: 350, sellPrice: 175, text: "传送到主地图任意一格。", needsTarget: "tile" },
+  { id: "fly_cloud", name: "梯云纵", price: 250, sellPrice: 350, text: "两回合飞跃地面，免租并无视陷阱与路障。", needsTarget: "none" },
+  { id: "clone_split", name: "左右互搏", price: 400, sellPrice: 200, text: "三回合分身：升级可连升两级，路过道具拾取双倍。", needsTarget: "none" },
+  { id: "reverse_rent", name: "斗转星移", price: 450, sellPrice: 225, text: "两回合内踩到对手地盘，对手反过来付你过路费。", needsTarget: "none" },
+  { id: "roadblock", name: "缩骨障", price: 200, sellPrice: 100, text: "在当前格放路障，下一位路过的侠客停步掉头。", needsTarget: "none" },
+  { id: "time_bomb", name: "霹雳雷火弹", price: 350, sellPrice: 175, text: "贴在对手身上，三回合后引爆并炸进恶人谷。碰面可转手。", needsTarget: "rival" },
+  { id: "finger_snipe", name: "弹指神通", price: 250, sellPrice: 125, text: "狙击六格内对手，击退三格并打落三百两银袋。", needsTarget: "rival" },
+  { id: "sleep_spell", name: "移魂大法", price: 300, sellPrice: 150, text: "令一名对手昏睡两回合。", needsTarget: "rival" },
+  { id: "control_dice", name: "控步骰", price: 250, sellPrice: 125, text: "本回合自选前进一到六步。", needsTarget: "dice" },
+  { id: "equalize_cash", name: "劫富济贫令", price: 400, sellPrice: 200, text: "平分全场随身现金，钱庄存款不动。", needsTarget: "none" },
+  { id: "swap_pos", name: "乾坤大挪移", price: 350, sellPrice: 175, text: "与任意对手互换位置，连恶人谷也能对调。", needsTarget: "rival" },
+  { id: "demon_edict", name: "东方令箭", price: 500, sellPrice: 250, text: "强拆对手建筑两级，或半价强买脚下对手的低级地盘。", needsTarget: "rival_or_tile" },
 ];
+
+export const ITEM_IDS: ItemId[] = ITEMS.map((item) => item.id);
+
+export const TOP_ITEMS: ItemId[] = ["teleport", "clone_split", "reverse_rent", "swap_pos", "demon_edict", "equalize_cash"];
+
+export const ATTACK_ITEMS: ItemId[] = ["time_bomb", "finger_snipe", "sleep_spell", "swap_pos", "demon_edict"];
 
 // Lookup an item definition by id
 export function itemById(id: ItemId): ItemDef {
-  const item = ITEMS.find((it) => it.id === id);
+  const item = ITEMS.find((entry) => entry.id === id);
   if (!item) throw new Error("unknown item " + id);
   return item;
 }
-
-export const ITEM_IDS: ItemId[] = ITEMS.map((it) => it.id);

@@ -1,0 +1,1018 @@
+{
+  "version": "v2",
+  "style": "1998 叮当大富翁 hand-inked comic VFX — bold dark-brown ink outlines, cel-shaded warm colors, transparent background",
+  "generator": "Procedurally rendered with Pillow 4x supersampling + Lanczos downscale (lossless WebP, alpha preserved). Chest frames composite the approved ui/chest-closed.webp & ui/chest-open.webp art.",
+  "basePath": "assets/animations/",
+  "sheets": {
+    "yuanbao-spin-strip": {
+      "file": "yuanbao-spin-strip.webp",
+      "size": [
+        512,
+        64
+      ],
+      "mode": "RGBA",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 8,
+      "columns": 8,
+      "rows": 1,
+      "fps": 16,
+      "loop": true,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "x": 448,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "notes": "Golden 元宝 spinning about its vertical axis, 45° per frame. Used by YuanbaoShowerSystem; frame = floor(age * 16) % 8 with per-coin phase offset."
+    },
+    "status-overlays-sheet": {
+      "file": "status-overlays-sheet.webp",
+      "size": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 8,
+      "rows": 8,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "animations": {
+        "dizzy": {
+          "row": 0,
+          "frameCount": 8,
+          "fps": 12,
+          "loop": true,
+          "frames": [
+            {
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "3 golden 4-point stars orbiting a flattened ellipse (rx 20, ry 8). 昏睡 / 弹指神通 / mini-game stun."
+        },
+        "sweat": {
+          "row": 1,
+          "frameCount": 6,
+          "fps": 10,
+          "loop": false,
+          "frames": [
+            {
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "Cyan comic sweat drop: pop-in, slide down, pop splash. Big rent / 恶人谷 / broke / wrong flag."
+        },
+        "chicken": {
+          "row": 2,
+          "frameCount": 6,
+          "fps": 10,
+          "loop": true,
+          "frames": [
+            {
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "Roast drumstick bounce + curling steam. 黄蓉 snack tick / catch_gold +200."
+        },
+        "peach": {
+          "row": 3,
+          "frameCount": 6,
+          "fps": 8,
+          "loop": true,
+          "frames": [
+            {
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "Pink 桃花 blossoms & petals drifting. 桃花林 / 侠客岛 / blessing chest."
+        },
+        "bomb": {
+          "row": 4,
+          "frameCount": 6,
+          "fps": 12,
+          "loop": true,
+          "frames": [
+            {
+              "x": 0,
+              "y": 256,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 256,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 256,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 256,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 256,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 256,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "霹雳雷火弹 black bomb with fizzing fuse spark. Draw countdown digit 3/2/1 on top at runtime."
+        },
+        "reverse": {
+          "row": 5,
+          "frameCount": 6,
+          "fps": 8,
+          "loop": true,
+          "frames": [
+            {
+              "x": 0,
+              "y": 320,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 320,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 320,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 320,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 320,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 320,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "斗转星移 rotating 太极 badge with cyan-gold orbit beads."
+        },
+        "sleep": {
+          "row": 6,
+          "frameCount": 6,
+          "fps": 8,
+          "loop": true,
+          "frames": [
+            {
+              "x": 0,
+              "y": 384,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 384,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 384,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 384,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 384,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 384,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "Rising Zzz for 昏睡 sleep_spell."
+        },
+        "cloud": {
+          "row": 7,
+          "frameCount": 6,
+          "fps": 10,
+          "loop": false,
+          "frames": [
+            {
+              "x": 0,
+              "y": 448,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 64,
+              "y": 448,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 128,
+              "y": 448,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 192,
+              "y": 448,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 256,
+              "y": 448,
+              "w": 64,
+              "h": 64
+            },
+            {
+              "x": 320,
+              "y": 448,
+              "w": 64,
+              "h": 64
+            }
+          ],
+          "notes": "梯云纵 white cloud puff (spawn every 90ms behind gliding hero)."
+        }
+      }
+    },
+    "chest-choreography-strip": {
+      "file": "chest-choreography-strip.webp",
+      "size": [
+        768,
+        128
+      ],
+      "mode": "RGBA",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frameCount": 6,
+      "columns": 6,
+      "rows": 1,
+      "fps": 10,
+      "loop": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.92
+      },
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "idle"
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "squash_anticipation"
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "bounce_stretch"
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "lid_crack_glow"
+        },
+        {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "wide_open_burst"
+        },
+        {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "empty_peek"
+        }
+      ],
+      "notes": "3-Chest 仙人圈. Frames use the approved chest art; squash 1.18x0.78, airborne stretch, lid seam glow, open burst with sunbeams, faded open chest with '?' peek for unpicked chests."
+    },
+    "dust-impact-strip": {
+      "file": "dust-impact-strip.webp",
+      "size": [
+        384,
+        64
+      ],
+      "mode": "RGBA",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 6,
+      "columns": 6,
+      "rows": 1,
+      "fps": 20,
+      "loop": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.72
+      },
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 64,
+          "name": "takeoff_puff"
+        },
+        {
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 64,
+          "name": "landing_puffs"
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 64,
+          "name": "radial_ring"
+        },
+        {
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 64,
+          "name": "ring_expand"
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 64,
+          "name": "hop_burst"
+        },
+        {
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 64,
+          "name": "fade_wisps"
+        }
+      ],
+      "notes": "Tile landing dust ring & hop burst. Anchor sits on the ground contact point; draw under/behind the hero feet."
+    },
+    "skill-slash-fx-strip": {
+      "file": "skill-slash-fx-strip.webp",
+      "size": [
+        768,
+        128
+      ],
+      "mode": "RGBA",
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frameCount": 6,
+      "columns": 6,
+      "rows": 1,
+      "fps": 15,
+      "loop": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "stroke_start"
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "stroke_grow"
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "full_ink_gold_slash"
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "impact_burst"
+        },
+        {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "ring_dissipate"
+        },
+        {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "name": "fade_flecks"
+        }
+      ],
+      "notes": "Ink-gold calligraphy slash + speedlines for the 0.8s skill cut-in gleam (frames 12–36 of the cut-in) and impact beats."
+    },
+    "idle-props-sheet": {
+      "file": "idle-props-sheet.webp",
+      "size": [
+        512,
+        256
+      ],
+      "mode": "RGBA",
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 8,
+      "rows": 4,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "cells": [
+        {
+          "name": "gourd_upright",
+          "col": 0,
+          "row": 0,
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "gourd_tilt_sip",
+          "col": 1,
+          "row": 0,
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "hiccup_bubble",
+          "col": 2,
+          "row": 0,
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "rosy_cheeks",
+          "col": 3,
+          "row": 0,
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "palm_qi_small",
+          "col": 4,
+          "row": 0,
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "palm_qi_mid",
+          "col": 5,
+          "row": 0,
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "palm_qi_large",
+          "col": 6,
+          "row": 0,
+          "x": 384,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "grin_sparkle",
+          "col": 7,
+          "row": 0,
+          "x": 448,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "crimson_needle",
+          "col": 0,
+          "row": 1,
+          "x": 0,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "needle_thread_swirl",
+          "col": 1,
+          "row": 1,
+          "x": 64,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "silk_ribbon_swirl",
+          "col": 2,
+          "row": 1,
+          "x": 128,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "red_silk_petals",
+          "col": 3,
+          "row": 1,
+          "x": 192,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "die_five",
+          "col": 4,
+          "row": 1,
+          "x": 256,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "die_tumble_a",
+          "col": 5,
+          "row": 1,
+          "x": 320,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "die_tumble_b",
+          "col": 6,
+          "row": 1,
+          "x": 384,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "loaded_dice_pair",
+          "col": 7,
+          "row": 1,
+          "x": 448,
+          "y": 64,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "bamboo_staff",
+          "col": 0,
+          "row": 2,
+          "x": 0,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "bamboo_staff_sparkle",
+          "col": 1,
+          "row": 2,
+          "x": 64,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "chicken_thought_bubble",
+          "col": 2,
+          "row": 2,
+          "x": 128,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "sword_flash_glint",
+          "col": 3,
+          "row": 2,
+          "x": 192,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "eagle_feather",
+          "col": 4,
+          "row": 2,
+          "x": 256,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "taiji_aura",
+          "col": 5,
+          "row": 2,
+          "x": 320,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "qinghua_thorn_petals",
+          "col": 6,
+          "row": 2,
+          "x": 384,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "comic_heart",
+          "col": 7,
+          "row": 2,
+          "x": 448,
+          "y": 128,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "broom",
+          "col": 0,
+          "row": 3,
+          "x": 0,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "golden_leaves",
+          "col": 1,
+          "row": 3,
+          "x": 64,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "zen_halo",
+          "col": 2,
+          "row": 3,
+          "x": 128,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "cloud_puff",
+          "col": 3,
+          "row": 3,
+          "x": 192,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "red_flag",
+          "col": 4,
+          "row": 3,
+          "x": 256,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "blue_flag",
+          "col": 5,
+          "row": 3,
+          "x": 320,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "check_mark",
+          "col": 6,
+          "row": 3,
+          "x": 384,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        },
+        {
+          "name": "cross_mark",
+          "col": 7,
+          "row": 3,
+          "x": 448,
+          "y": 192,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "heroUsage": {
+        "linghuchong": [
+          "gourd_upright",
+          "gourd_tilt_sip",
+          "hiccup_bubble",
+          "rosy_cheeks"
+        ],
+        "guojing": [
+          "palm_qi_small",
+          "palm_qi_mid",
+          "palm_qi_large"
+        ],
+        "huangrong": [
+          "bamboo_staff",
+          "bamboo_staff_sparkle",
+          "chicken_thought_bubble"
+        ],
+        "weixiaobao": [
+          "die_five",
+          "die_tumble_a",
+          "die_tumble_b",
+          "loaded_dice_pair",
+          "grin_sparkle"
+        ],
+        "yangguo": [
+          "sword_flash_glint",
+          "eagle_feather",
+          "qinghua_thorn_petals"
+        ],
+        "zhangwuji": [
+          "taiji_aura",
+          "comic_heart"
+        ],
+        "dongfang": [
+          "crimson_needle",
+          "needle_thread_swirl",
+          "silk_ribbon_swirl",
+          "red_silk_petals"
+        ],
+        "saodiseng": [
+          "broom",
+          "golden_leaves",
+          "zen_halo"
+        ],
+        "shared": [
+          "cloud_puff",
+          "red_flag",
+          "blue_flag",
+          "check_mark",
+          "cross_mark"
+        ]
+      }
+    }
+  }
+}
