@@ -1,4 +1,5 @@
 import paintedNodes from "../data/xiangyang-v3-nodes.json";
+import { inlineOwnerFlagUrl } from "../inlineAssets.ts";
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
@@ -143,5 +144,5 @@ export function roofColor(owner: number | null): string {
 // Owner flag art for seats 0..3
 export function ownerFlagUrl(owner: number): string {
   const seat = Math.max(1, Math.min(4, owner + 1));
-  return "/assets-webp/ui/signifiers/owner-flag-p" + seat + ".webp";
+  return inlineOwnerFlagUrl(seat - 1);
 }

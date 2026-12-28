@@ -211,11 +211,6 @@ export function ItemGlyph({ id }: { id: string }) {
       alt={itemId}
       width={48}
       height={48}
-      onError={(event) => {
-        const img = event.currentTarget;
-        const fallback = "/assets-webp/ui/items/" + itemId + ".webp";
-        if (!img.src.endsWith(fallback)) img.src = fallback;
-      }}
     />
   );
 }

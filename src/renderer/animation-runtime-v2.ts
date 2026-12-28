@@ -20,6 +20,8 @@
  * feeds them to AnimationQueue. Headless verify-fast never touches this file.
  */
 
+import { queueDecodedImage } from "./assetLoader.ts";
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -265,18 +267,31 @@ export class AnimationAssets {
   readonly images: Partial<Record<SheetName, HTMLImageElement>> = {};
   readonly portraits: Partial<Record<HeroId, HTMLImageElement>> = {};
   readonly standees: Partial<Record<HeroId, HTMLImageElement>> = {};
+  private readonly pending = new Set<string>();
 
   constructor(public basePath = 'assets/') {}
 
+  // Decode one sheet through the shared four-wide image queue
   private load(src: string): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Failed to load ' + src));
-      img.src = src;
+    return queueDecodedImage('/' + src.replace(/^\//, '')).then((img) => {
+      if (!img) throw new Error('Failed to load ' + src);
+      return img;
     });
   }
 
+  // Start a lazy decode once, without opening a startup burst
+  private ensure(src: string, assign: (img: HTMLImageElement) => void): void {
+    if (this.pending.has(src)) return;
+    this.pending.add(src);
+    void this.load(src).then((img) => {
+      this.pending.delete(src);
+      assign(img);
+    }).catch(() => {
+      this.pending.delete(src);
+    });
+  }
+
+  // Load only the requested sheets and heroes, still through the shared queue
   async loadAll(heroIds: HeroId[] = ALL_HERO_IDS): Promise<void> {
     const names = Object.keys(SHEETS) as SheetName[];
     await Promise.all([
@@ -292,7 +307,12 @@ export class AnimationAssets {
   /** Draw a strip frame by index (row selects the animation row in grid sheets). */
   drawFrame(ctx: CanvasRenderingContext2D, sheet: SheetName, index: number, x: number, y: number, scale = 1, alpha = 1, row = 0): void {
     const img = this.images[sheet];
-    if (!img) return;
+    if (!img) {
+      this.ensure(this.basePath + 'animations/' + sheet + '.webp', (loaded) => {
+        this.images[sheet] = loaded;
+      });
+      return;
+    }
     const meta = SHEETS[sheet];
     const sx = index * meta.frameWidth;
     const sy = row * meta.frameHeight;
@@ -310,8 +330,18 @@ export class AnimationAssets {
     this.drawFrame(ctx, 'status-overlays-sheet', f, x, y, scale, alpha, r.row);
   }
 
+  // Return a decoded sheet, or start its lazy load and return nothing yet
+  sheetImage(sheet: SheetName): HTMLImageElement | undefined {
+    const img = this.images[sheet];
+    if (img) return img;
+    this.ensure(this.basePath + 'animations/' + sheet + '.webp', (loaded) => {
+      this.images[sheet] = loaded;
+    });
+    return undefined;
+  }
+
   drawProp(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, scale = 1, rotation = 0, alpha = 1): void {
-    const img = this.images['idle-props-sheet'];
+    const img = this.sheetImage('idle-props-sheet');
     const cell = PROP_CELL[name];
     if (!img || !cell) return;
     ctx.save();
@@ -1171,7 +1201,7 @@ export class StatusOverlayRenderer {
 
   private drawDizzy(ctx: CanvasRenderingContext2D, x: number, y: number, s: StatusInstance): void {
     const t = s.age / 1000;
-    const img = this.assets?.images['status-overlays-sheet'];
+    const img = this.assets?.sheetImage('status-overlays-sheet');
     const stars: { depth: number; x: number; y: number; k: number }[] = [];
     for (let k = 0; k < 3; k++) {
       const a = t * 4.5 + (k * Math.PI * 2) / 3 + s.seed;
@@ -1628,7 +1658,7 @@ export class YuanbaoShowerSystem {
       }
       const frame = Math.floor(c.spinPhase) % 8;
       const scale = c.phase === 'magnet' ? lerp(1, 0.6, clamp(c.magnetT, 0, 1)) : 1;
-      if (this.assets?.images['yuanbao-spin-strip']) {
+      if (this.assets?.sheetImage('yuanbao-spin-strip')) {
         this.assets.drawFrame(ctx, 'yuanbao-spin-strip', frame, c.x, c.y, 0.55 * scale);
       } else {
         ctx.save();
@@ -1879,7 +1909,7 @@ export class ThreeChestChoreographer {
         ctx.shadowColor = 'rgba(255, 205, 80, 0.95)';
         ctx.shadowBlur = 22;
       }
-      if (this.assets?.images['chest-choreography-strip']) {
+      if (this.assets?.sheetImage('chest-choreography-strip')) {
         this.assets.drawFrame(ctx, 'chest-choreography-strip', frame, 0, 0, 1.25);
       } else {
         ctx.fillStyle = '#8e2b1e';

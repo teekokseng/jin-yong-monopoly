@@ -8,5 +8,6 @@ export default defineConfig({
     target: "es2022",
     sourcemap: false,
     minify: true,
+    assetsInlineLimit: 16384,
   },
 });

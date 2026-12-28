@@ -24,6 +24,7 @@ import {
   titlePlaqueUrl,
   waxSealUrl,
 } from "../renderer/assetLoader.ts";
+import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
 import { ItemGlyph, StandeeArt } from "./portraits.tsx";
 import { ClassicHud } from "./ClassicHud.tsx";
@@ -545,7 +546,7 @@ function GameScreen({
 
       {diceFace !== null && (rolling || busy) ? (
         <div className="dice-callout">
-          <img src={"/assets-webp/ui/signifiers/dice-" + diceFace + ".webp"} alt="" />
+          <img src={inlineDiceUrl(diceFace)} alt={"骰子" + diceFace} />
           <span>掷出 {diceFace} 点！</span>
         </div>
       ) : null}
@@ -862,7 +863,7 @@ function ForkArrowButtons({
           aria-label="向这个方向前进"
           onClick={() => onPick(spot.id)}
         >
-          <img src={"/assets-webp/ui/signifiers/fork-arrow-" + spot.dir + ".webp"} alt="" />
+          <img src={inlineForkUrl(spot.dir)} alt="前进方向" />
         </button>
       ))}
     </>

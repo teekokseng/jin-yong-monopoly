@@ -1,4 +1,5 @@
 import type { HeroId, ItemId } from "../engine/types.ts";
+import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
 
 const HERO_IDS: HeroId[] = ["guojing", "huangrong", "yangguo", "linghuchong", "weixiaobao", "zhangwuji", "dongfang"];
 const ITEM_IDS: ItemId[] = [
@@ -185,9 +186,9 @@ export function guojingSheetUrl(): string {
   return heroSheetUrl("guojing");
 }
 
-// Canonical named 秘籍 icon from the UI kit
+// Canonical named 秘籍 icon, inlined into the bundle
 export function itemUrl(itemId: ItemId): string {
-  return "/assets/ui/items/" + itemId + ".webp";
+  return inlineItemUrl(itemId);
 }
 
 // Numbered UI-kit icon fallback
@@ -195,9 +196,9 @@ export function numberedItemUrl(itemId: ItemId): string {
   return "/assets/ui/items/" + NUMBERED_ITEM[itemId] + ".webp";
 }
 
-// Named UI-kit icon fallback
+// Named UI-kit icon fallback, same inlined shop art
 export function uiItemUrl(itemId: ItemId): string {
-  return "/assets/ui/items/" + itemId + ".webp";
+  return inlineItemUrl(itemId);
 }
 
 export function titleBgUrl(): string {
@@ -264,21 +265,62 @@ export function yuanbaoStripUrl(): string {
   return "/assets/animations/yuanbao-spin-strip.webp";
 }
 
-// Load one image and remember success or failure
-function loadOne(url: string): Promise<void> {
+const CONCURRENCY = 4;
+let activeLoads = 0;
+const loadQueue: Array<() => void> = [];
+const loading = new Map<string, Promise<void>>();
+
+// Start the next queued image loads without exceeding four at once
+function pumpLoads(): void {
+  while (activeLoads < CONCURRENCY && loadQueue.length > 0) {
+    const next = loadQueue.shift();
+    next?.();
+  }
+}
+
+// Decode one image, retrying a single failure after 700ms
+function loadWithRetry(url: string, attempt: number): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = "async";
     img.onload = () => {
       images.set(url, img);
+      failed.delete(url);
       resolve();
     };
     img.onerror = () => {
+      if (attempt < 1) {
+        window.setTimeout(() => {
+          void loadWithRetry(url, attempt + 1).then(resolve);
+        }, 700);
+        return;
+      }
       failed.add(url);
       resolve();
     };
     img.src = url;
   });
+}
+
+// Load one image through the four-wide queue
+function loadOne(url: string): Promise<void> {
+  const existing = loading.get(url);
+  if (existing) return existing;
+  if (images.has(url)) return Promise.resolve();
+  const task = new Promise<void>((resolve) => {
+    loadQueue.push(() => {
+      activeLoads += 1;
+      void loadWithRetry(url, 0).then(() => {
+        activeLoads -= 1;
+        loading.delete(url);
+        resolve();
+        pumpLoads();
+      });
+    });
+    pumpLoads();
+  });
+  loading.set(url, task);
+  return task;
 }
 
 // Read exact plotAnchor and landmark nodes from the painted board manifest
@@ -313,67 +355,47 @@ export function hasBakedLandmark(nodeId: string): boolean {
 const ESSENTIAL_URLS = [
   worldMapUrl(),
   ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
-  ...[1, 2, 3, 4, 5, 6].map((face) => "/assets-webp/ui/signifiers/dice-" + face + ".webp"),
-  "/assets-webp/ui/signifiers/fork-arrow-up.webp",
-  "/assets-webp/ui/signifiers/fork-arrow-down.webp",
-  "/assets-webp/ui/signifiers/fork-arrow-left.webp",
-  "/assets-webp/ui/signifiers/fork-arrow-right.webp",
-  "/assets-webp/ui/signifiers/owner-flag-p1.webp",
-  "/assets-webp/ui/signifiers/owner-flag-p2.webp",
-  "/assets-webp/ui/signifiers/owner-flag-p3.webp",
-  "/assets-webp/ui/signifiers/owner-flag-p4.webp",
-  ...ITEM_IDS.map((id) => itemUrl(id)),
+  ...SHEET_HEROES.map((heroId) => portraitUrl(heroId)),
 ];
 
 let secondaryPromise: Promise<void> | null = null;
 
-// Secondary art that can arrive after the board is already open
-function secondaryUrls(): string[] {
-  return [
-    saodisengUrl(),
-    ...UI_FILES.map((file) => "/assets/ui/" + file),
-    ...BOARD_FILES.map((file) => "/assets/board/" + file),
-    ...ANIM_FILES.map((file) => "/assets/animations/" + file),
-    ...HERO_IDS.flatMap((id) => [standeeUrl(id), portraitUrl(id)]),
-    "/assets/tiles/house-red-inn.webp",
-    "/assets/tiles/house-blue-dojo.webp",
-    "/assets/tiles/house-green-teahouse.webp",
-    "/assets/tiles/house-gold-bank.webp",
-    "/assets/buildings/lv1_inn.webp",
-    "/assets/buildings/lv2_dojo.webp",
-    "/assets/buildings/lv3_bank.webp",
-    "/assets/buildings/lv4_hq.webp",
-    "/assets/buildings/lv5_statue.webp",
-    ...ITEM_IDS.flatMap((id) => [itemUrl(id), uiItemUrl(id), "/assets/items/" + id + ".webp"]),
-  ];
-}
-
-// Preload the turn-1 map, hero sheets, dice, arrows, flags, and shop icons
+// Preload the map, four hero sheets, and four active portraits
 export function preloadAssets(): Promise<void> {
   if (preloadPromise) return preloadPromise;
-  preloadPromise = Promise.all(ESSENTIAL_URLS.map(loadOne)).then(() => undefined);
+  preloadPromise = Promise.all([...ESSENTIAL_URLS, ...inlineAssetUrls()].map(loadOne)).then(() => undefined);
   return preloadPromise;
 }
 
-// Load shop, building, and unused-hero art after the board opens
+// Read plot anchors after the board opens, without a background image burst
 export function preloadSecondaryAssets(): Promise<void> {
   if (secondaryPromise) return secondaryPromise;
-  secondaryPromise = Promise.all([loadBoardManifest(), ...secondaryUrls().map(loadOne)]).then(() => undefined);
+  secondaryPromise = loadBoardManifest();
   return secondaryPromise;
+}
+
+// Queue one decode and resolve with the image, or null after the retry fails
+export function queueDecodedImage(url: string): Promise<HTMLImageElement | null> {
+  return loadOne(url).then(() => images.get(url) ?? null);
 }
 
 // Return a decoded image, or null when it failed or is still loading
 export function getImage(url: string): HTMLImageElement | null {
   if (failed.has(url)) return null;
   const img = images.get(url);
-  if (!img || !img.complete || img.naturalWidth === 0) return null;
+  if (!img || !img.complete || img.naturalWidth === 0) {
+    if (!loading.has(url)) void loadOne(url);
+    return null;
+  }
   return img;
 }
 
+// True when this URL already failed its load and retry
 export function imageFailed(url: string): boolean {
   return failed.has(url);
 }
 
+// Remember a broken image so the UI can fall back
 export function markImageFailed(url: string): void {
   failed.add(url);
   images.delete(url);

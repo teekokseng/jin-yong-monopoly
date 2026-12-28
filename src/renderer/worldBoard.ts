@@ -1,6 +1,7 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
 import { soundEngine } from "../audio/soundEngine.ts";
+import { inlineForkUrl } from "../inlineAssets.ts";
 import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, ownerFlagUrl, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
@@ -86,7 +87,6 @@ export class WorldBoard {
   constructor() {
     const monkPos = nodeWorld("M18");
     this.monk = this.makeActor("monk", "saodiseng", monkPos.x, monkPos.y, "M18");
-    void this.assets.loadAll().catch(() => undefined);
   }
 
   // Build a foot-anchored animator bound to the shared sprite sheets
@@ -582,7 +582,7 @@ export class WorldBoard {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(pulse, pulse);
-      const arrow = getImage("/assets-webp/ui/signifiers/fork-arrow-" + dir + ".webp") ?? getImage(forkArrowUrl(this.forkHover === next));
+      const arrow = getImage(inlineForkUrl(dir)) ?? getImage(forkArrowUrl(this.forkHover === next));
       if (arrow) ctx.drawImage(arrow, -28, -28, 56, 56);
       ctx.restore();
     }
