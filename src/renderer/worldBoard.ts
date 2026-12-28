@@ -5,6 +5,7 @@ import {
   dustStripUrl,
   forkArrowUrl,
   getBuilding,
+  getGuojingSheet,
   getImage,
   getItemIcon,
   getSaodiseng,
@@ -48,7 +49,10 @@ interface ActorDraw {
   rig: SpriteMotionState;
   animator: CharacterAnimator;
   nodeId: string;
+  faceDx: number;
 }
+
+type GuojingPose = "idle" | "happy" | "shocked" | "dizzy";
 
 // Map a node type onto its painted road marker
 function markerKind(type: string, nodeId: string): string {
@@ -99,6 +103,8 @@ export class WorldBoard {
   forkHover: string | null = null;
   assets = new AnimationAssets("/assets/");
   coins = new YuanbaoShowerSystem(this.assets);
+  guojingPose: GuojingPose = "idle";
+  guojingPoseMs = 0;
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -116,7 +122,7 @@ export class WorldBoard {
       assets: this.assets,
       seed: id.length * 97 + nodeId.length,
     });
-    return { id, heroId, rig: makeMotion(x, y), animator, nodeId };
+    return { id, heroId, rig: makeMotion(x, y), animator, nodeId, faceDx: -1 };
   }
 
   // Copy animator pose onto the camera-facing rig
@@ -162,6 +168,8 @@ export class WorldBoard {
           });
           prevId = fromId;
           fromId = toId;
+          const hopDx = nodeWorld(toId).x - nodeWorld(prevId).x;
+          if (Math.abs(hopDx) > 1.5) actor.faceDx = hopDx;
         }
       } else if (events.some((event) => event.type === "WARP_TRAP" && event.playerId === player.id)) {
         actor.animator.warpTrap(dest);
@@ -205,6 +213,30 @@ export class WorldBoard {
       }
       if (event.type === "WARP_TRAP") this.fx.shake = 0.14;
       if (event.type === "TILE_HOP") this.fx.dust.push({ x: pos.x, y: pos.y, age: 0 });
+      this.noteGuojingReaction(state, event);
+    }
+  }
+
+  // Flash 郭靖's comic pose for the review slice and live events
+  flashGuojingReaction(pose: GuojingPose, durationMs = 1200): void {
+    this.guojingPose = pose;
+    this.guojingPoseMs = durationMs;
+  }
+
+  // Map a gameplay beat onto 郭靖's happy, shocked, or dizzy cell
+  noteGuojingReaction(state: GameState, event: GameEvent): void {
+    const guojing = state.players.find((seat) => seat.heroId === "guojing");
+    if (!guojing) return;
+    const mine = event.playerId === undefined || event.playerId === guojing.id;
+    if (!mine && event.type !== "chest_good" && event.type !== "minigame_win") return;
+    if (event.type === "buy_land" || event.type === "upgrade_build" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "heaven_reward" || event.type === "chest_good" || event.type === "heaven_enter" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) > 0 && event.playerId === guojing.id)) {
+      this.flashGuojingReaction("happy");
+    }
+    if (event.type === "pay_toll" || event.type === "WARP_TRAP" || event.type === "valley_fine" || event.type === "wine" || event.type === "chest_curse" || event.type === "bomb_boom" || event.type === "debuff_trigger" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) < 0 && event.playerId === guojing.id)) {
+      this.flashGuojingReaction("shocked");
+    }
+    if (event.type === "ROADBLOCK_BONK" || event.type === "sleep_skip" || event.type === "bomb_pass" || guojing.sleepTurns > 0) {
+      this.flashGuojingReaction("dizzy");
     }
   }
 
@@ -236,6 +268,10 @@ export class WorldBoard {
     this.monk.animator.update(dtMs, mult);
     this.syncRig(this.monk);
     this.coins.update(dtMs, mult);
+    if (this.guojingPoseMs > 0) {
+      this.guojingPoseMs = Math.max(0, this.guojingPoseMs - dtMs * mult);
+      if (this.guojingPoseMs === 0) this.guojingPose = "idle";
+    }
     this.tickFx(dt);
     this.tickCamera(state, dt, viewW, viewH);
   }
@@ -443,8 +479,10 @@ export class WorldBoard {
 
   // Draw one foot-anchored standee with shadow and status overlays
   drawActor(ctx: CanvasRenderingContext2D, actor: ActorDraw, state: GameState, monk: boolean): void {
-    const img = monk ? getSaodiseng() : getStandee(actor.heroId as HeroId);
+    const useSheet = !monk && actor.heroId === "guojing" && getGuojingSheet();
+    const img = monk ? getSaodiseng() : useSheet ? null : getStandee(actor.heroId as HeroId);
     actor.animator.draw(ctx, img ?? undefined);
+    if (useSheet) this.drawGuojingSheet(ctx, actor, state);
     const rig = actor.rig;
     if (monk) {
       ctx.strokeStyle = "rgba(242,184,48,0.55)";
@@ -456,6 +494,30 @@ export class WorldBoard {
     const player = state.players[Number(actor.id)];
     if (!player) return;
     this.drawStatus(ctx, player, rig);
+  }
+
+  // Draw 郭靖 from the 4×2 spritesheet with left-facing walk cells
+  drawGuojingSheet(ctx: CanvasRenderingContext2D, actor: ActorDraw, state: GameState): void {
+    const sheet = getGuojingSheet();
+    if (!sheet) return;
+    const player = state.players[Number(actor.id)];
+    const walking = actor.animator.busy;
+    const row = walking ? 0 : 1;
+    let col = 0;
+    if (walking) col = Math.floor(this.time * 9) % 4;
+    else if (this.guojingPose === "happy") col = 1;
+    else if (this.guojingPose === "shocked") col = 2;
+    else if (this.guojingPose === "dizzy" || (player && player.sleepTurns > 0) || actor.animator.isDizzy) col = 3;
+    const size = 78;
+    const flip = actor.faceDx > 0 ? -1 : 1;
+    const rig = actor.rig;
+    ctx.save();
+    ctx.translate(rig.x + actor.animator.crowd.x, rig.y + actor.animator.crowd.y - rig.jumpZ);
+    ctx.rotate(rig.rotation);
+    ctx.scale(rig.scaleX * flip, rig.scaleY);
+    ctx.globalAlpha = rig.alpha;
+    ctx.drawImage(sheet, col * 256, row * 256, 256, 256, -size * 0.5, -size * 0.96, size, size);
+    ctx.restore();
   }
 
   // Translucent 左右互搏 twin trailing the hero

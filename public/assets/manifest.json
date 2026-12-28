@@ -3,7 +3,7 @@
   "project": "jinyong-monopoly",
   "generated": "2026-12-28T05:13:27.519508+00:00",
   "totalAssets": 99,
-  "totalBytes": 3742302,
+  "totalBytes": 3824596,
   "totalKB": 3654.6,
   "canonicalItemsDir": "ui/items",
   "assets": {
@@ -699,6 +699,11 @@
       "height": 900,
       "mode": "RGB",
       "bytes": 320568
+    },
+    "heroes/guojing-spritesheet.webp": {
+      "w": 1024,
+      "h": 512,
+      "bytes": 82294
     }
   },
   "categories": {
@@ -1407,5 +1412,30 @@
         "bytes": 6270
       }
     ]
+  },
+  "spriteSheets": {
+    "guojing": {
+      "path": "heroes/guojing-spritesheet.webp",
+      "cellW": 256,
+      "cellH": 256,
+      "cols": 4,
+      "rows": {
+        "walk": 0,
+        "reactions": 1
+      },
+      "reactionCols": {
+        "idle": 0,
+        "happy": 1,
+        "shocked": 2,
+        "dizzy": 3
+      },
+      "walkFps": 9,
+      "defaultFacing": "left",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.96
+      },
+      "flipXForRight": true
+    }
   }
 }

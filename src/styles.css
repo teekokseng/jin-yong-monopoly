@@ -193,7 +193,10 @@ button { cursor: pointer; }
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+  max-width: 720px;
   z-index: 4;
 }
 .demo-pills button {

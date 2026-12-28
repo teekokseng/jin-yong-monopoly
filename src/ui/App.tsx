@@ -61,7 +61,7 @@ export function App() {
             seed,
             mode,
             dongfangUnlocked: unlocked,
-            players: draft.map((seat) => ({ heroId: seat.heroId, isAI: seat.isAI })),
+            players: draft.map((seat, index) => ({ heroId: index === 0 ? "guojing" : seat.heroId, isAI: seat.isAI })),
           });
           const started = startMatch(created).state;
           const bag = started.players[0]!;
@@ -385,16 +385,34 @@ function GameScreen({
       </div>
 
       <div className="demo-pills">
-        <button onClick={() => setDemo("chest")}>试看宝箱</button>
-        <button onClick={() => setDemo("mini")}>试看小游戏</button>
         <button
           onClick={() => {
+            boardRef.current.flashGuojingReaction("happy");
+            setDemo("chest");
+          }}
+        >
+          试看宝箱
+        </button>
+        <button
+          onClick={() => {
+            boardRef.current.flashGuojingReaction("happy");
+            setDemo("mini");
+          }}
+        >
+          试看小游戏
+        </button>
+        <button
+          onClick={() => {
+            boardRef.current.flashGuojingReaction("shocked");
             setCutin({ heroId: player.heroId, title: "神雕掠阵！" });
             window.setTimeout(() => setCutin(null), speed === 2 ? 450 : 800);
           }}
         >
           试看技能
         </button>
+        <button onClick={() => boardRef.current.flashGuojingReaction("happy")}>试看喜</button>
+        <button onClick={() => boardRef.current.flashGuojingReaction("shocked")}>试看惊</button>
+        <button onClick={() => boardRef.current.flashGuojingReaction("dizzy")}>试看晕</button>
       </div>
 
       {state.players.map((seat, index) => (

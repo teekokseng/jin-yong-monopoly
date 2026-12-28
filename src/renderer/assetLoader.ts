@@ -159,6 +159,11 @@ export function saodisengUrl(): string {
   return "/assets/npcs/saodiseng.webp";
 }
 
+// 郭靖 walk and reaction spritesheet
+export function guojingSheetUrl(): string {
+  return "/assets/heroes/guojing-spritesheet.webp";
+}
+
 // Canonical named 秘籍 icon from the audited UI pack
 export function itemUrl(itemId: ItemId): string {
   return "/assets/ui/items/" + itemId + ".webp";
@@ -294,6 +299,7 @@ export function preloadAssets(): Promise<void> {
     ...BOARD_FILES.map((file) => "/assets/board/" + file),
     ...ANIM_FILES.map((file) => "/assets/animations/" + file),
     ...HERO_IDS.flatMap((id) => [standeeUrl(id), portraitUrl(id)]),
+    guojingSheetUrl(),
     "/assets/buildings/lv1_inn.webp",
     "/assets/buildings/lv2_dojo.webp",
     "/assets/buildings/lv3_bank.webp",
@@ -340,6 +346,11 @@ export function getWorldMap(): HTMLImageElement | null {
 
 export function getSaodiseng(): HTMLImageElement | null {
   return getImage(saodisengUrl());
+}
+
+// Decoded 郭靖 spritesheet, or null while it is still loading
+export function getGuojingSheet(): HTMLImageElement | null {
+  return getImage(guojingSheetUrl());
 }
 
 export function getItemIcon(itemId: ItemId): HTMLImageElement | null {
