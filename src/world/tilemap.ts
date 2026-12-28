@@ -40,11 +40,16 @@ const MAIN_TILE: Record<string, number> = {
   M16: 20,
 };
 
+// JSON tiles that land off the golden road are nudged onto the nearest stone
+const ROAD_SNAP: Record<string, { x: number; y: number }> = {
+  M7: { x: 557, y: 103 },
+};
+
 // Inner graph nodes stand on nearby street stones, never in the arch or willows
 const INNER_POINT: Record<string, { x: number; y: number }> = {
   M17: { x: 698, y: 357 },
-  M18: { x: 614, y: 316 },
-  M19: { x: 578, y: 253 },
+  M18: { x: 592, y: 391 },
+  M19: { x: 596, y: 231 },
   M20: { x: 698, y: 247 },
   M21: { x: 746, y: 348 },
   M22: { x: 702, y: 292 },
@@ -83,6 +88,8 @@ function loopNode(id: number): PaintedNode {
 
 // Game node id mapped onto the hand-painted 襄阳 stepping tiles
 function paintedPoint(nodeId: string): { x: number; y: number } {
+  const snap = ROAD_SNAP[nodeId];
+  if (snap) return { x: snap.x, y: snap.y };
   const tile = MAIN_TILE[nodeId];
   if (tile !== undefined) {
     const node = loopNode(tile);

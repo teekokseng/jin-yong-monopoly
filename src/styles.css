@@ -307,7 +307,27 @@ button { cursor: pointer; }
   font-weight: 800;
   text-align: center;
 }
-.fork-pill { top: 52px; }
+.fork-pill {
+  top: 58px;
+  font-size: 22px;
+  background: #7a1212;
+  color: #fff4d2;
+  border: 3px solid #f2b830;
+  box-shadow: 0 4px 0 rgba(43, 30, 23, 0.35);
+}
+.fork-arrow-btn {
+  position: fixed;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  animation: forkpulse 0.7s ease-in-out infinite;
+  z-index: 9;
+}
+.fork-arrow-btn img { width: 100%; height: 100%; display: block; pointer-events: none; }
+@keyframes forkpulse { 50% { transform: translate(-50%, -50%) scale(1.16); } }
 .dice-callout, .rent-toast, .action-card {
   position: fixed;
   left: 50%;

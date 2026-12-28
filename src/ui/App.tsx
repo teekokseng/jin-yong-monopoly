@@ -14,7 +14,6 @@ import {
   chestOpenUrl,
   deedScrollUrl,
   heroPlinthUrl,
-  jadeRibbonUrl,
   medallionFrameUrl,
   portraitUrl,
   preloadAssets,
@@ -23,7 +22,6 @@ import {
   titleBgUrl,
   titlePlaqueUrl,
   waxSealUrl,
-  weaknessStampUrl,
 } from "../renderer/assetLoader.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
 import { ItemGlyph, StandeeArt } from "./portraits.tsx";
@@ -215,8 +213,8 @@ function TitleScreen({
           <div className="speech">{hero.banter[0]}</div>
           <StandeeArt heroId={focus} className="spotlight-standee" />
           <img className="plinth" src={heroPlinthUrl()} alt="" />
-          <div className="jade-ribbon" style={{ backgroundImage: "url(" + jadeRibbonUrl() + ")" }}>{hero.buffName} · {hero.buffText}</div>
-          <div className="orange-stamp" style={{ backgroundImage: "url(" + weaknessStampUrl() + ")" }}>{hero.debuffName} · {hero.debuffText}</div>
+          <div className="jade-ribbon">{hero.buffName} · {hero.buffText}</div>
+          <div className="orange-stamp">{hero.debuffName} · {hero.debuffText}</div>
         </div>
       </div>
       <button className="start-game" onClick={startMatchNow}>
@@ -466,7 +464,7 @@ function GameScreen({
         if (state.phase === "AWAITING_PASS_BANK") dispatch({ type: "PASS_BANK", mode: "SKIP" });
         if (state.phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
       }
-      if (actionReady && state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
+      if (humanTurn && actionReady && state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
         const pick = arrowPick(state, event.key);
         if (pick) dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: pick });
       }
@@ -478,6 +476,7 @@ function GameScreen({
   // Roll after the dice callout; the board walk starts once the number is shown
   function roll(steps?: number) {
     if (!canRoll && steps === undefined) return;
+    soundEngine.unlock();
     soundEngine.play("dice_roll");
     setDicePick(false);
     dispatch({ type: "ROLL_DICE", cheatSteps: steps });
@@ -632,6 +631,16 @@ function GameScreen({
         <div className="status-pill fork-pill">请选择前进方向！</div>
       ) : null}
 
+      {state.phase === "AWAITING_DIRECTION" && humanTurn && actionReady && state.pending?.kind === "direction" ? (
+        <ForkArrowButtons
+          board={boardRef.current}
+          canvas={canvasRef.current}
+          fromId={state.players[state.currentPlayer]!.nodeId}
+          choices={state.pending.choices}
+          onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
+        />
+      ) : null}
+
       {(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" ? (
         <div className="chest-stage">
           {[0, 1, 2].map((index) => (
@@ -724,27 +733,130 @@ function turnStatus(
   return "【轮到 " + player.name + " 行动】";
 }
 
+// Signed silver delta for an outcome toast
+function silverDelta(amount: number | undefined): string {
+  if (amount === undefined) return "";
+  return (amount > 0 ? "+" : "") + amount + " 两";
+}
+
 // Clear outcome line for silver, property, chest, and rent beats
 function outcomeToast(state: GameState, events: GameEvent[]): string {
-  const toll = events.find((event) => event.type === "pay_toll" || event.type === "reverse_rent");
+  const toll = events.find((event) => event.type === "pay_toll");
   if (toll) {
     const owner = state.properties.find((prop) => prop.nodeId === toll.nodeId);
     const ownerName = owner && owner.owner !== null ? state.players[owner.owner]?.name ?? "对手" : "对手";
     const tile = toll.nodeId ? nodeById(toll.nodeId).name : "地产";
-    const who = toll.playerId !== undefined ? state.players[toll.playerId]?.name ?? "侠客" : "侠客";
-    return "路过" + ownerName + "的「" + tile + "」，" + who + "付过路费 " + (toll.amount ?? 0) + " 两";
+    return "路过" + ownerName + "的「" + tile + "」，付过路费 " + silverDelta(toll.amount ?? 0);
+  }
+  const reversed = events.find((event) => event.type === "reverse_rent");
+  if (reversed) {
+    const owner = state.properties.find((prop) => prop.nodeId === reversed.nodeId);
+    const ownerName = owner && owner.owner !== null ? state.players[owner.owner]?.name ?? "对手" : "对手";
+    return "斗转星移！" + ownerName + "反付过路费 " + silverDelta(Math.abs(reversed.amount ?? 0));
   }
   const buy = events.find((event) => event.type === "buy_land" || event.type === "upgrade_build");
   if (buy) {
     const who = buy.playerId !== undefined ? state.players[buy.playerId]?.name ?? "侠客" : "侠客";
     const tile = buy.nodeId ? nodeById(buy.nodeId).name : "地产";
-    return who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」 " + (buy.amount ?? 0) + " 两";
+    return who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」 " + silverDelta(buy.amount);
   }
-  const chest = events.find((event) => event.type === "chest_good" || event.type === "chest_curse" || event.type === "chest_item" || event.type === "valley_fine" || event.type === "wine" || event.type === "debuff_trigger" || event.type === "pass_start" || event.type === "collect_gold");
-  if (chest) return chest.message;
-  const cash = events.find((event) => event.amount && (event.type === "SILVER_TRANSFER" || event.type === "heaven_reward"));
-  if (cash) return cash.message;
+  const noted = events.find((event) =>
+    event.type === "chest_good" ||
+    event.type === "chest_curse" ||
+    event.type === "valley_fine" ||
+    event.type === "valley_enter" ||
+    event.type === "heaven_enter" ||
+    event.type === "heaven_reward" ||
+    event.type === "wine" ||
+    event.type === "debuff_trigger" ||
+    event.type === "pass_start" ||
+    event.type === "collect_gold" ||
+    event.type === "steal" ||
+    event.type === "gift" ||
+    event.type === "equalize" ||
+    event.type === "interest" ||
+    event.type === "bomb_boom" ||
+    event.type === "bank_deposit" ||
+    event.type === "bank_withdraw" ||
+    event.type === "shop_buy" ||
+    event.type === "shop_sell" ||
+    (event.type === "cheat_unlock" && event.amount !== undefined),
+  );
+  if (noted) {
+    if (noted.amount !== undefined && !noted.message.includes("两")) return noted.message + " " + silverDelta(noted.amount);
+    return noted.message;
+  }
+  const cash = events.find((event) => event.amount && event.type === "SILVER_TRANSFER");
+  if (cash) return cash.message + (cash.message.includes("两") ? "" : " " + silverDelta(cash.amount));
   return "";
+}
+
+// Pulsing fork arrows pinned over the road branches
+function ForkArrowButtons({
+  board,
+  canvas,
+  fromId,
+  choices,
+  onPick,
+}: {
+  board: WorldBoard;
+  canvas: HTMLCanvasElement | null;
+  fromId: string;
+  choices: string[];
+  onPick: (nextNodeId: string) => void;
+}) {
+  const [spots, setSpots] = useState<{ id: string; x: number; y: number; dir: string }[]>([]);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const from = nodeWorld(fromId);
+        const next = choices.map((id) => {
+          const to = nodeWorld(id);
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const screen = board.worldToScreen(from.x + (dx / len) * 58, from.y + (dy / len) * 58, rect.width, rect.height);
+          const dir = Math.abs(dx) > Math.abs(dy) ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "down" : "up";
+          return { id, x: rect.left + screen.x, y: rect.top + screen.y, dir };
+        });
+        setSpots((prev) => (sameSpots(prev, next) ? prev : next));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [board, canvas, fromId, choices]);
+
+  return (
+    <>
+      {spots.map((spot) => (
+        <button
+          key={spot.id}
+          type="button"
+          className="fork-arrow-btn"
+          style={{ left: spot.x, top: spot.y }}
+          aria-label="向这个方向前进"
+          onClick={() => onPick(spot.id)}
+        >
+          <img src={"/assets-webp/ui/signifiers/fork-arrow-" + spot.dir + ".webp"} alt="" />
+        </button>
+      ))}
+    </>
+  );
+}
+
+// True when fork arrow screen spots have not moved
+function sameSpots(
+  prev: { id: string; x: number; y: number; dir: string }[],
+  next: { id: string; x: number; y: number; dir: string }[],
+): boolean {
+  if (prev.length !== next.length) return false;
+  return prev.every((spot, index) => {
+    const other = next[index]!;
+    return spot.id === other.id && spot.dir === other.dir && Math.abs(spot.x - other.x) < 0.5 && Math.abs(spot.y - other.y) < 0.5;
+  });
 }
 
 // Rent a rival would pay after this lot reaches the offered level

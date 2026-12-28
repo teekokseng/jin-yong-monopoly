@@ -793,6 +793,14 @@ export class WorldBoard {
     return null;
   }
 
+  // Project a world point onto the current camera view
+  worldToScreen(wx: number, wy: number, viewW: number, viewH: number): { x: number; y: number } {
+    return {
+      x: (wx - this.camera.x) * this.camera.scale + viewW / 2,
+      y: (wy - this.camera.y) * this.camera.scale + viewH / 2,
+    };
+  }
+
   // Convert a canvas click into world coordinates
   screenToWorld(sx: number, sy: number, viewW: number, viewH: number): { x: number; y: number } {
     return {
