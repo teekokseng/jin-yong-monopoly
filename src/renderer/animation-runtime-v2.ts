@@ -84,8 +84,8 @@ export const ANIM = {
   speedFast: 1.85,
   anchor: { x: 0.5, y: 0.92 },
   hop: {
-    durationMs: 240,
-    briskDurationMs: 190,
+    durationMs: 280,
+    briskDurationMs: 280,
     briskSteps: 5,
     apex: 34,
     anticipationEnd: 0.14,

@@ -1,8 +1,7 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
-import { hopDistance } from "../engine/graph.ts";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { WORLD_H, WORLD_W, nodeWorld, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
+import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
   forkArrowUrl,
@@ -80,6 +79,9 @@ export class WorldBoard {
   landPopup = "";
   landPopupMs = 0;
   hopPreview: string[] = [];
+  followSeat = 0;
+  walkLeft = 0;
+  showTurnMark = false;
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -130,11 +132,12 @@ export class WorldBoard {
       actor.animator.cloneSplit = player.cloneTurns > 0;
       const hops = events.filter((event) => event.type === "TILE_HOP" && event.playerId === player.id);
       if (hops.length > 0) {
-        if (player.id === state.currentPlayer) {
+        if (player.id === this.followSeat) {
           this.hopPreview = hops.map((hop) => hop.nodeId ?? player.nodeId);
         }
         let fromId = actor.nodeId;
         let prevId: string | null = null;
+        if (player.id === this.followSeat) this.walkLeft = hops.length;
         for (let i = 0; i < hops.length; i++) {
           const toId = hops[i]!.nodeId ?? player.nodeId;
           const nextId = hops[i + 1]?.nodeId;
@@ -147,6 +150,7 @@ export class WorldBoard {
             onLand: () => {
               soundEngine.play("step_hop");
               this.fx.dust.push({ x: landAt.x, y: landAt.y, age: 0 });
+              if (player.id === this.followSeat) this.walkLeft = Math.max(0, this.walkLeft - 1);
             },
           });
           prevId = fromId;
@@ -299,7 +303,16 @@ export class WorldBoard {
     this.tickFx(dt);
     const walker = this.actors.get(String(state.currentPlayer));
     if (!walker?.animator.busy) this.hopPreview = [];
-    this.tickCamera(state, dt, viewW, viewH);
+    if (!this.isAnimating()) this.walkLeft = 0;
+    this.tickCamera(state, raw, viewW, viewH);
+  }
+
+  // True while any hero is still hopping, warping, or waiting on a queued step
+  isAnimating(): boolean {
+    for (const actor of this.actors.values()) {
+      if (actor.animator.busy) return true;
+    }
+    return this.monk.animator.busy;
   }
 
   // Age pops, coins, dust, and screen shake
@@ -334,7 +347,7 @@ export class WorldBoard {
 
   // Follow the active hero and clamp the window to the town
   tickCamera(state: GameState, dt: number, viewW: number, viewH: number): void {
-    const actor = this.actors.get(String(state.currentPlayer));
+    const actor = this.actors.get(String(this.followSeat)) ?? this.actors.get(String(state.currentPlayer));
     const tx = this.camera.overview ? WORLD_W / 2 : (actor?.rig.x ?? WORLD_W / 2);
     const ty = this.camera.overview ? WORLD_H / 2 : (actor?.rig.y ?? WORLD_H / 2);
     tickFollowCamera(this.camera, tx, ty, viewW, viewH, dt);
@@ -370,6 +383,7 @@ export class WorldBoard {
   drawTown(ctx: CanvasRenderingContext2D, state: GameState): void {
     const map = getWorldMap() ?? getImage(xiangyangMapUrl());
     if (map) ctx.drawImage(map, 0, 0, WORLD_W, WORLD_H);
+    this.drawStreetPads(ctx);
     this.drawStepOverlays(ctx, state);
     for (const prop of state.properties) {
       if (prop.owner === null) continue;
@@ -382,9 +396,26 @@ export class WorldBoard {
     }
   }
 
-  // Golden pulse on the landing tile and reachable dice-step previews
+  // Golden pads on inner street stones so shortcut tiles stay visible
+  drawStreetPads(ctx: CanvasRenderingContext2D): void {
+    for (const node of MAP_V2) {
+      if (!isInnerStreet(node.id)) continue;
+      const pos = nodeWorld(node.id);
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 214, 96, 0.92)";
+      ctx.strokeStyle = "#8a5a12";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(pos.x, pos.y + 1, 13, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Golden pulse, numbered path, turn pointer, and remaining-step badge
   drawStepOverlays(ctx: CanvasRenderingContext2D, state: GameState): void {
-    const active = state.players[state.currentPlayer];
+    const active = state.players[this.followSeat] ?? state.players[state.currentPlayer];
     if (!active) return;
     const actor = this.actors.get(String(active.id));
     const pulse = 0.45 + 0.35 * Math.sin(this.time * 5);
@@ -393,28 +424,58 @@ export class WorldBoard {
     ctx.strokeStyle = "rgba(255, 213, 79, " + pulse + ")";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(land.x, land.y + 2, 16, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(land.x, land.y + 2, 18, 10, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    const previewIds = new Set(this.hopPreview);
-    const reach = Math.max(state.remainingSteps, 0);
-    if (previewIds.size === 0 && reach > 0) {
-      for (const node of MAP_V2) {
-        if (node.zone !== active.zone) continue;
-        const dist = hopDistance(active.nodeId, node.id);
-        if (dist > 0 && dist <= reach) previewIds.add(node.id);
-      }
-    }
-    for (const nodeId of previewIds) {
-      const pos = nodeWorld(nodeId);
+    if (this.showTurnMark && actor && !actor.animator.busy) {
+      const bob = 6 * Math.sin(this.time * 6);
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 243, 176, 0.55)";
+      ctx.fillStyle = "#F2B830";
+      ctx.strokeStyle = "#2B1E17";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + 2, 12, 7, 0, 0, Math.PI * 2);
+      ctx.moveTo(land.x, land.y - 78 + bob);
+      ctx.lineTo(land.x - 12, land.y - 98 + bob);
+      ctx.lineTo(land.x + 12, land.y - 98 + bob);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
+    if (this.walkLeft > 0 && actor) {
+      const label = "剩 " + this.walkLeft + " 步";
+      ctx.save();
+      ctx.font = wuxiaFont(16);
+      ctx.textAlign = "center";
+      const w = ctx.measureText(label).width + 16;
+      const y = actor.rig.y - actor.rig.jumpZ - 92;
+      ctx.fillStyle = "#FFF8D6";
+      ctx.strokeStyle = "#2B1E17";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(actor.rig.x - w / 2, y - 16, w, 22, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#2B1E17";
+      ctx.fillText(label, actor.rig.x, y);
+      ctx.restore();
+    }
+    this.hopPreview.forEach((nodeId, index) => {
+      const pos = nodeWorld(nodeId);
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 213, 79, 0.88)";
+      ctx.strokeStyle = "#7a4a12";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(pos.x, pos.y + 2, 14, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#2B1E17";
+      ctx.font = wuxiaFont(14);
+      ctx.textAlign = "center";
+      ctx.fillText(String(index + 1), pos.x, pos.y - 10);
+      ctx.restore();
+    });
   }
 
   // Owner clan flag and level stars at the painted building anchor

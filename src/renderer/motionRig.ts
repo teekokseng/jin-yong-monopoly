@@ -73,7 +73,7 @@ export function quadBezier(a: number, c: number, b: number, t: number): number {
   return u * u * a + 2 * u * t * c + t * t * b;
 }
 
-// Build a 240ms hop, tightened to 190ms on long rolls
+// Build a 280ms hop so each tile step stays readable at 1×
 export function makeHop(fromX: number, fromY: number, toX: number, toY: number, remaining: number, fly: boolean, boost: boolean): HopJob {
   const midX = (fromX + toX) / 2;
   const midY = (fromY + toY) / 2;
@@ -87,7 +87,7 @@ export function makeHop(fromX: number, fromY: number, toX: number, toY: number, 
     ctrlX: midX - dy * 0.14,
     ctrlY: midY + dx * 0.14,
     elapsed: 0,
-    duration: remaining >= 5 ? 0.19 : 0.24,
+    duration: 0.28,
     fly,
     boost,
   };

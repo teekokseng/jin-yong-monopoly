@@ -9,19 +9,19 @@ export interface FollowCamera {
   dragY: number;
 }
 
-// Fresh follow camera parked on the opening tile
+// Fresh follow camera parked on the opening tile at the play zoom
 export function makeFollowCamera(targetX: number, targetY: number): FollowCamera {
-  return { x: targetX, y: targetY, scale: 1, overview: false, dragX: 0, dragY: 0 };
+  return { x: targetX, y: targetY, scale: MAP_ZOOM, overview: false, dragX: 0, dragY: 0 };
 }
 
-// Zoomed-in follow scale that still covers the viewport with painted map
+// Play zoom stays near 1.2×; panorama uses the cover scale so the whole town fits
 export function cartoonScale(viewW: number, viewH: number, overview: boolean): number {
   const fill = Math.max(viewW / WORLD_W, viewH / WORLD_H);
   if (overview) return fill;
   return Math.max(MAP_ZOOM, fill);
 }
 
-// Critically damped follow, then clamp so the viewport never leaves the town
+// Ease the camera toward the hero, ignoring small moves inside the center deadzone
 export function tickFollowCamera(
   camera: FollowCamera,
   targetX: number,
@@ -31,11 +31,18 @@ export function tickFollowCamera(
   dt: number,
 ): void {
   camera.scale = cartoonScale(viewW, viewH, camera.overview);
-  const alpha = 1 - Math.exp(-10 * dt);
   const wantX = targetX + camera.dragX;
   const wantY = targetY + camera.dragY;
-  camera.x += (wantX - camera.x) * alpha;
-  camera.y += (wantY - camera.y) * alpha;
+  const dx = wantX - camera.x;
+  const dy = wantY - camera.y;
+  const dist = Math.hypot(dx, dy);
+  const dead = camera.overview ? 0 : 42 / camera.scale;
+  if (dist > dead) {
+    const alpha = 1 - Math.exp(-5 * dt);
+    const pull = (dist - dead) / dist;
+    camera.x += dx * pull * alpha;
+    camera.y += dy * pull * alpha;
+  }
   clampCamera(camera, viewW, viewH);
 }
 
@@ -49,6 +56,8 @@ export function clampCamera(camera: FollowCamera, viewW: number, viewH: number):
   const maxY = WORLD_H - halfH;
   camera.x = maxX < minX ? WORLD_W / 2 : clamp(camera.x, minX, maxX);
   camera.y = maxY < minY ? WORLD_H / 2 : clamp(camera.y, minY, maxY);
+  camera.x = clamp(camera.x, 0, WORLD_W);
+  camera.y = clamp(camera.y, 0, WORLD_H);
 }
 
 // Top-left of the camera window in world pixels

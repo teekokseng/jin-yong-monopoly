@@ -497,6 +497,14 @@ function settleBankruptcy(state: GameState, events: GameEvent[]): void {
       emit(state, events, "bankrupt", player.name + "囊中羞涩，退出江湖。", { playerId: player.id });
     }
   }
+  const rich = state.players.find((player) => player.alive && player.cash + player.bank >= 15000);
+  if (rich) {
+    state.phase = "GAME_OVER";
+    state.winnerIds = [rich.id];
+    state.pending = null;
+    emit(state, events, "game_over", rich.name + "攒够一万五千两，一统江湖。");
+    return;
+  }
   const living = state.players.filter((player) => player.alive);
   if (living.length <= 1) {
     state.phase = "GAME_OVER";

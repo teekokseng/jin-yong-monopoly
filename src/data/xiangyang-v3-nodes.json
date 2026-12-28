@@ -3,7 +3,7 @@
   "width": 1280,
   "height": 720,
   "camera": {
-    "zoom": 1.65,
+    "zoom": 1.2,
     "clampToMapBounds": true,
     "followActiveHero": true,
     "lerpSpeed": 0.12

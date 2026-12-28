@@ -3,8 +3,10 @@ import { soundEngine } from "../audio/soundEngine.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { nodeById } from "../data/mapV2.ts";
+import { computeToll, propertyAt } from "../engine/characters.ts";
+import { nodeWorld } from "../world/tilemap.ts";
 import { applyCommand, chooseAiCommand, createGame, normalizeCheat, startMatch } from "../engine/index.ts";
-import type { GameCommand, GameEvent, GameMode, GameState, HeroId, ItemId } from "../engine/types.ts";
+import type { GameCommand, GameEvent, GameMode, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
 import { playArcade } from "../minigames/arcade.ts";
 import {
   chestClosedUrl,
@@ -60,13 +62,6 @@ export function App() {
             players: draft.map((seat, index) => ({ heroId: index === 0 ? "guojing" : seat.heroId, isAI: seat.isAI })),
           });
           const started = startMatch(created).state;
-          const bag = started.players[0]!;
-          const showcase: ItemId[] = ["control_dice", "fly_cloud", "roadblock", "sleep_spell"];
-          for (const itemId of showcase) {
-            if (bag.items.length >= 4) break;
-            if (!bag.items.includes(itemId)) bag.items.push(itemId);
-          }
-          seedReviewTown(started);
           setState(started);
           setScreen("game");
         }}
@@ -99,7 +94,7 @@ function TitleScreen({
 }) {
   const roster = HEROES.filter((hero) => !hero.hidden || unlocked);
   const [focus, setFocus] = useState<HeroId>("guojing");
-  const [mode, setMode] = useState<GameMode>("quick");
+  const [mode, setMode] = useState<GameMode>("bankruptcy");
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
   const [note, setNote] = useState(unlocked ? "东方不败已出山。" : "赢下一局，或输入葵花宝典，可请出东方不败。");
@@ -196,8 +191,9 @@ function TitleScreen({
                 {index + 1}P {seat.isAI ? "电脑" : "玩家"} · {heroById(seat.heroId).name}
               </button>
             ))}
+            <span className="seat-pill on">1P vs 3 AI</span>
             <button className={"seat-pill" + (mode === "bankruptcy" ? " on" : "")} onClick={() => setMode("bankruptcy")}>
-              经典破产
+              目标 15,000两
             </button>
             <button className={"seat-pill" + (mode === "quick" ? " on" : "")} onClick={() => setMode("quick")}>
               30回合速战
@@ -212,9 +208,8 @@ function TitleScreen({
           <div className="orange-stamp" style={{ backgroundImage: "url(" + weaknessStampUrl() + ")" }}>{hero.debuffName} · {hero.debuffText}</div>
         </div>
       </div>
-      <button className="start-seal" style={{ backgroundImage: "url(" + startSealUrl() + ")" }} onClick={startMatchNow}>
-        <b>踏入江湖</b>
-        <small>Start · Enter</small>
+      <button className="start-game" onClick={startMatchNow}>
+        开始游戏
       </button>
     </div>
   );
@@ -238,6 +233,17 @@ function GameScreen({
   const stateRef = useRef(state);
   const [speed, setSpeed] = useState<1 | 2 | 3>(1);
   const [rolling, setRolling] = useState(false);
+  const [diceFace, setDiceFace] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [toast, setToast] = useState("");
+  const [overview, setOverview] = useState(false);
+  const [shownSeat, setShownSeat] = useState(0);
+  const pendingSync = useRef<{ state: GameState; events: GameEvent[] } | null>(null);
+  const diceTimer = useRef(0);
+  const holdTimer = useRef(0);
+  const toastLock = useRef(false);
+  const pendingToast = useRef("");
   const [targetItem, setTargetItem] = useState<ItemId | null>(null);
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
@@ -248,18 +254,43 @@ function GameScreen({
   const [dicePick, setDicePick] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
-  const player = state.players[state.currentPlayer]!;
-  const humanTurn = !player.isAI && state.phase !== "GAME_OVER";
+  const player = state.players[shownSeat] ?? state.players[state.currentPlayer]!;
+  const humanTurn = !state.players[state.currentPlayer]!.isAI && state.phase !== "GAME_OVER";
+  const presenting = busy || rolling || holding;
+  const canRoll = humanTurn && state.phase === "PRE_ROLL" && !presenting;
+  const actionReady = !presenting;
 
   stateRef.current = state;
   boardRef.current.speed = speed;
+  boardRef.current.camera.overview = overview;
+  boardRef.current.showTurnMark = canRoll;
+
+  // Hold the next turn so a rent toast stays readable
+  function holdFor(ms: number) {
+    window.clearTimeout(holdTimer.current);
+    setHolding(true);
+    holdTimer.current = window.setTimeout(() => setHolding(false), ms);
+  }
+
+  // Play queued hops after the dice callout, then release the turn
+  function playBoard(next: GameState, events: GameEvent[]) {
+    boardRef.current.sync(next, events);
+    setBusy(true);
+    const toll = events.find((event) => event.type === "pay_toll");
+    if (toll) {
+      const owner = next.properties.find((prop) => prop.nodeId === toll.nodeId);
+      const ownerName = owner && owner.owner !== null ? next.players[owner.owner]?.name ?? "对手" : "对手";
+      const tile = toll.nodeId ? nodeById(toll.nodeId).name : "地产";
+      pendingToast.current = "路过" + ownerName + "的「" + tile + "」 " + (toll.amount ?? 0) + "两！";
+    }
+  }
 
   // Dispatch a command, play juice, and keep React state in sync
-  function dispatch(cmd: GameCommand) {
+  function dispatch(cmd: GameCommand): boolean {
     let result = applyCommand(stateRef.current, cmd);
     if (result.events.some((event) => event.type === "reject")) {
       soundEngine.play("debuff_trigger");
-      return;
+      return false;
     }
     const opener = result.state.players[result.state.currentPlayer];
     if (
@@ -277,10 +308,29 @@ function GameScreen({
       }
     }
     for (const event of result.events) soundEngine.playEvent(event.type);
-    boardRef.current.sync(result.state, result.events);
+    const acting = stateRef.current.currentPlayer;
+    boardRef.current.followSeat = acting;
+    setShownSeat(acting);
+    const dice = result.events.find((event) => event.type === "dice_roll");
+    if (dice) {
+      setRolling(true);
+      setDiceFace(dice.amount ?? result.state.lastSteps);
+      setBusy(true);
+      pendingSync.current = { state: result.state, events: result.events };
+      window.clearTimeout(diceTimer.current);
+      diceTimer.current = window.setTimeout(() => {
+        const queued = pendingSync.current;
+        pendingSync.current = null;
+        setRolling(false);
+        if (queued) playBoard(queued.state, queued.events);
+      }, speed === 3 ? 280 : speed === 2 ? 420 : 700);
+    } else {
+      playBoard(result.state, result.events);
+    }
     maybeCutin(result.state, result.events);
     onState(result.state);
     if (result.state.phase === "GAME_OVER") onWin();
+    return true;
   }
 
   // 0.8s portrait cut-in for signature beats
@@ -298,15 +348,24 @@ function GameScreen({
     if (!canvas) return;
     const board = boardRef.current;
     board.sync(stateRef.current, []);
+    board.followSeat = stateRef.current.currentPlayer;
     let raf = 0;
     let last = performance.now();
+    let bufW = 0;
+    let bufH = 0;
     const loop = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
       const viewW = canvas.clientWidth;
       const viewH = canvas.clientHeight;
-      canvas.width = viewW * devicePixelRatio;
-      canvas.height = viewH * devicePixelRatio;
+      const nextW = Math.max(1, Math.floor(viewW * devicePixelRatio));
+      const nextH = Math.max(1, Math.floor(viewH * devicePixelRatio));
+      if (nextW !== bufW || nextH !== bufH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+        bufW = nextW;
+        bufH = nextH;
+      }
       const ctx = canvas.getContext("2d")!;
       ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
       board.tick(stateRef.current, dt, viewW, viewH);
@@ -318,18 +377,57 @@ function GameScreen({
   }, []);
 
   useEffect(() => {
-    if (state.phase === "GAME_OVER" || state.phase === "AWAITING_MINIGAME") return;
-    if (!player.isAI) return;
+    const timer = window.setInterval(() => {
+      const animating = boardRef.current.isAnimating() || pendingSync.current !== null;
+      setBusy((prev) => (prev === animating ? prev : animating));
+      if (!animating && !rolling && !pendingToast.current && !toastLock.current) {
+        setDiceFace(null);
+        const seat = stateRef.current.currentPlayer;
+        boardRef.current.followSeat = seat;
+        setShownSeat((prev) => (prev === seat ? prev : seat));
+      }
+      if (!animating && !rolling) {
+        if (pendingToast.current && !toastLock.current) {
+          toastLock.current = true;
+          setToast(pendingToast.current);
+          pendingToast.current = "";
+          const wait = Math.round(700 / speed);
+          holdFor(wait);
+          window.setTimeout(() => {
+            setToast("");
+            toastLock.current = false;
+          }, wait);
+        }
+      }
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, [rolling, speed]);
+
+  useEffect(() => {
+    if (state.phase === "GAME_OVER") return;
+    if (state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI) return;
+    if (!state.players[state.currentPlayer]!.isAI) return;
+    if (presenting) return;
     const timer = window.setTimeout(() => {
+      if (boardRef.current.isAnimating() || pendingSync.current) return;
       const cmd = chooseAiCommand(stateRef.current);
-      dispatch(cmd);
-    }, speed === 3 ? 110 : speed === 2 ? 180 : 360);
+      if (!dispatch(cmd)) {
+        const phase = stateRef.current.phase;
+        if (phase === "AWAITING_PASS_BANK") dispatch({ type: "PASS_BANK", mode: "SKIP" });
+        else if (phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
+        else if (phase === "AWAITING_LAND_CHOICE") dispatch({ type: "BUY_OR_UPGRADE", accept: false });
+        else if (phase === "AWAITING_DIRECTION" && stateRef.current.pending?.kind === "direction") {
+          dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: stateRef.current.pending.choices[0]! });
+        } else if (phase === "PRE_ROLL") dispatch({ type: "ROLL_DICE" });
+      }
+    }, speed === 3 ? 220 : speed === 2 ? 360 : 560);
     return () => window.clearTimeout(timer);
-  }, [state, speed]);
+  }, [state, speed, presenting]);
 
   useEffect(() => {
     const demoMini = demo === "mini";
-    if (!demoMini && (state.phase !== "AWAITING_MINIGAME" || state.pending?.kind !== "minigame")) return;
+    const humanMini = state.phase === "AWAITING_MINIGAME" && state.pending?.kind === "minigame" && !state.players[state.currentPlayer]!.isAI && actionReady;
+    if (!demoMini && !humanMini) return;
     const canvas = miniRef.current;
     if (!canvas) return;
     soundEngine.setMini(true);
@@ -343,16 +441,16 @@ function GameScreen({
       soundEngine.setMini(false);
       stop();
     };
-  }, [state.phase, state.turnSerial, demo]);
+  }, [state.phase, state.turnSerial, demo, actionReady]);
 
   useEffect(() => {
     // Keyboard: space rolls, M overview, C recenter, arrows pick forks, Esc skips
     function onKey(event: KeyboardEvent) {
-      if (event.key === " " && humanTurn && state.phase === "PRE_ROLL") {
+      if (event.key === " " && canRoll) {
         event.preventDefault();
         roll();
       }
-      if (event.key === "m" || event.key === "M") boardRef.current.camera.overview = !boardRef.current.camera.overview;
+      if (event.key === "m" || event.key === "M") setOverview((open) => !open);
       if (event.key === "c" || event.key === "C") {
         boardRef.current.camera.dragX = 0;
         boardRef.current.camera.dragY = 0;
@@ -361,20 +459,19 @@ function GameScreen({
         if (state.phase === "AWAITING_PASS_BANK") dispatch({ type: "PASS_BANK", mode: "SKIP" });
         if (state.phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
       }
-      if (state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
+      if (actionReady && state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
         const pick = arrowPick(state, event.key);
         if (pick) dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: pick });
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state, humanTurn]);
+  }, [state, humanTurn, canRoll, actionReady]);
 
-  // Roll with dice-cup shake
+  // Roll after the dice callout; the board walk starts once the number is shown
   function roll(steps?: number) {
-    setRolling(true);
+    if (!canRoll && steps === undefined) return;
     soundEngine.play("dice_roll");
-    window.setTimeout(() => setRolling(false), 420);
     setDicePick(false);
     dispatch({ type: "ROLL_DICE", cheatSteps: steps });
   }
@@ -412,30 +509,29 @@ function GameScreen({
         player={player}
         board={boardRef.current}
         humanTurn={humanTurn}
+        canRoll={canRoll}
         rolling={rolling}
         dicePick={dicePick}
         bagOpen={bagOpen}
-        demoOpen={demoOpen}
         speed={speed}
+        overview={overview}
+        status={turnStatus(state, player, canRoll, rolling, diceFace, presenting)}
         onRoll={() => roll()}
         onToggleBag={() => setBagOpen((open) => !open)}
         onToggleMute={() => soundEngine.setMuted(!soundEngine.muted)}
-        onToggleDemo={() => setDemoOpen((open) => !open)}
         onSpeed={setSpeed}
+        onOverview={() => setOverview((open) => !open)}
         onUseItem={useBagItem}
-        onHappy={() => boardRef.current.flashGuojingReaction("happy", 1500)}
-        onShocked={() => boardRef.current.flashGuojingReaction("shocked", 1500)}
-        onDizzy={() => boardRef.current.flashGuojingReaction("dizzy", 1500)}
-        onChest={() => {
-          boardRef.current.flashGuojingReaction("happy", 1500);
-          setDemo("chest");
-        }}
-        onMini={() => {
-          boardRef.current.flashGuojingReaction("happy", 1500);
-          setDemo("mini");
-        }}
-        onPickTitle={onExit}
       />
+
+      {diceFace !== null && (rolling || busy) ? (
+        <div className="dice-callout">
+          <b>{diceFace}</b>
+          <span>🎲 掷出 {diceFace} 点！</span>
+        </div>
+      ) : null}
+
+      {toast ? <div className="rent-toast">{toast}</div> : null}
 
       {(state.stepControl || dicePick) && humanTurn && state.phase === "PRE_ROLL" ? (
         <div className="step-strip">
@@ -462,21 +558,26 @@ function GameScreen({
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_PASS_BANK" && humanTurn ? (
-        <div className="shop-counter" style={{ backgroundImage: "url(" + shopCounterUrl() + ")" }}>
-          <b>大宋钱庄</b>
+      {state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady ? (
+        <div className="action-card">
+          <h3>{nodeById(state.players[state.currentPlayer]!.nodeId).name}</h3>
+          <p>路过银库，可以存取银两，也可以继续赶路。</p>
+          <div className="action-row">
           <button onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: 500 })}>存500</button>
           <button onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: Math.floor(player.cash / 2) })}>存一半</button>
           <button onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: player.cash })}>全存</button>
           <button onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: 500 })}>取500</button>
           <button onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: player.bank })}>全取</button>
           <button onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>继续赶路</button>
+          </div>
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn ? (
-        <div className="shop-counter" style={{ backgroundImage: "url(" + shopCounterUrl() + ")" }}>
-          <b>百宝阁</b>
+      {state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady ? (
+        <div className="action-card">
+          <h3>{nodeById(state.players[state.currentPlayer]!.nodeId).name}</h3>
+          <p>点一件道具买下，或继续赶路。</p>
+          <div className="action-row">
           {state.pending.offers.map((itemId) => (
             <button key={itemId} className="shop-card" onClick={() => dispatch({ type: "PASS_SHOP", action: "BUY", itemId })}>
               <ItemGlyph id={itemId} />
@@ -487,31 +588,44 @@ function GameScreen({
             <button onClick={() => dispatch({ type: "PASS_SHOP", action: "SELL", itemId: player.items[0] })}>卖出{itemById(player.items[0]).name}</button>
           ) : null}
           <button onClick={() => dispatch({ type: "PASS_SHOP", action: "SKIP" })}>继续赶路</button>
+          </div>
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_LAND_CHOICE" && state.pending && humanTurn ? (
-        <div className={"deed-scroll" + (stamp ? " stamped" : "")} style={{ backgroundImage: "url(" + deedScrollUrl() + ")" }}>
+      {state.phase === "AWAITING_LAND_CHOICE" && state.pending && humanTurn && actionReady ? (
+        <div className="action-card">
           <h3>{nodeById(state.pending.kind === "buy" || state.pending.kind === "upgrade" ? state.pending.nodeId : "M0").name}</h3>
-          <p>{state.pending.kind === "buy" ? "地价 " + state.pending.price + " 两" : "升级 " + (state.pending.kind === "upgrade" ? state.pending.cost : 0) + " 两"}</p>
-          <button
-            className="wax-seal"
-            style={{ backgroundImage: "url(" + waxSealUrl() + ")" }}
-            onClick={() => {
-              setStamp(true);
-              window.setTimeout(() => setStamp(false), 400);
-              dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: state.pending && state.pending.kind === "upgrade" && state.pending.maxLevels >= 2 ? 2 : 1 });
-            }}
-          >
-            {state.pending.kind === "buy" ? "盖章买下" : "升级建筑"}
-          </button>
-          <button className="seal-btn" onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
-            算了
-          </button>
+          {state.pending.kind === "buy" ? (
+            <p>地价 {state.pending.price} 两 · 空地过路费约 {Math.round((nodeById(state.pending.nodeId).basePrice ?? 0) * 0.2)} 两</p>
+          ) : (
+            <p>
+              升级 {state.pending.kind === "upgrade" ? state.pending.cost : 0} 两 · 升级后过路费{" "}
+              {nextRent(state, state.pending.kind === "upgrade" ? state.pending.nodeId : "M0", state.pending.kind === "upgrade" ? state.pending.nextLevel : 1)} 两
+            </p>
+          )}
+          <div className="action-row">
+            <button
+              className="buy-btn"
+              onClick={() => {
+                setStamp(true);
+                window.setTimeout(() => setStamp(false), 400);
+                dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: state.pending && state.pending.kind === "upgrade" && state.pending.maxLevels >= 2 ? 2 : 1 });
+              }}
+            >
+              {state.pending.kind === "buy" ? "买下" : "升级地产"}
+            </button>
+            <button className="skip-btn" onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
+              {state.pending.kind === "buy" ? "放弃" : "暂不升级"}
+            </button>
+          </div>
         </div>
       ) : null}
 
-      {(state.phase === "AWAITING_CHEST" && humanTurn) || demo === "chest" ? (
+      {state.phase === "AWAITING_DIRECTION" && humanTurn && actionReady && state.players[state.currentPlayer]!.nodeId !== "M0" ? (
+        <div className="status-pill fork-pill">岔路口：点地图上的箭头，或按方向键选路</div>
+      ) : null}
+
+      {(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" ? (
         <div className="chest-stage">
           {[0, 1, 2].map((index) => (
             <button
@@ -568,7 +682,7 @@ function GameScreen({
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_MINIGAME" || demo === "mini" ? <canvas ref={miniRef} className="mini-canvas" /> : null}
+      {(state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI && actionReady) || demo === "mini" ? <canvas ref={miniRef} className="mini-canvas" /> : null}
 
       {state.phase === "GAME_OVER" ? (
         <div className="victory-plaque">
@@ -582,33 +696,42 @@ function GameScreen({
   );
 }
 
-// Place four owned sample buildings so Turn 1 already shows a built-up town
-function seedReviewTown(state: GameState): void {
-  const samples = [
-    { nodeId: "M1", owner: 0, level: 1 },
-    { nodeId: "M8", owner: 1, level: 2 },
-    { nodeId: "M12", owner: 2, level: 3 },
-    { nodeId: "M19", owner: 3, level: 4 },
-  ];
-  for (const sample of samples) {
-    if (sample.owner >= state.players.length) continue;
-    const prop = state.properties.find((entry) => entry.nodeId === sample.nodeId);
-    if (!prop) continue;
-    prop.owner = sample.owner;
-    prop.level = sample.level;
-    prop.invested = 200 * sample.level;
-    state.players[sample.owner]!.tilesBought += 1;
-  }
+// One-line turn prompt for the top-center status pill
+function turnStatus(
+  state: GameState,
+  player: PlayerState,
+  canRoll: boolean,
+  rolling: boolean,
+  diceFace: number | null,
+  presenting: boolean,
+): string {
+  if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
+  if (presenting) return player.name + " 正在赶路…";
+  if (player.isAI) return diceFace !== null ? player.name + " 掷出 " + diceFace + " 点" : player.name + " 的回合";
+  if (canRoll) return "轮到你了（" + player.name + "）· 点击「掷骰子」或按空格键出发！";
+  if (state.phase === "AWAITING_LAND_CHOICE") return "停在地产上：买下、升级，或先放弃。";
+  if (state.phase === "AWAITING_PASS_BANK") return "大宋银库：存钱、取钱，或继续赶路。";
+  if (state.phase === "AWAITING_PASS_SHOP") return "路过店铺：买一件道具，或继续赶路。";
+  if (state.phase === "AWAITING_DIRECTION") return "岔路口：选一条继续走的路。";
+  if (state.phase === "AWAITING_CHEST") return "奇遇宝箱：点一只箱子打开。";
+  return "轮到你了（" + player.name + "）";
+}
+
+// Rent a rival would pay after this lot reaches the offered level
+function nextRent(state: GameState, nodeId: string, level: number): number {
+  const prop = propertyAt(state, nodeId);
+  if (!prop) return 0;
+  return computeToll(state, state.players[state.currentPlayer]!, { ...prop, level });
 }
 
 // Map arrow keys onto the fork choice closest to that heading
 function arrowPick(state: GameState, key: string): string | null {
   if (state.pending?.kind !== "direction") return null;
-  const from = nodeById(state.players[state.currentPlayer]!.nodeId);
+  const from = nodeWorld(state.players[state.currentPlayer]!.nodeId);
   let best: string | null = null;
   let bestScore = -1e9;
   for (const id of state.pending.choices) {
-    const node = nodeById(id);
+    const node = nodeWorld(id);
     const dx = node.x - from.x;
     const dy = node.y - from.y;
     let score = 0;

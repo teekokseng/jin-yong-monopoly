@@ -43,57 +43,74 @@ function HeroMedallion({ heroId, pose }: { heroId: PlayerState["heroId"]; pose: 
   );
 }
 
-// 1998 Doraemon-style match HUD: day clock, dice, and one active-hero medallion
+// Pocket cash plus bank silver shown on the scoreboard
+function silverOf(player: PlayerState): number {
+  return player.cash + player.bank;
+}
+
+// Count of lots this seat currently owns
+function lotsOf(state: GameState, playerId: number): number {
+  return state.properties.filter((prop) => prop.owner === playerId).length;
+}
+
+// 1998 Doraemon-style match HUD: scoreboard, turn prompt, dice, and hero medallion
 export function ClassicHud({
   state,
   player,
   board,
   humanTurn,
+  canRoll,
   rolling,
   dicePick,
   bagOpen,
-  demoOpen,
   speed,
+  overview,
+  status,
   onRoll,
   onToggleBag,
   onToggleMute,
-  onToggleDemo,
   onSpeed,
+  onOverview,
   onUseItem,
-  onHappy,
-  onShocked,
-  onDizzy,
-  onChest,
-  onMini,
-  onPickTitle,
 }: {
   state: GameState;
   player: PlayerState;
   board: WorldBoard;
   humanTurn: boolean;
+  canRoll: boolean;
   rolling: boolean;
   dicePick: boolean;
   bagOpen: boolean;
-  demoOpen: boolean;
   speed: 1 | 2 | 3;
+  overview: boolean;
+  status: string;
   onRoll: () => void;
   onToggleBag: () => void;
   onToggleMute: () => void;
-  onToggleDemo: () => void;
   onSpeed: (speed: 1 | 2 | 3) => void;
+  onOverview: () => void;
   onUseItem: (itemId: ItemId) => void;
-  onHappy: () => void;
-  onShocked: () => void;
-  onDizzy: () => void;
-  onChest: () => void;
-  onMini: () => void;
-  onPickTitle: () => void;
 }) {
   const pose = useLivePose(board, player);
-  const canRoll = humanTurn && state.phase === "PRE_ROLL";
 
   return (
     <>
+      <div className="score-scroll">
+        <div className="score-goal">目标：15,000两 或 对手破产</div>
+        <div className="score-row">
+          {state.players.map((seat) => (
+            <div key={seat.id} className={"score-seat" + (seat.id === player.id ? " on" : "") + (seat.alive ? "" : " out")}>
+              <Portrait heroId={seat.heroId} expression={seat.expression} size={28} />
+              <b>{seat.name}</b>
+              <span>{silverOf(seat).toLocaleString("en-US")}两</span>
+              <em>地产 {lotsOf(state, seat.id)}</em>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="status-pill">{status}</div>
+
       <div className="classic-tools">
         <div className="speed-pill" role="group" aria-label="游戏速度">
           {([1, 2, 3] as const).map((step) => (
@@ -102,26 +119,17 @@ export function ClassicHud({
             </button>
           ))}
         </div>
-        <button type="button" onClick={onToggleBag}>🎒 秘籍</button>
-        <button type="button" onClick={onToggleMute}>🔊</button>
-        <button type="button" onClick={onToggleDemo}>🎬 试看</button>
-        {demoOpen ? (
-          <div className="demo-drawer">
-            <button type="button" onClick={onHappy}>喜</button>
-            <button type="button" onClick={onShocked}>惊</button>
-            <button type="button" onClick={onDizzy}>晕</button>
-            <button type="button" onClick={onChest}>宝箱</button>
-            <button type="button" onClick={onMini}>小游戏</button>
-            <button type="button" onClick={onPickTitle}>选角</button>
-          </div>
-        ) : null}
+        <button type="button" className={overview ? "on" : ""} onClick={onOverview}>
+          {overview ? "跟随" : "全景"}
+        </button>
+        <button type="button" onClick={onToggleMute}>音律</button>
       </div>
 
       {bagOpen ? (
         <div className="item-tray">
-          {player.items.length === 0 ? <span>行囊空空</span> : null}
+          {player.items.length === 0 ? <span>行囊空空，走到牌坊或钱庄再买道具。</span> : null}
           {player.items.map((itemId, index) => (
-            <button key={itemId + index} type="button" className="miji-card" onClick={() => humanTurn && state.phase === "PRE_ROLL" && onUseItem(itemId)} title={itemById(itemId).text}>
+            <button key={itemId + index} type="button" className="miji-card" onClick={() => canRoll && onUseItem(itemId)} title={itemById(itemId).text}>
               <ItemGlyph id={itemId} />
               <b>{itemById(itemId).name}</b>
             </button>
@@ -130,16 +138,18 @@ export function ClassicHud({
       ) : null}
 
       <div className="classic-left">
-        <div className="day-badge">第 {state.round} 天</div>
         <button
           type="button"
-          className={"dice-cup" + (rolling ? " shake" : "")}
+          className={"dice-roll-btn" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
           onClick={() => canRoll && onRoll()}
           disabled={!canRoll}
         >
-          <img src={diceCupUrl()} alt="掷骰" />
-          <span>掷骰</span>
+          <img src={diceCupUrl()} alt="" />
+          <span>掷骰子</span>
           <small>Space</small>
+        </button>
+        <button type="button" className="item-btn" onClick={onToggleBag}>
+          道具
         </button>
       </div>
 
@@ -147,11 +157,12 @@ export function ClassicHud({
         <div className="hero-medallion">
           <HeroMedallion heroId={player.heroId} pose={pose} />
         </div>
+        <div className="hero-nameplate">{player.name}</div>
         <div className="cash-bar">
-          <span>💰 {player.cash.toLocaleString("en-US")}</span>
-          <span>🏦 {player.bank.toLocaleString("en-US")}</span>
+          <span>{silverOf(player).toLocaleString("en-US")}两</span>
         </div>
-        {dicePick ? <div className="dice-hint">控步骰</div> : null}
+        {dicePick ? <div className="dice-hint">点一个步数</div> : null}
+        {humanTurn ? null : <div className="dice-hint">电脑回合</div>}
       </div>
     </>
   );
