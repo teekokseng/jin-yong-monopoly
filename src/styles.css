@@ -3098,3 +3098,121 @@ button { cursor: pointer; }
   .victory-runners img { height: 52px; width: 52px; }
   .victory-restart { min-height: 48px; height: 48px; }
 }
+
+
+/* Wuxia visual pass: cinematic property acquisition */
+.land-choice-sheet {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(222, 174, 91, .22), transparent 56%),
+    linear-gradient(145deg, rgba(34, 27, 22, .98), rgba(62, 42, 29, .98) 55%, rgba(31, 39, 34, .98));
+  color: #f8e9c5;
+  border: 2px solid #c49a54;
+  border-radius: 18px;
+  box-shadow: 0 18px 55px rgba(0,0,0,.48), inset 0 0 0 1px rgba(255,231,177,.18);
+  overflow: hidden;
+}
+.land-choice-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(220,185,120,.34);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.land-choice-sheet .p12-header { position: relative; z-index: 1; }
+.land-choice-sheet .p12-title { color: #f7dfaa; text-shadow: 0 2px 8px #160e09; }
+.land-choice-sheet .p12-title .loc { color: #a9c6a9; }
+.land-choice-sheet .sheet-body { position: relative; z-index: 1; padding: 8px 8px 12px; }
+.land-choice-sheet .land-art {
+  position: relative;
+  min-height: 174px;
+  margin: 2px 0 14px;
+  align-items: end;
+  gap: 18px;
+  padding: 26px 12px 12px;
+  overflow: hidden;
+  border: 1px solid rgba(222,184,112,.55);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(238,190,95,.24), transparent 48%),
+    linear-gradient(180deg, rgba(18,32,31,.94), rgba(62,77,59,.88) 58%, rgba(104,67,39,.92));
+  box-shadow: inset 0 -16px 28px rgba(12,14,12,.36), 0 8px 22px rgba(0,0,0,.22);
+}
+.land-choice-sheet .land-art::before {
+  content: "武 林 地 契";
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  color: rgba(248,226,177,.72);
+  font: 700 11px/1.2 serif;
+  letter-spacing: .24em;
+}
+.land-choice-sheet .land-art::after {
+  content: "";
+  position: absolute;
+  inset: auto 10% 9px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(241,202,128,.8), transparent);
+}
+.land-choice-sheet .building-stand {
+  width: 142px;
+  height: 138px;
+  filter: drop-shadow(0 9px 8px rgba(0,0,0,.42));
+}
+.land-choice-sheet .building-stand img {
+  height: 108px;
+  bottom: 24px;
+  animation: deed-reveal .55s cubic-bezier(.2,.85,.25,1) both;
+}
+.land-choice-sheet .building-plinth {
+  width: 132px;
+  height: 40px;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,.4));
+}
+.land-choice-sheet .building-stand.next img { animation-delay: .12s; }
+.land-choice-sheet .value-tiles { gap: 7px; }
+.land-choice-sheet .value-tile {
+  min-width: 0;
+  min-height: 72px;
+  padding: 8px 4px;
+  color: #f4e5c4;
+  border: 1px solid rgba(210,174,105,.58);
+  border-radius: 10px;
+  background: linear-gradient(155deg, rgba(255,244,213,.13), rgba(15,20,17,.34));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+}
+.land-choice-sheet .value-tile span { color: #cbb78f; font-size: 12px; }
+.land-choice-sheet .value-tile b { color: #ffe2a0; font-size: clamp(18px, 5vw, 23px); text-shadow: 0 2px 5px rgba(0,0,0,.5); }
+.land-choice-sheet .value-tile small { color: #d7c8a9; }
+.land-choice-sheet .value-tile.low {
+  border-color: rgba(225,105,83,.75);
+  background: linear-gradient(155deg, rgba(139,39,29,.38), rgba(35,17,15,.42));
+}
+.land-choice-sheet .value-tile.low b,
+.land-choice-sheet .value-tile.low small { color: #ffb4a4; }
+.land-choice-sheet .p12-footer { position: relative; z-index: 1; gap: 10px; }
+.land-choice-sheet .sheet-btn {
+  flex: 1 1 0;
+  min-height: 52px;
+  border-radius: 10px;
+  letter-spacing: .06em;
+  box-shadow: 0 4px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.24);
+  transition: transform .16s ease, filter .16s ease;
+}
+.land-choice-sheet .sheet-btn.lacquer {
+  border-color: #e3bd73;
+  background: linear-gradient(180deg, #d85a3f, #8d211c);
+  color: #fff0c9;
+}
+.land-choice-sheet .sheet-btn:active { transform: translateY(2px) scale(.98); filter: brightness(1.15); }
+@keyframes deed-reveal {
+  0% { opacity: 0; transform: translateX(-50%) translateY(16px) scale(.82); }
+  65% { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.04); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@media (max-width: 420px) {
+  .land-choice-sheet .land-art { min-height: 154px; }
+  .land-choice-sheet .building-stand { height: 126px; }
+  .land-choice-sheet .building-stand img { height: 96px; }
+  .land-choice-sheet .value-tile { min-height: 66px; }
+}
