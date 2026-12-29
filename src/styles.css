@@ -937,6 +937,23 @@ button { cursor: pointer; }
   box-sizing: border-box;
 }
 .scroll-sheet.wide { width: 100%; }
+.scroll-sheet.near-hero {
+  position: fixed;
+  width: min(392px, calc(100vw - 16px));
+  height: auto;
+  max-height: calc(100dvh - 16px);
+  border-radius: 16px;
+  z-index: 21;
+}
+.scroll-sheet.near-hero .sheet-body {
+  min-height: 0;
+  overflow: auto;
+}
+.rent-toast.near-hero {
+  left: auto;
+  right: auto;
+  transform: none;
+}
 .scroll-sheet.fork-sheet {
   height: auto;
   max-height: 46%;
@@ -2822,7 +2839,7 @@ button { cursor: pointer; }
 .hero-card .hero-skill-blurb,
 .hero-card .hero-quirk-blurb {
   width: 100%;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.25;
   white-space: normal;
   text-align: center;

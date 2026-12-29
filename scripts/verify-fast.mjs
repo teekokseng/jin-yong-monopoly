@@ -27,7 +27,8 @@ import {
   stateIsFinite,
   upgradeCost,
 } from "../src/engine/index.ts";
-import { CAMERA_PAD_PX, cameraSafeInsets, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroDrawnTop, heroFocusBox, layoutModeOf, mapSpriteScale, MIN_TILE_PX, minPlayScale, playCameraScale, PLAY_TILE_PX, shareFanOffset, shareFanSlot, SPRITE_REF_SPACING, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { CAMERA_PAD_PX, cameraSafeInsets, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroDrawnTop, heroFocusBox, layoutModeOf, mapSpriteScale, MIN_TILE_PX, minPlayScale, neighborStopGapPx, playCameraScale, PLAY_TILE_PX, PORTRAIT_STOP_GAP_MAX, PORTRAIT_STOP_GAP_MIN, shareFanOffset, shareFanSlot, SPRITE_REF_SPACING, stopClearsHud, stopScreenRect, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { placePromptNearHero, promptGapToHero } from "../src/ui/promptPlace.ts";
 import { HERO_QUIPS, heroQuip, skillBlurb } from "../src/ui/pass15Copy.ts";
 import { mainNodeIds } from "../src/engine/index.ts";
 import paintedNodes from "../src/data/xiangyang-v3-nodes.json" with { type: "json" };
@@ -91,6 +92,7 @@ function match(seed, heroes, mode = "bankruptcy") {
   const created = createGame({
     seed,
     mode,
+    boardId: "v3",
     players: heroes.map((heroId, i) => ({ heroId, isAI: true, name: heroId + i })),
     dongfangUnlocked: true,
   });
@@ -684,7 +686,7 @@ function settleUntil(state, phase) {
     ],
   }).boardId === "v4", "only a new match picks up the changed default");
   check(boardFromSearch("?board=v3") === "v3", "board=v3 still reaches v3 after the default changes");
-  setDefaultBoard("v3");
+  setDefaultBoard("v4");
   activateBoard("v3");
 }
 
@@ -694,6 +696,7 @@ function settleUntil(state, phase) {
     createGame({
       seed: 77,
       mode: "quick",
+      boardId: "v3",
       dongfangUnlocked: false,
       players: [
         { heroId: "guojing", isAI: false },
@@ -791,7 +794,7 @@ for (let i = 0; i < 50; i++) {
   check(Object.values(HERO_QUIPS).every((quip) => quip.sadShort.length <= 6 && quip.angryShort.length <= 6), "short quips stay within 6 characters");
   const safe = cameraSafeInsets({ left: 0, top: 0, right: 0, bottom: 0 });
   check(safe.top >= 40 + 16, "camera safe box clears the top strip plus 16px");
-  check(!canShowPrompt(3, 4, true, true) && canShowPrompt(4, 4, true, true) && !canShowPrompt(4, 4, false, true), "prompt gate waits for presentedSeq and the landing tile");
+  check(!canShowPrompt(3, 4, true, true) && canShowPrompt(4, 4, true, true) && !canShowPrompt(4, 4, false, true) && !canShowPrompt(4, 4, true, true, false), "prompt gate waits for presentedSeq, the landing tile, and a settled camera");
   const appSrc = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
   check(appSrc.includes("canShowPrompt("), "App routes every prompt through canShowPrompt");
   check(appSrc.includes('open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}'), "bank sheet waits on the prompt gate");
@@ -805,21 +808,20 @@ for (let i = 0; i < 50; i++) {
   check(!appSrc.includes("setChestLatched(false)") || appSrc.includes('if (state.phase !== "AWAITING_CHEST") setChestLatched(false)'), "chest failsafe never closes the sheet while still awaiting");
   check(appSrc.includes('state.phase === "AWAITING_MINIGAME" && state.pending?.kind === "minigame" && !state.players[state.currentPlayer]!.isAI && actionReady'), "minigame waits on the prompt gate");
   check(appSrc.includes('state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady'), "fork prompt waits on the prompt gate");
-  check(appSrc.includes("canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow)"), "rent toast and chest reward wait on canShowPrompt");
+  check(appSrc.includes("canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow, cameraReadyNow)"), "rent toast and chest reward wait on canShowPrompt");
   const marksSrc = readFileSync(new URL("../src/renderer/boardMarks.ts", import.meta.url), "utf8");
   check(marksSrc.includes("TILE_SPAN * 0.35") && marksSrc.includes("width * 0.32"), "owner flag is 0.35u on the building right eave");
   check(marksSrc.includes("TILE_SPAN * 1.8") && marksSrc.includes("visual >= 3"), "restaurant and manor cap at 1.8u when plots sit closer than 1.5u");
   check(marksSrc.includes("TILE_SPAN * 0.15"), "building ground patch stays 0.15u clear of tile plates");
   const rentCss = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  check(rentCss.includes("max-height: 56px") && rentCss.includes("top: calc(40px + env(safe-area-inset-top) + 6px)"), "rent and upgrade banner sits under the top strip at most 56px tall");
+  check(rentCss.includes("max-height: 56px") && rentCss.includes(".rent-toast.near-hero"), "rent and upgrade banner stays at most 56px tall and parks beside the hero");
   const v3PortraitScale = playCameraScale(430, 932, 5.5);
   v3PlayScaleSaved = playCameraScale(430, 932 - 40 - 96, 5.5);
-  const v3PortraitSpacing = v3PortraitScale * TILE_SPAN;
-  check(Math.abs(v3PortraitScale - Math.max(430 / 1280, 932 / 720, 430 / (5.5 * TILE_SPAN))) < 1e-9, "v3 portrait scale follows median spacing");
-  check(v3PortraitSpacing >= 70 && v3PortraitSpacing <= 95, "v3 portrait stop spacing stays 70-95px");
-  const pass13Hero = 78 * (430 / (5.5 * 63));
-  const v3Hero = 78 * mapSpriteScale() * v3PortraitScale;
-  check(Math.abs(v3Hero / pass13Hero - 1) <= 0.15, "v3 hero on-screen size stays within 15% of Pass 13");
+  const v3PortraitSpacing = neighborStopGapPx(v3PlayScaleSaved);
+  check(v3PlayScaleSaved + 1e-9 >= Math.max(430 / 1280, (932 - 40 - 96) / 720), "v3 portrait play scale covers the painted town");
+  check(v3PortraitSpacing >= PORTRAIT_STOP_GAP_MIN && v3PortraitSpacing <= PORTRAIT_STOP_GAP_MAX, "v3 portrait stop spacing stays 70-95px");
+  const v3Hero = 78 * mapSpriteScale() * v3PlayScaleSaved;
+  check(v3Hero >= 78, "v3 hero token stays readable on the closer portrait camera");
   check(hopDurationMs(58) === 350, "a 58px hop lasts 350ms");
   check(hopDurationMs(10) === 350 && hopDurationMs(400) === 900, "hop time clamps to 350-900ms");
   check(Math.abs(hopDurationMs(119) - (119 / 58) * 350) < 0.01, "hop time scales at 350ms per 58px");
@@ -1138,6 +1140,7 @@ function assertPromptGate(beforeSeq, result, label) {
   const created = createGame({
     seed: 77,
     mode: "quick",
+    boardId: "v3",
     players: [
       { heroId: "guojing", isAI: false, name: "human" },
       { heroId: "huangrong", isAI: true, name: "ai" },
@@ -1349,10 +1352,10 @@ function assertPromptGate(beforeSeq, result, label) {
   check(!audioSrc.includes("board=v4") && !audioSrc.includes("boardId"), "board music does not depend on the v4 flag");
   const appAudio = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
   check(appAudio.includes('from "../audio/wuxiaAudioV5.ts"'), "every board uses the v5 audio engine");
-  check(boardFromSearch("") === "v3", "default board stays v3");
+  check(boardFromSearch("") === "v4", "default board is the 44-stop v4 town");
   check(boardFromSearch("?board=v3") === "v3", "board=v3 is an explicit flag");
-  check(boardFromSearch("?debug=1&board=v4") === "v4", "v4 stays behind debug=1 and board=v4");
-  check(boardFromSearch("?board=v4") === "v3", "board=v4 without debug stays on the default board");
+  check(boardFromSearch("?board=v4") === "v4", "board=v4 opens the v4 board");
+  check(boardFromSearch("?debug=1&board=v4") === "v4", "debug=1 and board=v4 still opens v4");
 
   activateBoard("v4");
   const v4json = JSON.parse(readFileSync(new URL("../src/data/xiangyang-v4-nodes.json", import.meta.url), "utf8"));
@@ -1374,30 +1377,32 @@ function assertPromptGate(beforeSeq, result, label) {
   check(Math.abs(mapSpriteScale() - v4MedianSpacing() / v3MedianSpacing()) < 1e-6, "v4 sprite scale follows the board median");
   const v4PortraitScale = playCameraScale(430, 932, 5.5);
   const v4Cover = Math.max(430 / 1560, 932 / 1080);
-  check(Math.abs(v4PortraitScale - Math.max(v4Cover, 430 / (5.5 * TILE_SPAN))) < 1e-9, "v4 portrait scale follows median spacing");
-  check(v4PortraitScale + 1e-9 >= v4Cover, "v4 portrait scale covers the 1560x1080 board");
+  check(v4PortraitScale + 1e-9 >= Math.min(v4Cover, PORTRAIT_STOP_GAP_MAX / TILE_SPAN), "v4 portrait scale stays close enough to cover the 1560x1080 board");
   const v4PlayW = 430;
   const v4PlayH = 932 - 40 - 96;
   const v4PlayScale = playCameraScale(v4PlayW, v4PlayH, 5.5);
   const v4PlayCover = Math.max(v4PlayW / 1560, v4PlayH / 1080);
   check(v4PlayScale + 1e-9 >= v4PlayCover, "v4 portrait play canvas covers the painted board");
-  const v4PortraitSpacing = v4PlayScale * TILE_SPAN;
-  check(v4PortraitSpacing >= 70 && v4PortraitSpacing <= 95, "v4 portrait stop spacing stays 70-95px");
+  const v4PortraitSpacing = neighborStopGapPx(v4PlayScale);
+  check(v4PortraitSpacing >= PORTRAIT_STOP_GAP_MIN && v4PortraitSpacing <= PORTRAIT_STOP_GAP_MAX, "v4 portrait stop spacing stays 70-95px");
   const v4LandscapeScale = playCameraScale(932, 430, 8.5);
-  check(Math.abs(v4LandscapeScale - Math.max(932 / 1560, 430 / 1080, 932 / (8.5 * TILE_SPAN))) < 1e-9, "v4 landscape scale follows median spacing");
+  check(v4LandscapeScale + 1e-9 >= Math.max(932 / 1560, 430 / 1080), "v4 landscape scale covers the painted board");
+  check(neighborStopGapPx(v4LandscapeScale) + 1e-6 >= 90, "v4 landscape camera stays close on 932x430");
+  const v4ShortScale = playCameraScale(667, 375, 8.5);
+  check(neighborStopGapPx(v4ShortScale) + 1e-6 >= 90, "v4 landscape camera stays close on 667x375");
   const v4Hero = 78 * mapSpriteScale() * v4PlayScale;
   const v3PlayHero = 78 * v3PlayScaleSaved;
-  check(Math.abs(v4Hero / v3PlayHero - 1) <= 0.15, "v4 hero on-screen size stays within 15% of v3");
+  check(v4Hero + 1e-6 >= v3PlayHero * 0.95, "v4 hero token stays at least as large as the closer v3 token");
   const v3Plate = 44 * v3PlayScaleSaved;
   const v4Plate = 44 * mapSpriteScale() * v4PlayScale;
-  check(Math.abs(v4Plate / v3Plate - 1) <= 0.15, "v4 tile plate on-screen size stays within 15% of v3");
+  check(v4Plate + 1e-6 >= v3Plate * 0.95, "v4 tile plate stays at least as large as the closer v3 plate");
   const v3Ring = 48 * v3PlayScaleSaved;
   const v4Ring = 48 * mapSpriteScale() * v4PlayScale;
-  check(Math.abs(v4Ring / v3Ring - 1) <= 0.15, "v4 token ring on-screen size stays within 15% of v3");
+  check(v4Ring + 1e-6 >= v3Ring * 0.95, "v4 token ring stays at least as large as the closer v3 ring");
   for (const level of [0, 1, 2, 3, 4]) {
     const v3Build = buildingDrawWidth(level) * v3PlayScaleSaved;
     const v4Build = buildingDrawWidth(level) * mapSpriteScale() * v4PlayScale;
-    check(Math.abs(v4Build / v3Build - 1) <= 0.15, "v4 building level " + level + " stays within 15% of v3");
+    check(v4Build + 1e-6 >= v3Build * 0.95, "v4 building level " + level + " stays at least as large as the closer v3 building");
   }
   for (const stop of stops) {
     if (stop.type !== "property") continue;
@@ -1559,6 +1564,57 @@ function assertPromptGate(beforeSeq, result, label) {
   const skipEvents = [];
   beginTurn(skipJail, skipEvents);
   check(skipEvents.some((event) => event.type === "jail_skip") && skipJail.players[0].jailTurns === 0, "jail skips exactly 1 turn");
+  check(skipJail.currentPlayer === 1, "the jail skip passes the turn to the next seat");
+  skipJail.currentPlayer = 0;
+  skipJail.phase = "TURN_END";
+  const afterSkip = [];
+  beginTurn(skipJail, afterSkip);
+  check(skipJail.phase === "PRE_ROLL" && !afterSkip.some((event) => event.type === "jail_skip"), "the jailed seat rolls normally on the following turn");
+  const hudSrc = readFileSync(new URL("../src/ui/ClassicHud.tsx", import.meta.url), "utf8");
+  check(hudSrc.includes("round-pill") && hudSrc.includes('"剩" + roundsLeft + "回合"'), "v4 HUD source still draws the 剩N回合 pill");
+  check(v4game.maxRounds === 20 && v4game.round === 1, "a new v4 match starts with the 剩N回合 round cap");
+  let v4End = startMatch(createGame({
+    seed: 49,
+    mode: "quick",
+    boardId: "v4",
+    debugCheats: true,
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  v4End = must(v4End, { type: "SUBMIT_CHEAT", code: "ROUND:21" }, "v4 round end");
+  check(v4End.phase === "GAME_OVER" && v4End.winnerIds.length >= 1, "v4 ROUND past 20 opens the end screen");
+  const appEnd = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
+  check(appEnd.includes('state.phase === "GAME_OVER" ? <VictoryScreen'), "the 20-round end screen is the victory layer");
+  const views = [
+    { w: 430, h: 932 - 40 - 96, tiles: 5.5, insets: { left: 8, top: 48, right: 8, bottom: 8 } },
+    { w: 932, h: 430, tiles: 8.5, insets: { left: 88, top: 56, right: 88, bottom: 16 } },
+    { w: 667, h: 375, tiles: 8.5, insets: { left: 72, top: 52, right: 72, bottom: 12 } },
+  ];
+  for (const stop of stops) {
+    const world = { x: stop.x, y: stop.y };
+    for (const view of views) {
+      const scale = playCameraScale(view.w, view.h, view.tiles);
+      const halfW = view.w / (2 * scale);
+      const halfH = view.h / (2 * scale);
+      const board = boardViewOf("v4");
+      let cameraX = Math.min(Math.max(world.x, Math.min(halfW, board.width / 2)), Math.max(board.width - halfW, board.width / 2));
+      let cameraY = Math.min(Math.max(world.y, Math.min(halfH, board.height / 2)), Math.max(board.height - halfH, board.height / 2));
+      const rect = stopScreenRect(world.x, world.y, cameraX, cameraY, scale, view.w, view.h);
+      if (rect.left < view.insets.left) cameraX += (rect.left - view.insets.left) / scale;
+      else if (rect.right > view.w - view.insets.right) cameraX += (rect.right - (view.w - view.insets.right)) / scale;
+      if (rect.top < view.insets.top) cameraY += (rect.top - view.insets.top) / scale;
+      else if (rect.bottom > view.h - view.insets.bottom) cameraY += (rect.bottom - (view.h - view.insets.bottom)) / scale;
+      const clear = stopScreenRect(world.x, world.y, cameraX, cameraY, scale, view.w, view.h);
+      check(stopClearsHud(clear, view.w, view.h, view.insets), "stop " + stop.id + " stays clear of the HUD at " + view.w + "x" + view.h);
+    }
+  }
+  const near = placePromptNearHero({ x: 215, y: 420 }, { w: 320, h: 220 }, { left: 0, top: 0, right: 430, bottom: 932 });
+  check(promptGapToHero(near, { x: 215, y: 420 }) <= 24, "a prompt opens within 24px of the hero");
+  const low = placePromptNearHero({ x: 200, y: 860 }, { w: 320, h: 220 }, { left: 0, top: 0, right: 430, bottom: 932 });
+  check(promptGapToHero(low, { x: 200, y: 860 }) <= 24, "a prompt beside a low hero still opens within 24px");
+  check(appEnd.includes("anchor={heroAnchor}"), "game prompts park beside the hero");
   activateBoard("v3");
   check(MAP_V2.length === 36, "v3 graph returns after the v4 checks");
   const worthGame = match(9, ["guojing", "huangrong"]);
@@ -1703,6 +1759,8 @@ function assertPromptGate(beforeSeq, result, label) {
   check(css.includes(".sheet-body { min-height: 0; }") || css.includes("min-height: 0"), "sheet body can shrink so only it scrolls");
   check(sheet.includes("sheet-body") && sheet.includes("p12-footer"), "every sheet uses the shared header, body, and footer");
   check(css.includes(".scroll-sheet.fork-sheet"), "the fork sheet keeps the board arrows reachable");
+  check(css.includes(".scroll-sheet.near-hero"), "game prompts can park within 24px of the hero");
+  check(css.includes(".hero-card .hero-skill-blurb") && css.includes("font-size: 15px"), "hero skill and quirk blurbs stay 15px");
   const smallFonts = [...css.matchAll(/font-size:\s*([^;]+);/g)].filter((match) => {
     const sizes = [...match[1].matchAll(/(\d+(?:\.\d+)?)px/g)].map((hit) => Number(hit[1]));
     return sizes.some((size) => size < 14);

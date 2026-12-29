@@ -166,6 +166,20 @@ export function drawTileHighlights(
   ctx.restore();
 }
 
+// Gold ring on the landing tile after the camera has settled
+export function drawLandingGoldRing(ctx: CanvasRenderingContext2D, nodeId: string, time: number): void {
+  const pos = nodeWorld(nodeId);
+  const pulse = 0.55 + 0.35 * Math.sin(time * 5);
+  ctx.save();
+  ctx.strokeStyle = "#F2B830";
+  ctx.globalAlpha = pulse;
+  ctx.lineWidth = mapPx(4.2);
+  ctx.beginPath();
+  ctx.ellipse(pos.x, pos.y + mapPx(1), mapPx(30), mapPx(18), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 // Fade a step-trail dot left on each hop
 export function drawStepTrails(ctx: CanvasRenderingContext2D, trails: StepTrail[]): void {
   const img = peekImage("/assets/props/step-trail.webp");

@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { P12Icon } from "./p12Icon.tsx";
+import { placePromptNearHero, type PromptPoint } from "./promptPlace.ts";
 
 // Reusable lacquer sheet for shop, land, bank, fork, and profile choices
 export function ScrollSheet({
@@ -12,6 +13,7 @@ export function ScrollSheet({
   wide = false,
   scrim = true,
   sheetClass = "",
+  anchor = null,
 }: {
   title: string;
   subtitle?: string;
@@ -22,12 +24,35 @@ export function ScrollSheet({
   wide?: boolean;
   scrim?: boolean;
   sheetClass?: string;
+  anchor?: PromptPoint | null;
 }) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const guess = anchor
+    ? placePromptNearHero(anchor, { w: Math.min(392, (typeof window === "undefined" ? 392 : window.innerWidth) - 16), h: 240 }, { left: 0, top: 0, right: typeof window === "undefined" ? 430 : window.innerWidth, bottom: typeof window === "undefined" ? 932 : window.innerHeight })
+    : null;
+  const [nearStyle, setNearStyle] = useState<CSSProperties | undefined>(guess ? { left: guess.left, top: guess.top, width: guess.right - guess.left, right: "auto", bottom: "auto", height: "auto" } : undefined);
+  useLayoutEffect(() => {
+    if (!open || !anchor || !sheetRef.current) {
+      setNearStyle(undefined);
+      return;
+    }
+    const box = sheetRef.current.getBoundingClientRect();
+    const placed = placePromptNearHero(
+      anchor,
+      { w: box.width || Math.min(392, window.innerWidth - 16), h: box.height || 240 },
+      { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight },
+    );
+    setNearStyle({ left: placed.left, top: placed.top, width: placed.right - placed.left, right: "auto", bottom: "auto", height: "auto", maxHeight: Math.max(160, window.innerHeight - 16) });
+  }, [open, anchor?.x, anchor?.y, title, sheetClass]);
   if (!open) return null;
   return (
     <div className={"sheet-layer" + (scrim ? "" : " pass-through")} role="dialog" aria-modal={scrim} aria-label={title}>
       {scrim ? onClose ? <button type="button" className="sheet-scrim" aria-label="关闭" onClick={onClose} /> : <div className="sheet-scrim" /> : null}
-      <div className={"scroll-sheet p12-dialog p12-sheet" + (wide ? " wide" : "") + (sheetClass ? " " + sheetClass : "")}>
+      <div
+        ref={sheetRef}
+        className={"scroll-sheet p12-dialog p12-sheet" + (wide ? " wide" : "") + (sheetClass ? " " + sheetClass : "") + (anchor ? " near-hero" : "")}
+        style={nearStyle}
+      >
         <div className="p12-header">
           <span className="p12-header-slot" />
           <div className="p12-title p12-nameplate">

@@ -80,9 +80,9 @@ export function promptAllowed(presenter: Presenter, state: GameState): boolean {
   return presentationCaughtUp(presenter, eventSeqOf(state));
 }
 
-// One gate for every sheet: the walk is presented, the hero is on the tile, and the pose has played
-export function canShowPrompt(presentedSeq: number, eventSeq: number, heroOnTile: boolean, poseReady: boolean): boolean {
-  return presentedSeq >= eventSeq && heroOnTile && poseReady;
+// One gate for every sheet: the walk is presented, the hero is on the tile, the camera has settled, and the pose has played
+export function canShowPrompt(presentedSeq: number, eventSeq: number, heroOnTile: boolean, poseReady: boolean, cameraReady = true): boolean {
+  return presentedSeq >= eventSeq && heroOnTile && poseReady && cameraReady;
 }
 
 // Drop the backlog and catch the presenter up to the live eventSeq

@@ -5,7 +5,7 @@ import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { activateBoard, boardFromSearch, boardIdFromSaved, boardViewOf } from "../data/board.ts";
 import { clearMatch, loadMatch, loadRoom, saveMatch, saveRoom } from "./matchStore.ts";
-import { BUILDING_NAMES, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
+import { BUILDING_NAMES, MAP_V2, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
 import { startExitNodeId } from "../data/boardGraph.ts";
 import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, upgradeCost } from "../engine/characters.ts";
 import { nodeWorld, setBoardView } from "../world/tilemap.ts";
@@ -39,6 +39,7 @@ import { ClassicHud } from "./ClassicHud.tsx";
 import { TitleScreen } from "./TitleScreen.tsx";
 import { AudioMenu } from "./AudioMenu.tsx";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
+import { placePromptNearHero } from "./promptPlace.ts";
 import { useLayoutMode } from "./useLayoutMode.ts";
 import { getForkArrows, hitForkArrow, readForkViewport, readHudAvoidRects } from "./forkArrows.ts";
 import { loadUiKit } from "./kitLoader.ts";
@@ -229,6 +230,8 @@ function GameScreen({
   const [rolling, setRolling] = useState(false);
   const [diceFace, setDiceFace] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [heroAnchor, setHeroAnchor] = useState<{ x: number; y: number } | null>(null);
   const [holding, setHolding] = useState(false);
   const [toast, setToast] = useState<OutcomeToast | null>(null);
   const [shortShake, setShortShake] = useState("");
@@ -280,7 +283,7 @@ function GameScreen({
   const canRoll = humanTurn && state.phase === "PRE_ROLL" && !presenting;
   const heroOnTile = boardRef.current.heroOnLandingTile(state);
   const poseReady = performance.now() >= promptReadyAt.current && !holding && !busy && !rolling;
-  const promptOpen = canShowPrompt(presentedSeq, eventSeqOf(state), heroOnTile, poseReady);
+  const promptOpen = canShowPrompt(presentedSeq, eventSeqOf(state), heroOnTile, poseReady, cameraReady);
   const actionReady = promptOpen;
   const chestLocked = chestPickLocked(state.phase, chestUi.index);
   const debugOn = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "1";
@@ -561,6 +564,7 @@ function GameScreen({
           ...prev,
           presented: {
             seq: presenterRef.current.presentedSeq,
+            camera: { x: board.camera.x, y: board.camera.y, scale: board.camera.scale, viewW: rect.width, viewH: rect.height },
             players: board.presentedHeroes().map((hero) => ({
               id: hero.id,
               tile: hero.tile,
@@ -625,7 +629,19 @@ function GameScreen({
         setShownSeat((prev) => (prev === seat ? prev : seat));
       }
       const poseReadyNow = performance.now() >= promptReadyAt.current && !holding;
-      if (!animating && !rolling && canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow)) {
+      const cameraReadyNow = boardRef.current.landingCameraReady(stateRef.current);
+      setCameraReady((prev) => (prev === cameraReadyNow ? prev : cameraReadyNow));
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const box = canvas.getBoundingClientRect();
+        const nextAnchor = boardRef.current.heroScreenPoint(box, stateRef.current.currentPlayer);
+        setHeroAnchor((prev) => {
+          if (!nextAnchor) return prev;
+          if (prev && Math.abs(prev.x - nextAnchor.x) < 0.5 && Math.abs(prev.y - nextAnchor.y) < 0.5) return prev;
+          return nextAnchor;
+        });
+      }
+      if (!animating && !rolling && canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow, cameraReadyNow)) {
           if (pendingChest.current) {
             const message = pendingChest.current;
             pendingChest.current = "";
@@ -721,8 +737,9 @@ function GameScreen({
   }, [state, speed, presenting]);
 
   useEffect(() => {
+    const miniIds = MAP_V2.filter((node) => node.type === "minigame").map((node) => node.id);
     const nearMini = state.players.some(
-      (seat) => seat.alive && (hopDistance(seat.nodeId, "M9") <= 12 || hopDistance(seat.nodeId, "M22") <= 12),
+      (seat) => seat.alive && miniIds.some((nodeId) => hopDistance(seat.nodeId, nodeId) <= 12),
     );
     if (nearMini || state.phase === "AWAITING_MINIGAME" || demo === "mini") void preloadMiniStage();
   }, [state.turnSerial, state.phase, state.players, demo]);
@@ -830,7 +847,6 @@ function GameScreen({
         onPointerMove={(event) => {
           if (!pointers.current.has(event.pointerId)) return;
           pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          if (boardRef.current.isAnimating()) return;
           if (pointers.current.size >= 2) {
             const pts = [...pointers.current.values()];
             const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
@@ -910,7 +926,10 @@ function GameScreen({
       ) : null}
 
       {toast ? (
-        <div className="rent-toast p12-scroll">
+        <div className="rent-toast p12-scroll near-hero" style={heroAnchor ? (() => {
+          const placed = placePromptNearHero(heroAnchor, { w: Math.min(520, window.innerWidth - 24), h: 56 }, { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
+          return { left: placed.left, top: placed.top, width: placed.right - placed.left };
+        })() : undefined}>
           <P12Medal seatId={toast.payerId ?? player.id} size={36}>
             <img className="portrait" src={portraitUrl(state.players[toast.payerId ?? player.id]?.heroId ?? player.heroId)} alt="" />
           </P12Medal>
@@ -953,6 +972,7 @@ function GameScreen({
         title="大宋钱庄"
         subtitle={nodeById(state.players[state.currentPlayer]!.nodeId).name}
         open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}
+        anchor={heroAnchor}
         footer={
           <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>
             继续赶路
@@ -1008,6 +1028,7 @@ function GameScreen({
         subtitle="道具铺"
         open={state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady}
         wide
+        anchor={heroAnchor}
         footer={
           <>
             {player.items[0] ? (
@@ -1095,6 +1116,7 @@ function GameScreen({
               : undefined
         }
         open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}
+        anchor={heroAnchor}
         footer={(() => {
           const buyer = state.players[state.currentPlayer]!;
           const offer = landOffer(state, buyer);
@@ -1170,6 +1192,7 @@ function GameScreen({
       <ScrollSheet
         title="襄阳大牢"
         open={state.phase === "AWAITING_JAIL" && humanTurn && actionReady}
+        anchor={heroAnchor}
         footer={
           <>
             <SheetButton onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: true })}>用</SheetButton>
@@ -1189,7 +1212,7 @@ function GameScreen({
             flashId={forkFlash}
             onPick={pickFork}
           />
-          <ScrollSheet title="请选择前进方向" open scrim={false} sheetClass="fork-sheet">
+          <ScrollSheet title="请选择前进方向" open scrim={false} sheetClass="fork-sheet" anchor={heroAnchor}>
             <div className="fork-choices">
               {state.pending.choices.map((nodeId) => (
                 <SheetButton key={nodeId} kind="parchment" className={forkFlash === nodeId ? "picked" : ""} onClick={() => pickFork(nodeId)}>
@@ -1208,6 +1231,7 @@ function GameScreen({
         title="奇遇宝箱"
         subtitle="仙人圈"
         open={chestSheetStaysOpen(state.phase, chestLatched, humanTurn) || demo === "chest" || (!!chestReward && state.phase !== "AWAITING_CHEST")}
+        anchor={heroAnchor}
       >
         {chestReward ? (
           <button
@@ -1267,7 +1291,7 @@ function GameScreen({
         )}
       </ScrollSheet>
 
-      <ScrollSheet title="选择目标" open={!!targetItem} onClose={() => setTargetItem(null)}>
+      <ScrollSheet title="选择目标" open={!!targetItem} onClose={() => setTargetItem(null)} anchor={heroAnchor}>
         <div className="sheet-actions">
           {targetItem && itemById(targetItem).needsTarget === "tile"
             ? mainNodeIds().filter((nodeId) => nodeById(nodeId).type !== "property").slice(0, 8).map((nodeId) => (

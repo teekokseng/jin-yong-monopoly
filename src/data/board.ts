@@ -41,7 +41,7 @@ const V4_DISTRICT_NAMES: Record<DistrictId, string> = {
 };
 
 export let activeBoardId: BoardId = "v3";
-export let defaultBoardId: BoardId = "v3";
+export let defaultBoardId: BoardId = "v4";
 
 // Change the board used by brand-new matches
 export function setDefaultBoard(id: BoardId): void {
@@ -68,7 +68,7 @@ export function boardViewOf(id: BoardId): { width: number; height: number; tileS
   return { width: 1280, height: 720, tileSpan: v3MedianSpacing() };
 }
 
-// Switch the live graph, painting, and camera world to v3 or the debug v4 board
+// Switch the live graph, painting, and camera world to v3 or the v4 board
 export function activateBoard(id: BoardId): void {
   activeBoardId = id;
   const view = boardViewOf(id);
@@ -88,7 +88,7 @@ export function activateBoard(id: BoardId): void {
 export function boardFromSearch(search: string): BoardId {
   const params = new URLSearchParams(search);
   if (params.get("board") === "v3") return "v3";
-  if (params.get("debug") === "1" && params.get("board") === "v4") return "v4";
+  if (params.get("board") === "v4") return "v4";
   return defaultBoardId;
 }
 

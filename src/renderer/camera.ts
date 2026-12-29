@@ -241,6 +241,19 @@ export function keepBoxInView(
     else if (boxBottom > bottom) camera.y += (boxBottom - bottom) / scale;
   }
   clampCamera(camera, viewW, viewH);
+  const settled = cameraOrigin(camera, viewW, viewH);
+  const clearLeft = (box.minX - settled.x) * scale;
+  const clearRight = (box.maxX - settled.x) * scale;
+  const clearTop = (box.minY - settled.y) * scale;
+  const clearBottom = (box.maxY - settled.y) * scale;
+  if (clearRight - clearLeft <= right - left) {
+    if (clearLeft < left) camera.x += (clearLeft - left) / scale;
+    else if (clearRight > right) camera.x += (clearRight - right) / scale;
+  }
+  if (clearBottom - clearTop <= bottom - top) {
+    if (clearTop < top) camera.y += (clearTop - top) / scale;
+    else if (clearBottom > bottom) camera.y += (clearBottom - bottom) / scale;
+  }
 }
 
 // Keep the camera window strictly inside the 1280×720 painted town
@@ -287,7 +300,7 @@ export function cameraOrigin(camera: FollowCamera, viewW: number, viewH: number)
 
 // Shift the peek offset by a screen drag, clamped so the town stays in view
 export function panCamera(camera: FollowCamera, dx: number, dy: number): void {
-  if (camera.locked) return;
+  if (camera.locked && camera.overview) return;
   camera.dragX -= dx / Math.max(0.4, camera.scale);
   camera.dragY -= dy / Math.max(0.4, camera.scale);
   camera.dragX = clamp(camera.dragX, -900, 900);
@@ -297,7 +310,7 @@ export function panCamera(camera: FollowCamera, dx: number, dy: number): void {
 
 // Apply a temporary pinch zoom around the current play scale
 export function pinchCamera(camera: FollowCamera, nextMul: number): void {
-  if (camera.locked) return;
+  if (camera.locked && camera.overview) return;
   camera.zoomMul = clamp(nextMul, 0.72, 1.85);
   camera.idleSec = 0;
 }

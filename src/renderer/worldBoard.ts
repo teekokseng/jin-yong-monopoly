@@ -13,14 +13,14 @@ import {
   getWorldMap,
   yuanbaoStripUrl,
 } from "./assetLoader.ts";
-import { drawOwnedBuilding, drawPathRoads, drawStepTrails, drawTileHighlights, drawTilePlates, propertyLots, type BuildFx, type StepTrail } from "./boardMarks.ts";
+import { drawLandingGoldRing, drawOwnedBuilding, drawPathRoads, drawStepTrails, drawTileHighlights, drawTilePlates, propertyLots, type BuildFx, type StepTrail } from "./boardMarks.ts";
 import {
   AnimationAssets,
   CharacterAnimator,
   YuanbaoShowerSystem,
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
-import { cameraSafeInsets, deadzonePx, mapPx, mapSpriteScale, TILE_SPAN } from "../ui/layoutMode.ts";
+import { cameraSafeInsets, deadzonePx, mapPx, mapSpriteScale, stopClearsHud, stopScreenRect, TILE_SPAN } from "../ui/layoutMode.ts";
 import { beginCameraFly, cartoonScale, clampCamera, heroFocusBox, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickBoxCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
 import { drawHero4DirSprite, drawNameFlag, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
@@ -98,6 +98,8 @@ export class WorldBoard {
   canvasRect: HudAvoidRect = { left: 0, top: 0, right: 1, bottom: 1 };
   viewW = 1;
   viewH = 1;
+  camMovePx = 0;
+  camScaleDelta = 0;
 
   constructor() {
     const monkId = saodisengNodeId();
@@ -418,7 +420,12 @@ export class WorldBoard {
     if (this.landPopupMs > 0) this.landPopupMs = Math.max(0, this.landPopupMs - dtMs);
     this.tickFx(dt);
     if (this.walkLeft <= 0 && !this.isAnimating()) this.hopPreview = [];
+    const prevX = this.camera.x;
+    const prevY = this.camera.y;
+    const prevScale = this.camera.scale;
     this.tickCamera(state, raw, viewW, viewH);
+    this.camMovePx = Math.hypot(this.camera.x - prevX, this.camera.y - prevY) * this.camera.scale;
+    this.camScaleDelta = Math.abs(this.camera.scale - prevScale);
   }
 
   // True while any hero is still hopping, warping, or waiting on a queued step
@@ -519,7 +526,7 @@ export class WorldBoard {
     const actor = this.actors.get(String(this.followSeat)) ?? this.actors.get(String(state.currentPlayer));
     this.camera.tilesAcross = this.tilesAcross;
     this.camera.deadzone = deadzonePx(viewW, viewH);
-    this.camera.locked = this.isAnimating();
+    this.camera.locked = false;
     const insets = this.camera.overview ? { left: 0, top: 0, right: 0, bottom: 0 } : cameraSafeInsets(hudInsetsFromRects(this.canvasRect, this.hudAvoid));
     const forks: Array<{ x: number; y: number }> = [];
     if (state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
@@ -533,7 +540,41 @@ export class WorldBoard {
       bounce,
     });
     tickBoxCamera(this.camera, box, viewW, viewH, insets, dt);
+    if (!this.camera.overview && !this.camera.peeking && !this.isAnimating() && this.heroOnLandingTile(state)) this.keepLandingClear(state, viewW, viewH, insets);
     this.camera.zoom = this.camera.scale;
+  }
+
+  // Nudge the camera so the landing stop stays fully clear of the HUD, banner, and dock
+  keepLandingClear(state: GameState, viewW: number, viewH: number, insets: { left: number; top: number; right: number; bottom: number }): void {
+    const player = state.players[state.currentPlayer];
+    if (!player) return;
+    const tile = nodeWorld(player.nodeId);
+    const rect = stopScreenRect(tile.x, tile.y, this.camera.x, this.camera.y, this.camera.scale, viewW, viewH);
+    const scale = Math.max(0.4, this.camera.scale);
+    if (rect.left < insets.left) this.camera.x += (rect.left - insets.left) / scale;
+    else if (rect.right > viewW - insets.right) this.camera.x += (rect.right - (viewW - insets.right)) / scale;
+    if (rect.top < insets.top) this.camera.y += (rect.top - insets.top) / scale;
+    else if (rect.bottom > viewH - insets.bottom) this.camera.y += (rect.bottom - (viewH - insets.bottom)) / scale;
+  }
+
+  // True when the landing camera has settled and the stop is fully visible
+  landingCameraReady(state: GameState): boolean {
+    if (!this.heroOnLandingTile(state) || this.camera.flyT > 0 || this.camera.peeking) return false;
+    if (this.camMovePx > 1.2 || this.camScaleDelta > 0.01) return false;
+    const player = state.players[state.currentPlayer];
+    if (!player) return false;
+    const tile = nodeWorld(player.nodeId);
+    const insets = cameraSafeInsets(hudInsetsFromRects(this.canvasRect, this.hudAvoid));
+    const rect = stopScreenRect(tile.x, tile.y, this.camera.x, this.camera.y, this.camera.scale, this.viewW, this.viewH);
+    return stopClearsHud(rect, this.viewW, this.viewH, insets);
+  }
+
+  // Viewport point of the acting hero, used to park prompts beside the token
+  heroScreenPoint(canvas: { left: number; top: number; width: number; height: number }, playerId: number): { x: number; y: number } | null {
+    const actor = this.actors.get(String(playerId));
+    if (!actor) return null;
+    const screen = this.worldToScreen(actor.rig.x, actor.rig.y - actor.rig.jumpZ, canvas.width, canvas.height);
+    return { x: canvas.left + screen.x, y: canvas.top + screen.y };
   }
 
   // Drag the camera to peek around the town
@@ -604,6 +645,7 @@ export class WorldBoard {
     const land = actor ? { x: actor.rig.x, y: actor.rig.y } : nodeWorld(active.nodeId);
     const destId = this.hopPreview.length > 0 ? this.hopPreview[this.hopPreview.length - 1]! : null;
     drawTileHighlights(ctx, actor?.nodeId ?? active.nodeId, destId, roofColor(active.id), this.time);
+    if (actor && !actor.animator.busy && this.hopPreview.length === 0) drawLandingGoldRing(ctx, active.nodeId, this.time);
     ctx.save();
     ctx.strokeStyle = roofColor(active.id);
     ctx.globalAlpha = pulse;
