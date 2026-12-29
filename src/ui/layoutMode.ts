@@ -192,7 +192,8 @@ export function stopScreenRect(
 
 // True when the stop plate sits fully inside the HUD-safe canvas area
 export function stopClearsHud(rect: ScreenRect, viewW: number, viewH: number, insets: CameraInsets): boolean {
-  return rect.left >= insets.left && rect.right <= viewW - insets.right && rect.top >= insets.top && rect.bottom <= viewH - insets.bottom;
+  const slack = 0.01;
+  return rect.left + slack >= insets.left && rect.right - slack <= viewW - insets.right && rect.top + slack >= insets.top && rect.bottom - slack <= viewH - insets.bottom;
 }
 
 // Choose the HUD layout from the current viewport size

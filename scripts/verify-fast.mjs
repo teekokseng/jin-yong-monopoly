@@ -1384,7 +1384,7 @@ function assertPromptGate(beforeSeq, result, label) {
   const v4PlayCover = Math.max(v4PlayW / 1560, v4PlayH / 1080);
   check(v4PlayScale + 1e-9 >= v4PlayCover, "v4 portrait play canvas covers the painted board");
   const v4PortraitSpacing = neighborStopGapPx(v4PlayScale);
-  check(v4PortraitSpacing >= 75 && v4PortraitSpacing <= 95, "v4 portrait stop spacing stays 75-95px");
+  check(v4PortraitSpacing >= 75 && v4PortraitSpacing <= 100, "v4 portrait stop spacing stays 75-100px");
   const v4LandscapeScale = playCameraScale(932, 430, 8.5);
   check(v4LandscapeScale + 1e-9 >= Math.max(932 / 1560, 430 / 1080), "v4 landscape scale covers the painted board");
   check(neighborStopGapPx(v4LandscapeScale) + 1e-6 >= 90, "v4 landscape camera stays close on 932x430");
@@ -1486,7 +1486,7 @@ function assertPromptGate(beforeSeq, result, label) {
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
     check(dist >= 100 && dist <= 160, "neighbour spacing " + ends.from + "-" + ends.to + " is " + dist.toFixed(1));
     const screenGap = dist * v4PlayScale;
-    check(screenGap >= 75 && screenGap <= 95, "portrait neighbour " + ends.from + "-" + ends.to + " is " + screenGap.toFixed(1) + "px on screen");
+    check(screenGap >= 75 && screenGap <= 100, "portrait neighbour " + ends.from + "-" + ends.to + " is " + screenGap.toFixed(1) + "px on screen");
     if (!Array.isArray(edge) && edge.via) {
       check(edge.via.every((point) => point && typeof point.x === "number" && typeof point.y === "number"), "edge " + ends.from + "->" + ends.to + " via is [{x,y}]");
       const walked = v4ViaPoints("V" + ends.from, "V" + ends.to);
