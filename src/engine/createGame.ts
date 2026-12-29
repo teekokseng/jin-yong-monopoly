@@ -85,6 +85,7 @@ export function createGame(options: CreateGameOptions): GameState {
     onlineRoom: Boolean(options.onlineRoom),
     boardId,
     debugRoll: null,
+    forcedShopItem: null,
     saodisengNode: saodisengNodeId(),
     roadItems: [],
     pouches: [],

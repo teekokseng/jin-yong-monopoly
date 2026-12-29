@@ -168,6 +168,7 @@ export interface GameState {
   onlineRoom: boolean;
   boardId: "v3" | "v4";
   debugRoll: number | null;
+  forcedShopItem: ItemId | null;
   saodisengNode: string;
   roadItems: RoadItem[];
   pouches: RoadPouch[];

@@ -39,7 +39,7 @@ import { loadMatch, loadRoom, saveMatch, saveRoom } from "../src/ui/matchStore.t
 import { v4Stops, v4ViaPoints, v4PlotAnchor, v4MedianSpacing, v4EdgeEnds, v4NodeId } from "../src/data/boardGraph.ts";
 import { buildingDrawWidth, playerBuildingUrl, propertyArtUrls, visualBuildingLevel } from "../src/renderer/buildingManifest.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { audioExtFromCanPlay, fallbackAudioExt } from "../src/audio/audioFormat.ts";
 import { clampForkArrow } from "../src/ui/forkClamp.ts";
 import { getForkArrows, hitForkArrow } from "../src/ui/forkArrows.ts";
@@ -1796,6 +1796,99 @@ function assertPromptGate(beforeSeq, result, label) {
   check(titleSrc.includes("hero-skill-blurb") && titleSrc.includes("hero-quirk-blurb"), "hero select shows a one-line effect under each skill");
   check(appSrc.includes("runner-quip") && appSrc.includes("heroQuip"), "victory runners show a quip bubble");
   check(appSrc.includes("item-full") && appSrc.includes("scrollWidth > line.clientWidth"), "a cut profile item opens its full text");
+}
+
+// --- Pass 19: online flag, room API, debug cheats, and 14px board text ---
+{
+  const pkg = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+  const pages = readFileSync(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
+  const titleSrc = readFileSync(new URL("../src/ui/TitleScreen.tsx", import.meta.url), "utf8");
+  const onlineSrc = readFileSync(new URL("../src/ui/onlineRoom.ts", import.meta.url), "utf8");
+  const boardSrc = readFileSync(new URL("../src/renderer/worldBoard.ts", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  check(pkg.includes("VITE_ONLINE=1 vite build"), "Grok build sets VITE_ONLINE=1");
+  check(pkg.includes("\"build:pages\"") && !pages.includes("VITE_ONLINE"), "Pages build leaves VITE_ONLINE unset");
+  check(pages.includes("npm run build:pages"), "Pages workflow uses the Pages build");
+  check(titleSrc.includes("onlineEnabled") && titleSrc.includes("联机") && !titleSrc.includes("onlineRoomReachable"), "联机 is a build-time flag and the title never probes /api");
+  check(onlineSrc.includes("if (!onlineEnabled) return null"), "room API calls stay behind VITE_ONLINE");
+  check(boardSrc.includes("screenFontPx(this.camera.scale, 14, 14)") && boardSrc.includes("screenFontPx(this.camera.scale, 14, 16)"), "dice-count and 不好 bubble stay at least 14px on screen");
+  check(css.includes(".layout-phone-landscape .score-strip") && css.includes("overflow: hidden"), "landscape turn banner stays inside the top bar");
+  const distFlag = new URL("../dist/assets/", import.meta.url);
+  const distApi = new URL("../dist/api/online-room", import.meta.url);
+  check(existsSync(distApi), "Grok build writes the /api/online-room route");
+  if (existsSync(distFlag)) {
+    const bundles = readdirSync(distFlag).filter((name) => name.endsWith(".js"));
+    const grokJs = bundles.map((name) => readFileSync(new URL(name, distFlag), "utf8")).join("\n");
+    check(grokJs.includes("/api/online-room"), "Grok bundle keeps the online-room route");
+  }
+  const { handleOnlineRoom } = await import("../server/onlineRoomApi.ts");
+  const health = await callRoomApi(handleOnlineRoom, "GET", "/api/online-room");
+  check(health.status === 200 && health.body.ok === true, "online-room route answers the health check");
+  let debug = startMatch(createGame({
+    seed: 1901,
+    mode: "quick",
+    debugCheats: true,
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  const blockedShop = applyCommand(startMatch(createGame({
+    seed: 1902,
+    mode: "quick",
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state, { type: "SUBMIT_CHEAT", code: "OPEN:SHOP" });
+  check(blockedShop.events.some((event) => event.type === "reject"), "OPEN:SHOP stays blocked without debug");
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "OPEN:SHOP" }, "open shop");
+  check(debug.phase === "AWAITING_PASS_SHOP" && debug.pending?.kind === "shop", "OPEN:SHOP opens the shop");
+  debug = must(debug, { type: "PASS_SHOP", action: "SKIP" }, "leave shop");
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "OPEN:BANK" }, "open bank");
+  check(debug.phase === "AWAITING_PASS_BANK" && debug.pending?.kind === "bank", "OPEN:BANK opens the bank");
+  debug = must(debug, { type: "PASS_BANK", mode: "SKIP" }, "leave bank");
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "STOCK:clone_split" }, "stock item");
+  check(debug.pending?.kind === "shop" && debug.pending.offers.includes("clone_split"), "STOCK puts the named item in the shop");
+  debug = must(debug, { type: "PASS_SHOP", action: "SKIP" }, "leave stocked shop");
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "CHEST" }, "open chest");
+  check(debug.phase === "AWAITING_CHEST" && debug.pending?.kind === "chest", "CHEST opens a chest");
+  debug = must(debug, { type: "PICK_CHEST", index: 0 }, "pick chest");
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "DEED" }, "open deed");
+  check(debug.phase === "AWAITING_LAND_CHOICE" && debug.pending?.kind === "buy", "DEED opens a 武林地契");
+  const onlineDebug = startMatch(createGame({
+    seed: 1903,
+    mode: "quick",
+    debugCheats: true,
+    onlineRoom: true,
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  for (const code of ["OPEN:SHOP", "OPEN:BANK", "STOCK:clone_split", "CHEST", "DEED"]) {
+    const denied = applyCommand(onlineDebug, { type: "SUBMIT_CHEAT", code });
+    check(denied.events.some((event) => event.type === "reject"), code + " stays blocked in an online room");
+  }
+  check(normalizeCheat("STOCK:clone_split") === "STOCK:clone_split" && normalizeCheat("OPEN:SHOP") === "OPEN:SHOP", "new debug cheats keep their names");
+}
+
+// Call the online-room handler with a fake request
+async function callRoomApi(handler, method, url, body) {
+  const { Readable } = await import("node:stream");
+  const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
+  req.method = method;
+  req.url = url;
+  let status = 0;
+  let text = "";
+  const res = {
+    setHeader() {},
+    end(chunk) { text = String(chunk ?? ""); },
+    set statusCode(value) { status = value; },
+    get statusCode() { return status; },
+  };
+  await handler(req, res);
+  return { status, body: text ? JSON.parse(text) : null };
 }
 
 const ms = performance.now() - t0;

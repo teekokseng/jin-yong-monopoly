@@ -1,5 +1,5 @@
 import { heroById } from "../data/characters.ts";
-import { ATTACK_ITEMS, ITEM_IDS, TOP_ITEMS, itemById } from "../data/items.ts";
+import { ATTACK_ITEMS, ITEM_IDS, ITEMS, TOP_ITEMS, itemById } from "../data/items.ts";
 import { activateBoard } from "../data/board.ts";
 import { MAP_V2, UNLUCKY_FINES, heavenBounceNodeId, heavenExitNodeId, nodeById, startNodeId } from "../data/mapV2.ts";
 import { chooseAiCommand } from "./ai.ts";
@@ -261,6 +261,62 @@ function resolveBump(state: GameState, events: GameEvent[], player: PlayerState)
   }
 }
 
+// Three shop offers, with a debug-forced item kept on the counter
+function shopOffers(state: GameState): ItemId[] {
+  const offers = shuffle(state, ITEM_IDS).slice(0, 3);
+  const forced = state.forcedShopItem;
+  if (forced && !offers.includes(forced)) offers[0] = forced;
+  return offers;
+}
+
+// Resolve a STOCK token as an item id or a Chinese item name
+function itemFromStock(token: string): ItemId | null {
+  const trimmed = token.trim();
+  const lower = trimmed.toLowerCase();
+  const byId = ITEM_IDS.find((id) => id === lower);
+  if (byId) return byId;
+  const byName = ITEMS.find((item) => item.name === trimmed);
+  return byName?.id ?? null;
+}
+
+// Open the bank sheet for a debug cheat
+function openBankSheet(state: GameState, events: GameEvent[]): void {
+  state.phase = "AWAITING_PASS_BANK";
+  state.pending = { kind: "bank" };
+  state.pendingStepInterrupt = "bank";
+  emit(state, events, "pass_bank", actor(state).name + "打开钱庄。", { playerId: state.currentPlayer });
+}
+
+// Open the shop sheet for a debug cheat
+function openShopSheet(state: GameState, events: GameEvent[]): void {
+  const offers = shopOffers(state);
+  state.phase = "AWAITING_PASS_SHOP";
+  state.pending = { kind: "shop", offers, bought: false, sold: false };
+  state.pendingStepInterrupt = "shop";
+  emit(state, events, "pass_shop", actor(state).name + "打开百宝阁。", { playerId: state.currentPlayer });
+}
+
+// Open a 武林地契 on the current lot, or the first unowned property
+function openDeedSheet(state: GameState, events: GameEvent[]): boolean {
+  const player = actor(state);
+  const here = propertyAt(state, player.nodeId);
+  const target = here && here.owner === null
+    ? here
+    : state.properties.find((prop) => prop.owner === null) ?? null;
+  if (!target) return false;
+  if (player.nodeId !== target.nodeId) {
+    player.lastNodeId = player.nodeId;
+    player.nodeId = target.nodeId;
+    player.zone = "main";
+  }
+  const node = nodeById(target.nodeId);
+  const price = buyCost(player, node.basePrice ?? 0);
+  state.phase = "AWAITING_LAND_CHOICE";
+  state.pending = { kind: "buy", nodeId: target.nodeId, price };
+  emit(state, events, "land_offer", node.name + "待售，价" + price + "两。", { playerId: player.id, nodeId: node.id, amount: price });
+  return true;
+}
+
 // Pause for bank or shop when the mover is a human; AI still pauses so playAiTurn can answer
 function maybePassService(state: GameState, events: GameEvent[], player: PlayerState): boolean {
   const node = nodeById(player.nodeId);
@@ -273,7 +329,7 @@ function maybePassService(state: GameState, events: GameEvent[], player: PlayerS
     return true;
   }
   if (node.type === "shop") {
-    const offers = shuffle(state, ITEM_IDS).slice(0, 3);
+    const offers = shopOffers(state);
     state.phase = "AWAITING_PASS_SHOP";
     state.pending = { kind: "shop", offers, bought: false, sold: false };
     state.pendingStepInterrupt = "shop";
@@ -848,8 +904,32 @@ function applyCheat(state: GameState, events: GameEvent[], code: string): Comman
   const key = normalizeCheat(code);
   if (!key) return reject(state, events, "没有这句秘籍。");
   const player = actor(state);
-  if (key.startsWith("DICE:") || key.startsWith("CASH:") || key.startsWith("ROUND:")) {
+  if (key.startsWith("DICE:") || key.startsWith("CASH:") || key.startsWith("ROUND:") || key.startsWith("OPEN:") || key.startsWith("STOCK:") || key === "CHEST" || key === "DEED") {
     if (!state.debugCheats || state.onlineRoom) return reject(state, events, "这句秘籍现在不能用。");
+    if (key === "OPEN:SHOP") {
+      openShopSheet(state, events);
+      return { state, events };
+    }
+    if (key === "OPEN:BANK") {
+      openBankSheet(state, events);
+      return { state, events };
+    }
+    if (key.startsWith("STOCK:")) {
+      const itemId = itemFromStock(key.slice(6));
+      if (!itemId) return reject(state, events, "柜上没有这件秘籍。");
+      state.forcedShopItem = itemId;
+      openShopSheet(state, events);
+      emit(state, events, "cheat_unlock", "百宝阁摆出" + itemById(itemId).name + "。", { itemId });
+      return { state, events };
+    }
+    if (key === "CHEST") {
+      openChest(state, events);
+      return { state, events };
+    }
+    if (key === "DEED") {
+      if (!openDeedSheet(state, events)) return reject(state, events, "城里已经没有空地契。");
+      return { state, events };
+    }
     const amount = cheatAmount(key);
     if (amount === null) return reject(state, events, "没有这句秘籍。");
     if (key.startsWith("DICE:")) {

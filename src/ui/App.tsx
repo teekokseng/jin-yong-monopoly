@@ -5,6 +5,7 @@ import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { activateBoard, boardFromSearch, boardIdFromSaved, boardViewOf } from "../data/board.ts";
 import { clearMatch, loadMatch, loadRoom, saveMatch, saveRoom } from "./matchStore.ts";
+import { createOnlineRoom, fetchOnlineRoom, onlineEnabled, saveOnlineRoom } from "./onlineRoom.ts";
 import { BUILDING_NAMES, MAP_V2, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
 import { startExitNodeId } from "../data/boardGraph.ts";
 import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, upgradeCost } from "../engine/characters.ts";
@@ -105,14 +106,22 @@ export function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const roomId = params.get("room");
-    if (roomId) {
-      const record = loadRoom(roomId);
-      if (record) {
-        openBoard(boardIdFromSaved(record.state));
-        setState(record.state);
-        setScreen("game");
-        return;
-      }
+    if (onlineEnabled && roomId) {
+      void fetchOnlineRoom(roomId).then((remote) => {
+        if (remote) {
+          openBoard(boardIdFromSaved(remote));
+          setState(remote);
+          setScreen("game");
+          return;
+        }
+        const saved = loadMatch();
+        if (saved && saved.phase !== "GAME_OVER") {
+          openBoard(boardIdFromSaved(saved));
+          setState(saved);
+          setScreen("game");
+        }
+      });
+      return;
     }
     const saved = loadMatch();
     if (saved && saved.phase !== "GAME_OVER") {
@@ -126,8 +135,22 @@ export function App() {
     if (!state) return;
     saveMatch(state);
     const roomId = new URLSearchParams(window.location.search).get("room");
-    if (roomId) saveRoom(roomId, state);
+    if (onlineEnabled && roomId) void saveOnlineRoom(roomId, state);
+    else if (roomId) saveRoom(roomId, state);
   }, [state]);
+
+  useEffect(() => {
+    if (!onlineEnabled || !state?.onlineRoom) return;
+    const roomId = new URLSearchParams(window.location.search).get("room");
+    if (!roomId) return;
+    const timer = window.setInterval(() => {
+      void fetchOnlineRoom(roomId).then((remote) => {
+        if (!remote) return;
+        setState((current) => (current && remote.seq > current.seq ? remote : current));
+      });
+    }, 800);
+    return () => window.clearInterval(timer);
+  }, [state?.onlineRoom, state?.seq]);
 
   if (!assetsReady) {
     return (
@@ -150,8 +173,8 @@ export function App() {
             wuxiaAudio.setMood("board");
             const params = new URLSearchParams(window.location.search);
             const roomId = params.get("room");
-            const onlineRoom = params.get("online") === "1" || Boolean(roomId);
-            const joined = roomId ? loadRoom(roomId) : null;
+            const onlineRoom = onlineEnabled && (params.get("online") === "1" || Boolean(roomId));
+            const joined = onlineRoom && roomId ? loadRoom(roomId) : null;
             if (joined) {
               openBoard(boardIdFromSaved(joined.state));
               setState(joined.state);
@@ -174,6 +197,46 @@ export function App() {
             if (roomId) saveRoom(roomId, started);
             setState(started);
             setScreen("game");
+          }}
+          onCreateRoom={(draft, mode, seed) => {
+            soundEngine.unlock();
+            wuxiaAudio.setMood("board");
+            const boardId = boardFromSearch(window.location.search);
+            openBoard(boardId);
+            const created = createGame({
+              seed,
+              mode,
+              dongfangUnlocked: unlocked,
+              debugCheats: false,
+              onlineRoom: true,
+              boardId,
+              players: draft.map((seat) => ({ heroId: seat.heroId, isAI: seat.isAI })),
+            });
+            const started = startMatch(created).state;
+            void createOnlineRoom(started).then((roomId) => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("room", roomId);
+              url.searchParams.set("online", "1");
+              window.history.replaceState(null, "", url);
+              sessionStorage.setItem("jy_room_host", roomId);
+              saveMatch(started);
+              setState(started);
+              setScreen("game");
+            });
+          }}
+          onJoinRoom={(roomId) => {
+            soundEngine.unlock();
+            wuxiaAudio.setMood("board");
+            void fetchOnlineRoom(roomId).then((remote) => {
+              if (!remote) return;
+              const url = new URL(window.location.href);
+              url.searchParams.set("room", roomId.trim().toUpperCase());
+              url.searchParams.set("online", "1");
+              window.history.replaceState(null, "", url);
+              openBoard(boardIdFromSaved(remote));
+              setState(remote);
+              setScreen("game");
+            });
           }}
         />
         <AudioMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -288,7 +351,7 @@ function GameScreen({
   const promptOpen = canShowPrompt(presentedSeq, eventSeqOf(state), heroOnTile, poseReady, cameraReady);
   const actionReady = promptOpen;
   const chestLocked = chestPickLocked(state.phase, chestUi.index);
-  const debugOn = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "1";
+  const debugOn = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "1" && !state.onlineRoom;
 
   useEffect(() => {
     if (!debugOn) {
@@ -719,6 +782,10 @@ function GameScreen({
     if (state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI) return;
     if (!state.players[state.currentPlayer]!.isAI) return;
     if (presenting) return;
+    if (state.onlineRoom) {
+      const roomId = new URLSearchParams(window.location.search).get("room");
+      if (!roomId || sessionStorage.getItem("jy_room_host") !== roomId) return;
+    }
     boardRef.current.flyToSeat(state.currentPlayer);
     const timer = window.setTimeout(() => {
       if (boardRef.current.isAnimating() || pendingSync.current) return;

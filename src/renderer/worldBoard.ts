@@ -29,6 +29,11 @@ import { wuxiaFont } from "./wuxiaFont.ts";
 
 export { WORLD_H, WORLD_W, nodeWorld };
 
+// Board font size that stays at least minScreenPx after the camera scale
+function screenFontPx(scale: number, minScreenPx: number, preferredWorldPx: number): number {
+  return Math.max(preferredWorldPx, Math.ceil(minScreenPx / Math.max(0.25, scale)));
+}
+
 // Plot anchor used when rent coins fly to a building
 function plotAnchorOf(nodeId: string): { x: number; y: number } {
   return plotAnchorWorld(nodeId);
@@ -699,9 +704,10 @@ export class WorldBoard {
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#2B1E17";
-      ctx.font = wuxiaFont(14);
+      const hopPx = screenFontPx(this.camera.scale, 14, 14);
+      ctx.font = wuxiaFont(hopPx);
       ctx.textAlign = "center";
-      ctx.fillText(String(index + 1), pos.x, pos.y - 10);
+      ctx.fillText(String(index + 1), pos.x, pos.y - Math.max(10, hopPx * 0.7));
       ctx.restore();
     });
   }
@@ -844,14 +850,16 @@ export class WorldBoard {
       const x = actor.rig.x + offset.x;
       const y = actor.rig.y + offset.y - actor.rig.jumpZ - 96;
       ctx.save();
-      ctx.font = wuxiaFont(16);
+      const bubblePx = screenFontPx(this.camera.scale, 14, 16);
+      ctx.font = wuxiaFont(bubblePx);
       ctx.textAlign = "center";
       const w = Math.max(64, ctx.measureText(bubble).width + 18);
+      const boxH = Math.max(26, bubblePx + 10);
       ctx.fillStyle = "#fff8ea";
       ctx.strokeStyle = "#7a4a22";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(x - w / 2, y - 18, w, 26, 8);
+      ctx.roundRect(x - w / 2, y - boxH + 8, w, boxH, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#2b1e17";

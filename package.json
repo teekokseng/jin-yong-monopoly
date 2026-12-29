@@ -6,8 +6,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && VITE_ONLINE=1 vite build",
+    "build:pages": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "start": "node --experimental-strip-types server/serve.mjs",
     "verify": "npm run build && node scripts/verify-fast.mjs && node scripts/verify-sheets.mjs"
   },
   "dependencies": {
