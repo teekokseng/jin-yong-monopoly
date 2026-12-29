@@ -1,35 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
 import { wuxiaAudio } from "../audio/wuxiaAudioV3.ts";
-import { HEROES, heroById } from "../data/characters.ts";
+import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
-import { nodeById } from "../data/mapV2.ts";
+import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
 import { computeToll, propertyAt } from "../engine/characters.ts";
 import { nodeWorld } from "../world/tilemap.ts";
-import { applyCommand, chooseAiCommand, createGame, normalizeCheat, startMatch } from "../engine/index.ts";
-import type { GameCommand, GameEvent, GameMode, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
+import { applyCommand, chooseAiCommand, createGame, startMatch } from "../engine/index.ts";
+import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
+import type { LayoutMode } from "./layoutMode.ts";
 import { playArcade } from "../minigames/arcade.ts";
-import {
-  chestClosedUrl,
-  chestOpenUrl,
-  deedScrollUrl,
-  heroPlinthUrl,
-  medallionFrameUrl,
-  portraitUrl,
-  preloadAssets,
-  preloadSecondaryAssets,
-  shopCounterUrl,
-  startSealUrl,
-  titleBgUrl,
-  titlePlaqueUrl,
-  waxSealUrl,
-} from "../renderer/assetLoader.ts";
+import { chestClosedUrl, chestOpenUrl, portraitUrl, preloadAssets, preloadSecondaryAssets } from "../renderer/assetLoader.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
-import { ItemGlyph, StandeeArt } from "./portraits.tsx";
+import { ItemGlyph, Portrait } from "./portraits.tsx";
 import { ClassicHud } from "./ClassicHud.tsx";
-
-type SeatDraft = { heroId: HeroId; isAI: boolean };
+import { TitleScreen } from "./TitleScreen.tsx";
+import { AudioMenu } from "./AudioMenu.tsx";
+import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
+import { useLayoutMode } from "./useLayoutMode.ts";
 
 const UNLOCK_KEY = "jy_dongfang_unlocked";
 
@@ -39,6 +28,8 @@ export function App() {
   const [unlocked, setUnlocked] = useState(() => localStorage.getItem(UNLOCK_KEY) === "1");
   const [state, setState] = useState<GameState | null>(null);
   const [assetsReady, setAssetsReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const layout = useLayoutMode();
 
   useEffect(() => {
     let opened = false;
@@ -55,6 +46,15 @@ export function App() {
     });
     return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    const unlock = () => {
+      soundEngine.unlock();
+      wuxiaAudio.setMood(screen === "game" ? "board" : "title");
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, [screen]);
 
   // Unlock 东方不败 after a win or the Kuihua cheat
   function unlockDongfang() {
@@ -73,31 +73,39 @@ export function App() {
 
   if (screen === "title" || !state) {
     return (
-      <TitleScreen
-        unlocked={unlocked}
-        onUnlock={unlockDongfang}
-        onStart={(draft, mode, seed) => {
-          soundEngine.unlock();
-          const created = createGame({
-            seed,
-            mode,
-            dongfangUnlocked: unlocked,
-            players: draft.map((seat, index) => ({ heroId: index === 0 ? "guojing" : seat.heroId, isAI: seat.isAI })),
-          });
-          const started = startMatch(created).state;
-          setState(started);
-          setScreen("game");
-        }}
-      />
+      <>
+        <TitleScreen
+          unlocked={unlocked}
+          onUnlock={unlockDongfang}
+          onOpenMenu={() => setMenuOpen(true)}
+          onStart={(draft, mode, seed) => {
+            soundEngine.unlock();
+            wuxiaAudio.setMood("board");
+            const created = createGame({
+              seed,
+              mode,
+              dongfangUnlocked: unlocked,
+              players: draft.map((seat) => ({ heroId: seat.heroId, isAI: seat.isAI })),
+            });
+            const started = startMatch(created).state;
+            setState(started);
+            setScreen("game");
+          }}
+        />
+        <AudioMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+      </>
     );
   }
 
   return (
     <GameScreen
       state={state}
+      layout={layout.mode}
+      tiles={layout.tiles}
       onState={setState}
       onWin={() => unlockDongfang()}
       onExit={() => {
+        wuxiaAudio.setMood("title");
         setScreen("title");
         setState(null);
       }}
@@ -105,147 +113,18 @@ export function App() {
   );
 }
 
-// Painted title and hero-select stage
-function TitleScreen({
-  unlocked,
-  onUnlock,
-  onStart,
-}: {
-  unlocked: boolean;
-  onUnlock: () => void;
-  onStart: (seats: SeatDraft[], mode: GameMode, seed: number) => void;
-}) {
-  const roster = HEROES.filter((hero) => !hero.hidden || unlocked);
-  const [focus, setFocus] = useState<HeroId>("guojing");
-  const [mode, setMode] = useState<GameMode>("bankruptcy");
-  const [cheat, setCheat] = useState("");
-  const [cheatOpen, setCheatOpen] = useState(false);
-  const [note, setNote] = useState(unlocked ? "东方不败已出山。" : "赢下一局，或输入葵花宝典，可请出东方不败。");
-  const [seats, setSeats] = useState<SeatDraft[]>([
-    { heroId: "guojing", isAI: false },
-    { heroId: "huangrong", isAI: true },
-    { heroId: "yangguo", isAI: true },
-    { heroId: "linghuchong", isAI: true },
-  ]);
-  const hero = heroById(focus);
-
-  // Start the match from the seal, Enter, or Space
-  function startMatchNow() {
-    onStart(seats, mode, Date.now() % 100000);
-  }
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (cheatOpen) return;
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        startMatchNow();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [cheatOpen, seats, mode]);
-
-  // Apply a title-screen cheat
-  function submitCheat() {
-    const key = normalizeCheat(cheat);
-    if (key === "GO2DONGFANG") {
-      onUnlock();
-      setNote("葵花宝典现世，东方不败加入名册。");
-      soundEngine.unlock();
-      soundEngine.play("cheat_unlock");
-    } else if (key) setNote("这句秘籍要进了江湖再念。");
-    else setNote("没有这句秘籍。");
-  }
-
-  return (
-    <div className="title-stage" style={{ backgroundImage: "url(" + titleBgUrl() + ")" }}>
-      <div className="title-top">
-        <div className="title-plaque" style={{ backgroundImage: "url(" + titlePlaqueUrl() + ")" }}>
-          <span>金庸大富翁</span>
-        </div>
-        <div className="title-tools">
-          <button className="scroll-btn" onClick={() => soundEngine.setMuted(!soundEngine.muted)}>
-            音律
-          </button>
-          <button className="scroll-btn" onClick={() => setCheatOpen((open) => !open)}>
-            秘籍口令
-          </button>
-        </div>
-      </div>
-      {cheatOpen ? (
-        <div className="cheat-scroll">
-          <input value={cheat} onChange={(event) => setCheat(event.target.value)} placeholder="葵花宝典" />
-          <button className="seal-btn" onClick={submitCheat}>
-            念咒
-          </button>
-          <p>{note}</p>
-        </div>
-      ) : null}
-      <div className="title-body">
-        <div className="medallion-grid">
-          {HEROES.map((entry) => {
-            const locked = entry.hidden && !unlocked;
-            return (
-              <button
-                key={entry.id}
-                className={"medallion" + (focus === entry.id ? " on" : "") + (locked ? " locked" : "")}
-                onClick={() => {
-                  if (locked) return;
-                  setFocus(entry.id);
-                  setSeats((prev) => prev.map((seat, index) => (index === 0 ? { ...seat, heroId: entry.id } : seat)));
-                }}
-              >
-                <span className="medallion-face">
-                  <img src={portraitUrl(entry.id)} alt={entry.name} />
-                  <img className="medallion-frame" src={medallionFrameUrl()} alt="" />
-                </span>
-                <em>{entry.name}</em>
-              </button>
-            );
-          })}
-          <div className="seat-pills">
-            {seats.map((seat, index) => (
-              <button
-                key={index}
-                className="seat-pill"
-                onClick={() => setSeats((prev) => prev.map((entry, i) => (i === index ? { ...entry, isAI: index === 0 ? false : !entry.isAI } : entry)))}
-              >
-                {index + 1}P {seat.isAI ? "电脑" : "玩家"} · {heroById(seat.heroId).name}
-              </button>
-            ))}
-            <span className="seat-pill on">1P vs 3 AI</span>
-            <button className={"seat-pill" + (mode === "bankruptcy" ? " on" : "")} onClick={() => setMode("bankruptcy")}>
-              目标 15,000两
-            </button>
-            <button className={"seat-pill" + (mode === "quick" ? " on" : "")} onClick={() => setMode("quick")}>
-              30回合速战
-            </button>
-          </div>
-        </div>
-        <div className="spotlight">
-          <div className="speech">{hero.banter[0]}</div>
-          <StandeeArt heroId={focus} className="spotlight-standee" />
-          <img className="plinth" src={heroPlinthUrl()} alt="" />
-          <div className="jade-ribbon">{hero.buffName} · {hero.buffText}</div>
-          <div className="orange-stamp">{hero.debuffName} · {hero.debuffText}</div>
-        </div>
-      </div>
-      <button className="start-game" onClick={startMatchNow}>
-        开始游戏
-      </button>
-    </div>
-  );
-}
-
 // Full-screen match with canvas board and diegetic HUD
 function GameScreen({
   state,
+  layout,
+  tiles,
   onState,
   onWin,
   onExit,
 }: {
   state: GameState;
+  layout: LayoutMode;
+  tiles: number;
   onState: (state: GameState) => void;
   onWin: () => void;
   onExit: () => void;
@@ -277,6 +156,11 @@ function GameScreen({
   const [dicePick, setDicePick] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileSeat, setProfileSeat] = useState<number | null>(null);
+  const [tileId, setTileId] = useState<string | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef({ active: false, moved: false, x: 0, y: 0, pinch: 0, zoom: 1 });
   const player = state.players[shownSeat] ?? state.players[state.currentPlayer]!;
   const humanTurn = !state.players[state.currentPlayer]!.isAI && state.phase !== "GAME_OVER";
   const presenting = busy || rolling || holding;
@@ -287,6 +171,7 @@ function GameScreen({
   boardRef.current.speed = speed;
   boardRef.current.camera.overview = overview;
   boardRef.current.showTurnMark = canRoll;
+  boardRef.current.tilesAcross = tiles;
 
   // Hold the next turn so a rent toast stays readable
   function holdFor(ms: number) {
@@ -348,7 +233,10 @@ function GameScreen({
     }
     maybeCutin(result.state, result.events);
     onState(result.state);
-    if (result.state.phase === "GAME_OVER") onWin();
+    if (result.state.phase === "GAME_OVER") {
+      wuxiaAudio.setMood("victory");
+      onWin();
+    }
     return true;
   }
 
@@ -361,6 +249,16 @@ function GameScreen({
     setCutin({ heroId, title: hit.message });
     window.setTimeout(() => setCutin(null), speed === 3 ? 280 : speed === 2 ? 450 : 800);
   }
+
+  useEffect(() => {
+    if (state.phase === "GAME_OVER") {
+      wuxiaAudio.setMood("victory");
+      return;
+    }
+    const walker = state.players[state.currentPlayer];
+    const tense = Boolean(walker && (walker.cash < 280 || walker.zone === "unlucky"));
+    wuxiaAudio.setMood(tense ? "tense" : "board");
+  }, [state.phase, state.currentPlayer, state.players]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -377,8 +275,9 @@ function GameScreen({
       last = now;
       const viewW = canvas.clientWidth;
       const viewH = canvas.clientHeight;
-      const nextW = Math.max(1, Math.floor(viewW * devicePixelRatio));
-      const nextH = Math.max(1, Math.floor(viewH * devicePixelRatio));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = Math.max(1, Math.floor(viewW * dpr));
+      const nextH = Math.max(1, Math.floor(viewH * dpr));
       if (nextW !== bufW || nextH !== bufH) {
         canvas.width = nextW;
         canvas.height = nextH;
@@ -386,7 +285,7 @@ function GameScreen({
         bufH = nextH;
       }
       const ctx = canvas.getContext("2d")!;
-      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       board.tick(stateRef.current, dt, viewW, viewH);
       board.draw(ctx, stateRef.current, viewW, viewH);
       raf = requestAnimationFrame(loop);
@@ -505,22 +404,64 @@ function GameScreen({
   }
 
   return (
-    <div className="game-stage">
+    <div className={"game-stage layout-" + layout}>
       <canvas
         ref={canvasRef}
         className="world-canvas"
         onPointerDown={(event) => {
+          soundEngine.unlock();
           const canvas = canvasRef.current!;
-          const rect = canvas.getBoundingClientRect();
-          const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
-          const arrow = boardRef.current.hitArrow(state, world.x, world.y);
-          if (arrow && humanTurn && actionReady) dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: arrow });
+          canvas.setPointerCapture(event.pointerId);
+          pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+          drag.current = { active: true, moved: false, x: event.clientX, y: event.clientY, pinch: 0, zoom: boardRef.current.camera.zoomMul };
+          if (pointers.current.size === 2) {
+            const pts = [...pointers.current.values()];
+            drag.current.pinch = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+          }
+          boardRef.current.setPeeking(true);
         }}
         onPointerMove={(event) => {
           const canvas = canvasRef.current!;
           const rect = canvas.getBoundingClientRect();
           const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
           boardRef.current.forkHover = boardRef.current.hitArrow(state, world.x, world.y);
+          if (!pointers.current.has(event.pointerId)) return;
+          pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+          if (boardRef.current.isAnimating()) return;
+          if (pointers.current.size >= 2) {
+            const pts = [...pointers.current.values()];
+            const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+            if (drag.current.pinch > 0) boardRef.current.pinchTo(drag.current.zoom * (dist / drag.current.pinch));
+            drag.current.moved = true;
+            return;
+          }
+          const dx = event.clientX - drag.current.x;
+          const dy = event.clientY - drag.current.y;
+          if (Math.hypot(dx, dy) > 8) drag.current.moved = true;
+          if (drag.current.moved) {
+            boardRef.current.panBy(event.clientX - drag.current.x, event.clientY - drag.current.y);
+            drag.current.x = event.clientX;
+            drag.current.y = event.clientY;
+          }
+        }}
+        onPointerUp={(event) => {
+          pointers.current.delete(event.pointerId);
+          boardRef.current.setPeeking(pointers.current.size > 0);
+          if (drag.current.moved || pointers.current.size > 0) return;
+          const canvas = canvasRef.current!;
+          const rect = canvas.getBoundingClientRect();
+          const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
+          const arrow = boardRef.current.hitArrow(state, world.x, world.y);
+          if (arrow && humanTurn && actionReady) {
+            dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: arrow });
+            return;
+          }
+          const nodeId = boardRef.current.hitNode(world.x, world.y);
+          if (nodeId) setTileId(nodeId);
+        }}
+        onPointerCancel={(event) => {
+          pointers.current.delete(event.pointerId);
+          boardRef.current.setPeeking(false);
         }}
       />
 
@@ -536,12 +477,13 @@ function GameScreen({
         speed={speed}
         overview={overview}
         status={turnStatus(state, player, canRoll, rolling, diceFace, presenting)}
+        layout={layout}
         onRoll={() => roll()}
         onToggleBag={() => setBagOpen((open) => !open)}
-        onToggleMute={() => soundEngine.setMuted(!soundEngine.muted)}
-        onSpeed={setSpeed}
+        onOpenMenu={() => setMenuOpen(true)}
         onOverview={() => setOverview((open) => !open)}
         onUseItem={useBagItem}
+        onOpenProfile={setProfileSeat}
       />
 
       {diceFace !== null && (rolling || busy) ? (
@@ -578,88 +520,97 @@ function GameScreen({
         </div>
       ) : null}
 
-      {state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady ? (
-        <div className="action-card">
-          <h3>{nodeById(state.players[state.currentPlayer]!.nodeId).name}</h3>
-          <p>路过银库，可以存取银两，也可以继续赶路。</p>
-          <div className="action-row">
-          <button onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: 500 })}>存500</button>
-          <button onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: Math.floor(player.cash / 2) })}>存一半</button>
-          <button onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: player.cash })}>全存</button>
-          <button onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: 500 })}>取500</button>
-          <button onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: player.bank })}>全取</button>
-          <button onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>继续赶路</button>
-          </div>
+      <ScrollSheet title={nodeById(state.players[state.currentPlayer]!.nodeId).name} open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}>
+        <p>路过银库，可以存取银两，也可以继续赶路。</p>
+        <div className="sheet-actions">
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: 500 })}>存五百两</SheetButton>
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: Math.floor(player.cash / 2) })}>存一半</SheetButton>
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: player.cash })}>全存</SheetButton>
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: 500 })}>取五百两</SheetButton>
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: player.bank })}>全取</SheetButton>
+          <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>继续赶路</SheetButton>
         </div>
-      ) : null}
+      </ScrollSheet>
 
-      {state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady ? (
-        <div className="action-card">
-          <h3>{nodeById(state.players[state.currentPlayer]!.nodeId).name}</h3>
-          <p>点一件道具买下，或继续赶路。</p>
-          <div className="action-row">
-          {state.pending.offers.map((itemId) => (
-            <button key={itemId} className="shop-card" onClick={() => dispatch({ type: "PASS_SHOP", action: "BUY", itemId })}>
-              <ItemGlyph id={itemId} />
-              {itemById(itemId).name} {itemById(itemId).price}
-            </button>
-          ))}
+      <ScrollSheet title={nodeById(state.players[state.currentPlayer]!.nodeId).name} open={state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady} wide>
+        <p>点一件道具买下，或继续赶路。</p>
+        <div className="sheet-cards">
+          {state.pending?.kind === "shop"
+            ? state.pending.offers.map((itemId) => (
+                <button key={itemId} type="button" className="shop-card" onClick={() => dispatch({ type: "PASS_SHOP", action: "BUY", itemId })}>
+                  <ItemGlyph id={itemId} />
+                  <b>{itemById(itemId).name}</b>
+                  <span>{itemById(itemId).price}两</span>
+                  <small>{itemById(itemId).text}</small>
+                </button>
+              ))
+            : null}
+        </div>
+        <div className="sheet-actions">
           {player.items[0] ? (
-            <button onClick={() => dispatch({ type: "PASS_SHOP", action: "SELL", itemId: player.items[0] })}>卖出{itemById(player.items[0]).name}</button>
+            <SheetButton onClick={() => dispatch({ type: "PASS_SHOP", action: "SELL", itemId: player.items[0]! })}>卖出{itemById(player.items[0]).name}</SheetButton>
           ) : null}
-          <button onClick={() => dispatch({ type: "PASS_SHOP", action: "SKIP" })}>继续赶路</button>
-          </div>
+          <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_SHOP", action: "SKIP" })}>继续赶路</SheetButton>
         </div>
-      ) : null}
+      </ScrollSheet>
 
-      {state.phase === "AWAITING_LAND_CHOICE" && state.pending && humanTurn && actionReady ? (
-        <div className="action-card">
-          <h3>{nodeById(state.pending.kind === "buy" || state.pending.kind === "upgrade" ? state.pending.nodeId : "M0").name}</h3>
-          {state.pending.kind === "buy" ? (
-            <p>地价 {state.pending.price} 两 · 空地过路费约 {Math.round((nodeById(state.pending.nodeId).basePrice ?? 0) * 0.2)} 两</p>
-          ) : (
-            <p>
-              升级 {state.pending.kind === "upgrade" ? state.pending.cost : 0} 两 · 升级后过路费{" "}
-              {nextRent(state, state.pending.kind === "upgrade" ? state.pending.nodeId : "M0", state.pending.kind === "upgrade" ? state.pending.nextLevel : 1)} 两
-            </p>
-          )}
-          <div className="action-row">
-            <button
-              className="buy-btn"
-              onClick={() => {
-                setStamp(true);
-                window.setTimeout(() => setStamp(false), 400);
-                dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: state.pending && state.pending.kind === "upgrade" && state.pending.maxLevels >= 2 ? 2 : 1 });
-              }}
-            >
-              {state.pending.kind === "buy" ? "买下" : "升级地产"}
-            </button>
-            <button className="skip-btn" onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
-              {state.pending.kind === "buy" ? "放弃" : "暂不升级"}
-            </button>
-          </div>
+      <ScrollSheet
+        title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0").name}
+        open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}
+      >
+        {state.pending?.kind === "buy" ? (
+          <p>地价 {state.pending.price} 两 · 空地过路费约 {Math.round((nodeById(state.pending.nodeId).basePrice ?? 0) * 0.2)} 两</p>
+        ) : (
+          <p>
+            升级 {state.pending?.kind === "upgrade" ? state.pending.cost : 0} 两 · 升级后过路费{" "}
+            {nextRent(state, state.pending?.kind === "upgrade" ? state.pending.nodeId : "M0", state.pending?.kind === "upgrade" ? state.pending.nextLevel : 1)} 两
+          </p>
+        )}
+        <div className="sheet-actions">
+          <SheetButton kind="ink" onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
+            {state.pending?.kind === "buy" ? "放弃" : "暂不升级"}
+          </SheetButton>
+          <SheetButton
+            kind="lacquer"
+            onClick={() => {
+              setStamp(true);
+              window.setTimeout(() => setStamp(false), 400);
+              dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: state.pending && state.pending.kind === "upgrade" && state.pending.maxLevels >= 2 ? 2 : 1 });
+            }}
+          >
+            {state.pending?.kind === "buy" ? "买下" : "升级地产"}
+          </SheetButton>
         </div>
-      ) : null}
-
-      {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI ? (
-        <div className="status-pill fork-pill">请选择前进方向！</div>
-      ) : null}
+      </ScrollSheet>
 
       {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady && state.pending?.kind === "direction" ? (
-        <ForkArrowButtons
-          board={boardRef.current}
-          canvas={canvasRef.current}
-          fromId={state.players[state.currentPlayer]!.nodeId}
-          choices={state.pending.choices}
-          onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
-        />
+        <>
+          <ForkArrowButtons
+            board={boardRef.current}
+            canvas={canvasRef.current}
+            fromId={state.players[state.currentPlayer]!.nodeId}
+            choices={state.pending.choices}
+            onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
+          />
+          <ScrollSheet title="请选择前进方向" open>
+            <div className="sheet-actions">
+              {state.pending.choices.map((nodeId) => (
+                <SheetButton key={nodeId} kind="lacquer" onClick={() => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: nodeId })}>
+                  前往{nodeById(nodeId).name}
+                </SheetButton>
+              ))}
+            </div>
+          </ScrollSheet>
+        </>
       ) : null}
 
-      {(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" ? (
-        <div className="chest-stage">
+      <ScrollSheet title="奇遇宝箱" open={(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest"}>
+        <p>点一只箱子打开。</p>
+        <div className="chest-stage sheet-chests">
           {[0, 1, 2].map((index) => (
             <button
               key={index}
+              type="button"
               className={"chest-btn" + (chestPick === index ? " open" : "")}
               onClick={() => {
                 setChestPick(index);
@@ -674,27 +625,28 @@ function GameScreen({
             </button>
           ))}
         </div>
-      ) : null}
+      </ScrollSheet>
 
-      {targetItem ? (
-        <div className="target-strip">
-          <b>选择目标</b>
-          {itemById(targetItem).needsTarget === "tile"
+      <ScrollSheet title="选择目标" open={!!targetItem} onClose={() => setTargetItem(null)}>
+        <div className="sheet-actions">
+          {targetItem && itemById(targetItem).needsTarget === "tile"
             ? ["M0", "M3", "M9", "M11", "M14", "M18", "M21", "M22"].map((nodeId) => (
-                <button key={nodeId} onClick={() => { dispatch({ type: "USE_ITEM", itemId: targetItem, targetNodeId: nodeId }); setTargetItem(null); }}>
+                <SheetButton key={nodeId} onClick={() => { dispatch({ type: "USE_ITEM", itemId: targetItem, targetNodeId: nodeId }); setTargetItem(null); }}>
                   {nodeById(nodeId).name}
-                </button>
+                </SheetButton>
               ))
-            : state.players
-                .filter((seat) => seat.alive && seat.id !== player.id && !(player.heroId === "guojing" && seat.heroId === "huangrong"))
-                .map((seat) => (
-                  <button key={seat.id} onClick={() => { dispatch({ type: "USE_ITEM", itemId: targetItem, targetPlayerId: seat.id, edictMode: "demolish" }); setTargetItem(null); }}>
-                    {seat.name}
-                  </button>
-                ))}
-          <button onClick={() => setTargetItem(null)}>作罢</button>
+            : targetItem
+              ? state.players
+                  .filter((seat) => seat.alive && seat.id !== player.id && !(player.heroId === "guojing" && seat.heroId === "huangrong"))
+                  .map((seat) => (
+                    <SheetButton key={seat.id} onClick={() => { dispatch({ type: "USE_ITEM", itemId: targetItem, targetPlayerId: seat.id, edictMode: "demolish" }); setTargetItem(null); }}>
+                      {seat.name}
+                    </SheetButton>
+                  ))
+              : null}
+          <SheetButton kind="ink" onClick={() => setTargetItem(null)}>作罢</SheetButton>
         </div>
-      ) : null}
+      </ScrollSheet>
 
       {cheatOpen ? (
         <div className="cheat-scroll play">
@@ -714,14 +666,92 @@ function GameScreen({
 
       {(state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI && actionReady) || demo === "mini" ? <canvas ref={miniRef} className="mini-canvas" /> : null}
 
-      {state.phase === "GAME_OVER" ? (
-        <div className="victory-plaque">
-          <h2>{state.players.find((seat) => seat.id === state.winnerIds[0])?.name ?? "侠客"} 一统江湖</h2>
-          <button className="gold-seal" onClick={onExit}>
-            再入江湖
-          </button>
+      <ScrollSheet title="一统江湖" open={state.phase === "GAME_OVER"}>
+        <p>{state.players.find((seat) => seat.id === state.winnerIds[0])?.name ?? "侠客"} 笑傲襄阳。</p>
+        <div className="sheet-actions">
+          <SheetButton kind="lacquer" onClick={onExit}>再入江湖</SheetButton>
         </div>
-      ) : null}
+      </ScrollSheet>
+
+      <AudioMenu
+        open={menuOpen}
+        speed={speed}
+        overview={overview}
+        onClose={() => setMenuOpen(false)}
+        onSpeed={setSpeed}
+        onOverview={() => setOverview((open) => !open)}
+        onExit={onExit}
+      />
+
+      <ScrollSheet title="侠客谱" open={profileSeat !== null} onClose={() => setProfileSeat(null)} wide>
+        {profileSeat !== null ? <ProfileBody state={state} seatId={profileSeat} /> : null}
+      </ScrollSheet>
+
+      <ScrollSheet title={tileId ? nodeById(tileId).name : "地契"} open={!!tileId} onClose={() => setTileId(null)}>
+        {tileId ? <TileBody state={state} nodeId={tileId} /> : null}
+      </ScrollSheet>
+    </div>
+  );
+}
+
+// Profile sheet listing cash, lots, items, and quirks
+function ProfileBody({ state, seatId }: { state: GameState; seatId: number }) {
+  const seat = state.players[seatId];
+  if (!seat) return null;
+  const hero = heroById(seat.heroId);
+  const lots = state.properties.filter((prop) => prop.owner === seat.id);
+  return (
+    <div className="profile-sheet">
+      <div className="profile-head">
+        <Portrait heroId={seat.heroId} expression={seat.expression} size={72} />
+        <div>
+          <b>{seat.name}</b>
+          <p>{hero.title}</p>
+          <p>现银 {seat.cash}两 · 钱庄 {seat.bank}两</p>
+        </div>
+      </div>
+      <p>绝技 {hero.buffName}：{hero.buffText}</p>
+      <p>怪癖 {hero.debuffName}：{hero.debuffText}</p>
+      <b>所持秘籍</b>
+      <div className="sheet-cards">
+        {seat.items.length === 0 ? <span>行囊空空</span> : null}
+        {seat.items.map((itemId, index) => (
+          <span key={itemId + index} className="shop-card">
+            <ItemGlyph id={itemId} />
+            <b>{itemById(itemId).name}</b>
+          </span>
+        ))}
+      </div>
+      <b>名下地产</b>
+      <ul className="lot-list">
+        {lots.length === 0 ? <li>尚未置地</li> : null}
+        {lots.map((prop) => (
+          <li key={prop.nodeId}>
+            {nodeById(prop.nodeId).name} · {BUILDING_NAMES[prop.level] ?? "空地基"}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Tile sheet for a tapped road stop
+function TileBody({ state, nodeId }: { state: GameState; nodeId: string }) {
+  const node = nodeById(nodeId);
+  const prop = propertyAt(state, nodeId);
+  const owner = prop && prop.owner !== null ? state.players[prop.owner] : null;
+  const rent = prop && owner ? computeToll(state, owner, prop) : Math.round((node.basePrice ?? 0) * 0.2);
+  return (
+    <div className="tile-sheet">
+      <p>{node.zone === "unlucky" ? "恶人谷险地" : node.zone === "heaven" ? "侠客岛奇遇" : "襄阳街巷"}</p>
+      {prop ? (
+        <>
+          <p>{owner ? owner.name + "的产业" : "尚未有主"} · {BUILDING_NAMES[prop.level] ?? "空地基"}</p>
+          <p>地价 {node.basePrice ?? 0}两 · 过路费约 {rent}两</p>
+        </>
+      ) : (
+        <p>此处不是民宅，路过自有际遇。</p>
+      )}
     </div>
   );
 }
@@ -738,13 +768,13 @@ function turnStatus(
   if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "请选择前进方向！";
   if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
   if (presenting) return player.name + " 正在赶路…";
-  if (player.isAI) return "【电脑·" + player.name + " 行动中】";
-  if (canRoll) return "【轮到 " + player.name + " 行动】· 点击「掷骰子」或按空格键出发！";
+  if (player.isAI) return "电脑·" + player.name + " 行动中";
+  if (canRoll) return "轮到" + player.name + "，点「掷骰子」出发";
   if (state.phase === "AWAITING_LAND_CHOICE") return "停在地产上：买下、升级，或先放弃。";
   if (state.phase === "AWAITING_PASS_BANK") return "大宋银库：存钱、取钱，或继续赶路。";
   if (state.phase === "AWAITING_PASS_SHOP") return "路过店铺：买一件道具，或继续赶路。";
   if (state.phase === "AWAITING_CHEST") return "奇遇宝箱：点一只箱子打开。";
-  return "【轮到 " + player.name + " 行动】";
+  return "轮到" + player.name + "行动";
 }
 
 // Signed silver delta for an outcome toast

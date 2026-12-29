@@ -19,6 +19,8 @@ import {
   startMatch,
   stateIsFinite,
 } from "../src/engine/index.ts";
+import { deadzonePx, layoutModeOf, tilesAcross } from "../src/ui/layoutMode.ts";
+import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
 
 const t0 = performance.now();
 let passed = 0;
@@ -544,6 +546,28 @@ for (let i = 0; i < 50; i++) {
   check(state.winnerIds.length >= 1, "winner " + i);
   check(state.players.every((p) => p.cash >= 0 && p.bank >= 0 && Number.isFinite(p.cash)), "purses " + i);
   check(state.properties.every((p) => p.owner === null || (p.owner >= 0 && p.owner < 4)), "owners " + i);
+}
+
+// --- Layout mode and audio settings ---
+{
+  check(layoutModeOf(430, 932) === "phone-portrait", "iphone portrait layout");
+  check(layoutModeOf(932, 430) === "phone-landscape", "iphone landscape layout");
+  check(layoutModeOf(390, 844) === "phone-portrait", "small phone portrait");
+  check(layoutModeOf(844, 390) === "phone-landscape", "small phone landscape");
+  check(layoutModeOf(1280, 720) === "desktop", "desktop layout");
+  check(tilesAcross("phone-portrait", 430, 932) === 6, "portrait shows six tiles");
+  check(tilesAcross("phone-landscape", 932, 430) === 9, "landscape shows nine tiles");
+  check(deadzonePx(430, 932) >= 28, "portrait deadzone");
+  const memory = {
+    data: new Map(),
+    getItem(key) { return this.data.has(key) ? this.data.get(key) : null; },
+    setItem(key, value) { this.data.set(key, value); },
+  };
+  check(readAudioSettings(memory).bgm === DEFAULT_AUDIO.bgm, "default bgm");
+  const saved = writeAudioSettings(memory, { muted: true, master: 0.4, bgm: 0.2, sfx: 1.4 });
+  check(saved.muted === true && saved.sfx === 1, "settings clamp");
+  const loaded = readAudioSettings(memory);
+  check(loaded.muted === true && loaded.master === 0.4 && loaded.bgm === 0.2 && loaded.sfx === 1, "settings persist");
 }
 
 const ms = performance.now() - t0;

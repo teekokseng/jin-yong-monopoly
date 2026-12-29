@@ -35,6 +35,14 @@ export class SoundEngine {
     wuxiaAudio.setMuted(flag);
     this.applyMute();
   }
+
+  // Apply persisted master, BGM, and SFX levels
+  setMix(next: { muted?: boolean; master?: number; bgm?: number; sfx?: number }) {
+    const saved = wuxiaAudio.setMix(next);
+    this.muted = saved.muted;
+    this.applyMute();
+    return saved;
+  }
   bgmOn = false;
   sfxOn = true;
   mini = false;
@@ -42,7 +50,8 @@ export class SoundEngine {
   // Create the audio graph after a user gesture
   unlock(): void {
     wuxiaAudio.unlock();
-    if (!wuxiaAudio.muted) wuxiaAudio.startBgm();
+    this.muted = wuxiaAudio.muted;
+    if (!wuxiaAudio.muted) wuxiaAudio.startBgm(wuxiaAudio.mood);
     if (this.ctx) {
       if (this.ctx.state === "suspended") void this.ctx.resume();
       return;

@@ -19,7 +19,8 @@ import {
   YuanbaoShowerSystem,
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
-import { makeFollowCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
+import { deadzonePx } from "../ui/layoutMode.ts";
+import { makeFollowCamera, panCamera, pinchCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
 import { drawHero4DirSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
@@ -83,6 +84,8 @@ export class WorldBoard {
   followSeat = 0;
   walkLeft = 0;
   showTurnMark = false;
+  tilesAcross = 0;
+  fps = 60;
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -279,6 +282,7 @@ export class WorldBoard {
   // Advance motion, camera, and juice by one frame
   tick(state: GameState, dtRaw: number, viewW: number, viewH: number): void {
     const raw = clampDt(dtRaw);
+    this.fps = this.fps * 0.9 + (1 / Math.max(0.008, raw)) * 0.1;
     const dt = raw * speedMult(this.speed);
     const dtMs = raw * 1000;
     const mult = speedMult(this.speed);
@@ -355,8 +359,27 @@ export class WorldBoard {
     const actor = this.actors.get(String(this.followSeat)) ?? this.actors.get(String(state.currentPlayer));
     const tx = this.camera.overview ? WORLD_W / 2 : (actor?.rig.x ?? WORLD_W / 2);
     const ty = this.camera.overview ? WORLD_H / 2 : (actor?.rig.y ?? WORLD_H / 2);
+    this.camera.tilesAcross = this.tilesAcross;
+    this.camera.deadzone = deadzonePx(viewW, viewH);
+    this.camera.locked = this.isAnimating();
     tickFollowCamera(this.camera, tx, ty, viewW, viewH, dt);
     this.camera.zoom = this.camera.scale;
+  }
+
+  // Drag the camera to peek around the town
+  panBy(dx: number, dy: number): void {
+    panCamera(this.camera, dx, dy);
+  }
+
+  // Pinch-zoom the town without leaving the painted map
+  pinchTo(mul: number): void {
+    pinchCamera(this.camera, mul);
+  }
+
+  // Mark the camera as being dragged or pinched
+  setPeeking(on: boolean): void {
+    this.camera.peeking = on;
+    if (on) this.camera.idleSec = 0;
   }
 
   // Draw the painted 襄阳古镇, overlays, and bouncing heroes
@@ -372,12 +395,14 @@ export class WorldBoard {
     ctx.translate(-this.camera.x, -this.camera.y);
 
     this.drawTown(ctx, state);
-    this.air.drawCanal(ctx, this.time);
-    this.air.drawLanterns(ctx, this.time);
+    if (this.fps >= 45) {
+      this.air.drawCanal(ctx, this.time);
+      this.air.drawLanterns(ctx, this.time);
+    }
     this.drawRoadItems(ctx, state);
     this.drawForkArrows(ctx, state);
     this.drawSortedCast(ctx, state);
-    this.air.drawPetals(ctx);
+    if (this.fps >= 45) this.air.drawPetals(ctx);
     this.drawGuojingBubble(ctx, state);
     this.drawLandPopup(ctx, state);
     this.drawFx(ctx);
@@ -782,6 +807,21 @@ export class WorldBoard {
     }
   }
 
+  // Nearest painted tile under a tap, or null when the touch missed the road
+  hitNode(worldX: number, worldY: number): string | null {
+    let best: string | null = null;
+    let bestD = 30;
+    for (const node of MAP_V2) {
+      const pos = nodeWorld(node.id);
+      const dist = Math.hypot(worldX - pos.x, worldY - pos.y);
+      if (dist < bestD) {
+        bestD = dist;
+        best = node.id;
+      }
+    }
+    return best;
+  }
+
   // Hit-test a fork arrow in world space
   hitArrow(state: GameState, worldX: number, worldY: number): string | null {
     if (state.phase !== "AWAITING_DIRECTION" || state.pending?.kind !== "direction") return null;
@@ -794,7 +834,7 @@ export class WorldBoard {
       const len = Math.hypot(dx, dy) || 1;
       const x = from.x + (dx / len) * 58;
       const y = from.y + (dy / len) * 58;
-      if (Math.hypot(worldX - x, worldY - y) < 30) return next;
+      if (Math.hypot(worldX - x, worldY - y) < 36) return next;
     }
     return null;
   }
