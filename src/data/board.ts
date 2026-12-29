@@ -41,6 +41,12 @@ const V4_DISTRICT_NAMES: Record<DistrictId, string> = {
 };
 
 export let activeBoardId: BoardId = "v3";
+export let defaultBoardId: BoardId = "v3";
+
+// Change the board used by brand-new matches
+export function setDefaultBoard(id: BoardId): void {
+  defaultBoardId = id;
+}
 
 export { v4Edges, v4Forks };
 
@@ -78,9 +84,15 @@ export function activateBoard(id: BoardId): void {
   setLayoutWorld(view.width, view.height, view.tileSpan, 1);
 }
 
-// Board requested by the debug query, otherwise the painted v3 town
+// Board requested by the query, otherwise the current default town
 export function boardFromSearch(search: string): BoardId {
   const params = new URLSearchParams(search);
+  if (params.get("board") === "v3") return "v3";
   if (params.get("debug") === "1" && params.get("board") === "v4") return "v4";
-  return "v3";
+  return defaultBoardId;
+}
+
+// Board stored on a match or room, ignoring the URL and the current default
+export function boardIdFromSaved(saved: { boardId?: string } | null | undefined): BoardId {
+  return saved?.boardId === "v4" ? "v4" : "v3";
 }

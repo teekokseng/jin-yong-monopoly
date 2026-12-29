@@ -10,4 +10,4 @@ export { forwardNeighbors, hopDistance, mainGraphSymmetric, mainReachableFromSta
 export { HEROES, heroById } from "../data/characters.ts";
 export { ITEMS, itemById, ITEM_IDS, TOP_ITEMS, ATTACK_ITEMS } from "../data/items.ts";
 export { MAP_V2, nodeById, mainNodeIds, districtNodes, DISTRICT_NAMES, BUILDING_NAMES, DISTRICT_COLOR, startNodeId, saodisengNodeId } from "../data/mapV2.ts";
-export { activateBoard, boardFromSearch, HANDLED_TILE_TYPES } from "../data/board.ts";
+export { activateBoard, boardFromSearch, boardIdFromSaved, defaultBoardId, setDefaultBoard, HANDLED_TILE_TYPES } from "../data/board.ts";

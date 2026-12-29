@@ -1,6 +1,6 @@
 import { heroById } from "../data/characters.ts";
 import { ITEM_IDS } from "../data/items.ts";
-import { activateBoard } from "../data/board.ts";
+import { activateBoard, defaultBoardId } from "../data/board.ts";
 import { MAP_V2, saodisengNodeId, startNodeId } from "../data/mapV2.ts";
 import { pickOne, seedRng } from "./rng.ts";
 import type { CreateGameOptions, GameState, ItemId, PlayerState, PropertyState } from "./types.ts";
@@ -56,7 +56,7 @@ export function createGame(options: CreateGameOptions): GameState {
   if (options.players.length < 1 || options.players.length > 4) {
     throw new Error("players must be 1-4");
   }
-  const boardId = options.boardId === "v4" ? "v4" : "v3";
+  const boardId = options.boardId === "v4" || options.boardId === "v3" ? options.boardId : defaultBoardId;
   activateBoard(boardId);
   const rng = { rngState: seedRng(options.seed) };
   const players = options.players.map((seat, id) => makePlayer(id, seat.heroId, seat.isAI, seat.name, rng));

@@ -6,13 +6,13 @@ export function normalizeCheat(raw: string): string | null {
   if (code === "GO2ALLTOOLS" || code === "神功大成") return "GO2ALLTOOLS";
   if (code === "GO2DONGFANG" || code === "KUIHUA" || code === "葵花宝典") return "GO2DONGFANG";
   if (code === "DEBUGWIN") return "DEBUGWIN";
-  if (/^DICE:\d+$/.test(code) || /^CASH:\d+$/.test(code)) return code;
+  if (/^DICE:\d+$/.test(code) || /^CASH:\d+$/.test(code) || /^ROUND:\d+$/.test(code)) return code;
   return null;
 }
 
-// Read the number from a DICE:n or CASH:n test cheat
+// Read the number from a DICE:n, CASH:n, or ROUND:n test cheat
 export function cheatAmount(code: string): number | null {
-  const match = /^(?:DICE|CASH):(\d+)$/.exec(code);
+  const match = /^(?:DICE|CASH|ROUND):(\d+)$/.exec(code);
   if (!match) return null;
   return Number(match[1]);
 }

@@ -834,18 +834,29 @@ function useItem(state: GameState, events: GameEvent[], cmd: Extract<GameCommand
   return reject(state, events, "未知秘籍。");
 }
 
+// Jump a debug match to round n, or crown a winner when n passes the last round
+function jumpToRound(state: GameState, events: GameEvent[], round: number): void {
+  state.round = Math.max(1, round);
+  state.month = Math.floor((state.round - 1) / 4) + 1;
+  emit(state, events, "cheat_unlock", "回合定为第" + state.round + "回合。");
+  if (state.maxRounds && state.round > state.maxRounds) crownByWorth(state, events);
+  else if (state.mode === "bankruptcy" && state.round > 48) crownByWorth(state, events);
+}
+
 // Apply a cheat code for the current seat
 function applyCheat(state: GameState, events: GameEvent[], code: string): CommandResult {
   const key = normalizeCheat(code);
   if (!key) return reject(state, events, "没有这句秘籍。");
   const player = actor(state);
-  if (key.startsWith("DICE:") || key.startsWith("CASH:")) {
+  if (key.startsWith("DICE:") || key.startsWith("CASH:") || key.startsWith("ROUND:")) {
     if (!state.debugCheats || state.onlineRoom) return reject(state, events, "这句秘籍现在不能用。");
     const amount = cheatAmount(key);
     if (amount === null) return reject(state, events, "没有这句秘籍。");
     if (key.startsWith("DICE:")) {
       state.debugRoll = amount;
       emit(state, events, "cheat_unlock", "下一掷定为" + amount + "点。");
+    } else if (key.startsWith("ROUND:")) {
+      jumpToRound(state, events, amount);
     } else {
       player.cash = amount;
       emit(state, events, "cheat_unlock", player.name + "现银定为" + amount + "两。", { playerId: player.id, amount });

@@ -3,7 +3,8 @@ import { soundEngine } from "../audio/soundEngine.ts";
 import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
-import { activateBoard, boardFromSearch, boardViewOf } from "../data/board.ts";
+import { activateBoard, boardFromSearch, boardIdFromSaved, boardViewOf } from "../data/board.ts";
+import { clearMatch, loadMatch, loadRoom, saveMatch, saveRoom } from "./matchStore.ts";
 import { BUILDING_NAMES, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
 import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, upgradeCost } from "../engine/characters.ts";
 import { nodeWorld, setBoardView } from "../world/tilemap.ts";
@@ -91,6 +92,40 @@ export function App() {
     setUnlocked(true);
   }
 
+  // Point the painted board and camera at a saved or newly chosen board
+  function openBoard(boardId: "v3" | "v4") {
+    activateBoard(boardId);
+    const view = boardViewOf(boardId);
+    setBoardView(boardId, view.width, view.height);
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const roomId = params.get("room");
+    if (roomId) {
+      const record = loadRoom(roomId);
+      if (record) {
+        openBoard(boardIdFromSaved(record.state));
+        setState(record.state);
+        setScreen("game");
+        return;
+      }
+    }
+    const saved = loadMatch();
+    if (saved && saved.phase !== "GAME_OVER") {
+      openBoard(boardIdFromSaved(saved));
+      setState(saved);
+      setScreen("game");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!state) return;
+    saveMatch(state);
+    const roomId = new URLSearchParams(window.location.search).get("room");
+    if (roomId) saveRoom(roomId, state);
+  }, [state]);
+
   if (!assetsReady) {
     return (
       <div className="load-gate">
@@ -111,11 +146,17 @@ export function App() {
             soundEngine.unlock();
             wuxiaAudio.setMood("board");
             const params = new URLSearchParams(window.location.search);
-            const onlineRoom = params.get("online") === "1" || params.has("room");
+            const roomId = params.get("room");
+            const onlineRoom = params.get("online") === "1" || Boolean(roomId);
+            const joined = roomId ? loadRoom(roomId) : null;
+            if (joined) {
+              openBoard(boardIdFromSaved(joined.state));
+              setState(joined.state);
+              setScreen("game");
+              return;
+            }
             const boardId = boardFromSearch(window.location.search);
-            activateBoard(boardId);
-            const view = boardViewOf(boardId);
-            setBoardView(boardId, view.width, view.height);
+            openBoard(boardId);
             const created = createGame({
               seed,
               mode,
@@ -126,6 +167,8 @@ export function App() {
               players: draft.map((seat) => ({ heroId: seat.heroId, isAI: seat.isAI })),
             });
             const started = startMatch(created).state;
+            saveMatch(started);
+            if (roomId) saveRoom(roomId, started);
             setState(started);
             setScreen("game");
           }}
@@ -145,6 +188,7 @@ export function App() {
       onUnlock={unlockDongfang}
       onExit={() => {
         wuxiaAudio.setMood("title");
+        clearMatch();
         setScreen("title");
         setState(null);
       }}

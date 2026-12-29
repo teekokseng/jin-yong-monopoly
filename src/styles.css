@@ -2342,6 +2342,9 @@ button { cursor: pointer; }
   white-space: nowrap;
   pointer-events: none;
 }
+.game-stage:has(.cheat-scroll.play) .last-five-banner {
+  top: calc(104px + env(safe-area-inset-top));
+}
 .victory-row em small {
   display: block;
   font-size: 14px;

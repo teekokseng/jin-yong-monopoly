@@ -27,7 +27,8 @@ import {
 import { CAMERA_PAD_PX, cameraSafeInsets, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroFocusBox, layoutModeOf, mapSpriteScale, MIN_TILE_PX, minPlayScale, playCameraScale, PLAY_TILE_PX, shareFanOffset, SPRITE_REF_SPACING, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
 import { canShowPrompt } from "../src/ui/presenter.ts";
 import { hopDurationMs, pathLength, pointAlongPath, viaWaypoints } from "../src/data/boardMotion.ts";
-import { v3MedianSpacing, boardViewOf } from "../src/data/board.ts";
+import { v3MedianSpacing, boardViewOf, boardFromSearch, boardIdFromSaved, setDefaultBoard } from "../src/data/board.ts";
+import { loadMatch, loadRoom, saveMatch, saveRoom } from "../src/ui/matchStore.ts";
 import { v4Stops, v4ViaPoints, v4PlotAnchor, v4MedianSpacing, v4EdgeEnds } from "../src/data/boardGraph.ts";
 import { buildingDrawWidth, playerBuildingUrl, propertyArtUrls, visualBuildingLevel } from "../src/renderer/buildingManifest.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
@@ -624,6 +625,61 @@ function settleUntil(state, phase) {
   const onlineCash = applyCommand(online, { type: "SUBMIT_CHEAT", code: "CASH:50" });
   check(onlineCash.events.some((event) => event.type === "reject"), "online rooms block CASH");
   check(normalizeCheat("DICE:4") === "DICE:4" && normalizeCheat("CASH:90") === "CASH:90", "debug cheats keep their amounts");
+  const deniedRound = applyCommand(blocked, { type: "SUBMIT_CHEAT", code: "ROUND:16" });
+  check(deniedRound.events.some((event) => event.type === "reject"), "ROUND cheat stays blocked without debug");
+  let roundDebug = startMatch(createGame({
+    seed: 125,
+    mode: "quick",
+    debugCheats: true,
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  roundDebug = must(roundDebug, { type: "SUBMIT_CHEAT", code: "ROUND:16" }, "debug round");
+  check(roundDebug.round === 16 && roundDebug.maxRounds === 20, "ROUND:n jumps to the last-5-rounds state");
+  const onlineRound = applyCommand(online, { type: "SUBMIT_CHEAT", code: "ROUND:16" });
+  check(onlineRound.events.some((event) => event.type === "reject"), "online rooms block ROUND");
+  roundDebug = must(roundDebug, { type: "SUBMIT_CHEAT", code: "ROUND:21" }, "debug final round");
+  check(roundDebug.phase === "GAME_OVER" && roundDebug.winnerIds.length >= 1, "ROUND past 20 opens the quick-match end");
+  check(normalizeCheat("ROUND:16") === "ROUND:16", "ROUND cheat keeps its amount");
+}
+
+// --- Saved matches keep their board when the default changes ---
+{
+  const memory = {
+    data: new Map(),
+    getItem(key) { return this.data.has(key) ? this.data.get(key) : null; },
+    setItem(key, value) { this.data.set(key, value); },
+    removeItem(key) { this.data.delete(key); },
+  };
+  const saved = startMatch(createGame({
+    seed: 130,
+    mode: "quick",
+    boardId: "v3",
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  saveMatch(saved, memory);
+  saveRoom("table-7", saved, memory);
+  setDefaultBoard("v4");
+  const resumed = loadMatch(memory);
+  const joined = loadRoom("table-7", memory);
+  check(boardIdFromSaved(resumed) === "v3" && resumed.boardId === "v3", "resume loads the saved boardId");
+  check(joined && joined.boardId === "v3" && joined.state.boardId === "v3", "joining a room loads the room boardId");
+  check(createGame({
+    seed: 131,
+    mode: "quick",
+    players: [
+      { heroId: "guojing", isAI: true },
+      { heroId: "huangrong", isAI: true },
+    ],
+  }).boardId === "v4", "only a new match picks up the changed default");
+  check(boardFromSearch("?board=v3") === "v3", "board=v3 still reaches v3 after the default changes");
+  setDefaultBoard("v3");
+  activateBoard("v3");
 }
 
 // --- Secret hero GO2DONGFANG ---
@@ -1211,6 +1267,7 @@ function assertPromptGate(beforeSeq, result, label) {
   check(TAP_ZONE_IDLE_OPACITY === 0.85, "tap zones idle at 85% opacity");
 
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  check(css.includes(".game-stage:has(.cheat-scroll.play) .last-five-banner"), "debug cheat bar leaves the last-five banner visible");
   const loader = readFileSync(new URL("../src/ui/kitLoader.ts", import.meta.url), "utf8");
   const manifest = JSON.parse(readFileSync(new URL("../public/assets/manifest.json", import.meta.url), "utf8"));
   check(Object.keys(manifest.pass12bArt).length === 23, "manifest registers 23 Pass 12b paintings");
@@ -1253,6 +1310,15 @@ function assertPromptGate(beforeSeq, result, label) {
   check(audioSrc.includes("getSharedAudioContext"), "v5 audio uses the shared AudioContext");
   check(!audioSrc.includes("new AC()"), "v5 audio does not open a second AudioContext");
   check(audioSrc.includes("loopSec"), "v5 audio reads manifest loopSec");
+  check(audioSrc.includes('this.boardPlaylist = ["bgm-board-v5", "bgm-board-v5-alt"]'), "v5 playlist is the default board music");
+  check(audioSrc.includes('if (!this.boardPlaylist.some((stem) => this.buffers.get(stem))) await this.loadStem("bgm-board")'), "old board track loads only when the v5 playlist fails");
+  check(!audioSrc.includes("board=v4") && !audioSrc.includes("boardId"), "board music does not depend on the v4 flag");
+  const appAudio = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
+  check(appAudio.includes('from "../audio/wuxiaAudioV5.ts"'), "every board uses the v5 audio engine");
+  check(boardFromSearch("") === "v3", "default board stays v3");
+  check(boardFromSearch("?board=v3") === "v3", "board=v3 is an explicit flag");
+  check(boardFromSearch("?debug=1&board=v4") === "v4", "v4 stays behind debug=1 and board=v4");
+  check(boardFromSearch("?board=v4") === "v3", "board=v4 without debug stays on the default board");
 
   activateBoard("v4");
   const v4json = JSON.parse(readFileSync(new URL("../src/data/xiangyang-v4-nodes.json", import.meta.url), "utf8"));
