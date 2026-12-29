@@ -12,9 +12,11 @@ export type NodeKind =
   | "bank"
   | "heaven_gate"
   | "unlucky"
-  | "heaven";
+  | "heaven"
+  | "jail"
+  | "crossroads";
 
-export type DistrictId = "A" | "B" | "C" | "D";
+export type DistrictId = "A" | "B" | "C" | "D" | "E" | "F" | "G";
 
 export interface MapNode {
   id: string;
@@ -33,6 +35,9 @@ export const DISTRICT_NAMES: Record<DistrictId, string> = {
   B: "桃花岛",
   C: "华山终南",
   D: "光明绝巅",
+  E: "钱庄",
+  F: "校场",
+  G: "山神庙山道",
 };
 
 export const BUILDING_NAMES = ["地契", "茅屋", "瓦房", "酒楼", "宝塔庄园"] as const;
@@ -42,10 +47,13 @@ export const DISTRICT_COLOR: Record<DistrictId, string> = {
   B: "#E38BB5",
   C: "#3B7DD8",
   D: "#F2B830",
+  E: "#C9842A",
+  F: "#8C47B8",
+  G: "#2E7D6F",
 };
 
 // Main town, 恶人谷 crawl, and 侠客岛 comeback nodes
-export const MAP_V2: MapNode[] = [
+export const MAP_V3: MapNode[] = [
   { id: "M0", name: "桥西十字口", type: "start", zone: "main", x: 14, y: 78, neighbors: ["M1", "M16", "M23"] },
   { id: "M1", name: "西街客栈", type: "property", zone: "main", x: 28, y: 82, neighbors: ["M0", "M2"], district: "A", basePrice: 220 },
   { id: "M2", name: "青石茶寮", type: "property", zone: "main", x: 42, y: 84, neighbors: ["M1", "M3"], district: "A", basePrice: 260 },
@@ -84,7 +92,15 @@ export const MAP_V2: MapNode[] = [
   { id: "H3", name: "仙鹤送归", type: "heaven", zone: "heaven", x: 89.5, y: 12.0, neighbors: [] },
 ];
 
-const BY_ID = new Map(MAP_V2.map((node) => [node.id, node]));
+export let MAP_V2: MapNode[] = MAP_V3;
+
+let BY_ID = new Map(MAP_V2.map((node) => [node.id, node]));
+
+// Swap the live graph used by movement, rent, and drawing
+export function replaceActiveMap(nodes: MapNode[]): void {
+  MAP_V2 = nodes;
+  BY_ID = new Map(nodes.map((node) => [node.id, node]));
+}
 
 // Lookup a map node by id
 export function nodeById(id: string): MapNode {
@@ -101,6 +117,30 @@ export function mainNodeIds(): string[] {
 // Property node ids for a district
 export function districtNodes(district: DistrictId): string[] {
   return MAP_V2.filter((node) => node.district === district).map((node) => node.id);
+}
+
+// Opening tile of the active board
+export function startNodeId(): string {
+  return MAP_V2.find((node) => node.type === "start")?.id ?? "M0";
+}
+
+// Tile the roaming monk occupies on the active board
+export function saodisengNodeId(): string {
+  if (MAP_V2.some((node) => node.id === "V20")) return "V20";
+  return "M18";
+}
+
+// Main tile a bounced heaven-gate visitor returns to
+export function heavenBounceNodeId(fromId: string, lastNodeId: string | null): string {
+  if (fromId === "M20") return "M11";
+  const node = nodeById(fromId);
+  if (lastNodeId && node.neighbors.includes(lastNodeId)) return lastNodeId;
+  return node.neighbors[0] ?? startNodeId();
+}
+
+// Main tile 侠客岛 sends a hero back to
+export function heavenExitNodeId(): string {
+  return MAP_V2.some((node) => node.id === "V20") ? "V20" : "M18";
 }
 
 export const UNLUCKY_FINES: Record<string, number> = {

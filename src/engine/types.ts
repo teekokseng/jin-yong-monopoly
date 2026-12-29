@@ -23,7 +23,8 @@ export type ItemId =
   | "control_dice"
   | "equalize_cash"
   | "swap_pos"
-  | "demon_edict";
+  | "demon_edict"
+  | "shrink_bone";
 
 export type TurnPhase =
   | "PRE_ROLL"
@@ -34,6 +35,7 @@ export type TurnPhase =
   | "AWAITING_CHEST"
   | "AWAITING_LAND_CHOICE"
   | "AWAITING_MINIGAME"
+  | "AWAITING_JAIL"
   | "CHECK_BANKRUPTCY"
   | "TURN_END"
   | "GAME_OVER";
@@ -100,6 +102,7 @@ export interface PlayerState {
   alive: boolean;
   turnsTaken: number;
   sleepTurns: number;
+  jailTurns: number;
   flyTurns: number;
   cloneTurns: number;
   reverseTurns: number;
@@ -137,7 +140,8 @@ export type PendingChoice =
   | { kind: "chest"; chests: ChestKind[] }
   | { kind: "buy"; nodeId: string; price: number }
   | { kind: "upgrade"; nodeId: string; cost: number; nextLevel: number; maxLevels: number }
-  | { kind: "minigame"; gameId: MiniGameId; nodeId: string };
+  | { kind: "minigame"; gameId: MiniGameId; nodeId: string }
+  | { kind: "jail_escape" };
 
 export interface GameState {
   seed: number;
@@ -162,6 +166,7 @@ export interface GameState {
   stepControl: boolean;
   debugCheats: boolean;
   onlineRoom: boolean;
+  boardId: "v3" | "v4";
   debugRoll: number | null;
   saodisengNode: string;
   roadItems: RoadItem[];
@@ -193,7 +198,8 @@ export type GameCommand =
   | { type: "CHEST_PICK"; playerId?: number; index: 0 | 1 | 2 }
   | { type: "MINIGAME_COMPLETE"; playerId?: number; gameId?: MiniGameId; rankings?: string[] }
   | { type: "MINIGAME_RESULT"; playerId?: number; gameId?: MiniGameId; rankings?: string[] }
-  | { type: "SUBMIT_CHEAT"; code: string; playerId?: number };
+  | { type: "SUBMIT_CHEAT"; code: string; playerId?: number }
+  | { type: "JAIL_ESCAPE"; playerId?: number; accept: boolean };
 
 export interface GameEvent {
   seq: number;
@@ -223,6 +229,7 @@ export interface CreateGameOptions {
   dongfangUnlocked?: boolean;
   debugCheats?: boolean;
   onlineRoom?: boolean;
+  boardId?: "v3" | "v4";
 }
 
 export type { DistrictId, ZoneId };

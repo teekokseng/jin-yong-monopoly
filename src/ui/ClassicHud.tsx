@@ -77,11 +77,12 @@ export function ClassicHud({
   const leftSeats = state.players.slice(0, Math.ceil(state.players.length / 2));
   const rightSeats = state.players.slice(Math.ceil(state.players.length / 2));
   const walkLeft = board.walkLeft;
+  const roundsLeft = state.maxRounds ? Math.max(0, state.maxRounds - state.round + 1) : null;
+  const lastFive = roundsLeft !== null && roundsLeft > 0 && roundsLeft <= 5;
+  const finalRound = roundsLeft === 1;
   void dicePick;
   void humanTurn;
-  void onToggleBag;
   void speed;
-  void landscape;
 
   return (
     <>
@@ -104,19 +105,26 @@ export function ClassicHud({
               ))}
             </span>
           </button>
-          <button
-            type="button"
-            className={"strip-hold" + (overview ? " on" : "")}
-            onPointerDown={() => onOverviewHold(true)}
-            onPointerUp={() => onOverviewHold(false)}
-            onPointerCancel={() => onOverviewHold(false)}
-            onPointerLeave={() => onOverviewHold(false)}
-          >
-            全景
-          </button>
-          <button type="button" className="strip-hold gear-btn" onClick={onOpenMenu} aria-label="设置">
-            <P12Icon name="settings" />
-          </button>
+          {roundsLeft !== null ? (
+            <span className={"round-pill" + (lastFive ? " danger" : "")}>{finalRound ? "最终回合" : "剩" + roundsLeft + "回合"}</span>
+          ) : null}
+          {landscape ? null : (
+            <>
+              <button
+                type="button"
+                className={"strip-hold" + (overview ? " on" : "")}
+                onPointerDown={() => onOverviewHold(true)}
+                onPointerUp={() => onOverviewHold(false)}
+                onPointerCancel={() => onOverviewHold(false)}
+                onPointerLeave={() => onOverviewHold(false)}
+              >
+                全景
+              </button>
+              <button type="button" className="strip-hold gear-btn" onClick={onOpenMenu} aria-label="设置">
+                <P12Icon name="settings" />
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className={"score-scroll" + (compact ? " compact" : "")}>
@@ -163,27 +171,72 @@ export function ClassicHud({
         </div>
       )}
 
-      <div className="classic-dock">
-        <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
-          <P12Medal seatId={player.id} size={48}>
-            <img className="portrait" src={portraitUrl(player.heroId)} alt="" />
-          </P12Medal>
-        </button>
-        <div className="dock-cash">
-          <span>现银</span>
-          <b className="p12-num">{silverOf(player).toLocaleString("zh-CN")}</b>
+      {landscape ? (
+        <>
+          <div className="classic-left">
+            <button
+              type="button"
+              className={"dice-roll-btn p12-btn gold" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
+              onClick={() => canRoll && onRoll()}
+              disabled={!canRoll}
+            >
+              <img src={diceCupUrl()} alt="" />
+              <span>掷骰</span>
+            </button>
+            <button type="button" className="item-btn" onClick={onToggleBag}>
+              道具
+            </button>
+            <button
+              type="button"
+              className={"item-btn" + (overview ? " on" : "")}
+              onPointerDown={() => onOverviewHold(true)}
+              onPointerUp={() => onOverviewHold(false)}
+              onPointerCancel={() => onOverviewHold(false)}
+              onPointerLeave={() => onOverviewHold(false)}
+            >
+              全景
+            </button>
+            <button type="button" className="item-btn gear-btn" onClick={onOpenMenu} aria-label="设置">
+              <P12Icon name="settings" />
+            </button>
+          </div>
+          <div className="classic-right">
+            <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
+              <P12Medal seatId={player.id} size={48}>
+                <img className="portrait" src={portraitUrl(player.heroId)} alt="" />
+              </P12Medal>
+            </button>
+            <div className="hero-nameplate">{player.name}</div>
+            <div className="cash-bar">
+              <span>现银 {silverOf(player).toLocaleString("zh-CN")}两</span>
+              <span>钱庄 {player.bank.toLocaleString("zh-CN")}两</span>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="classic-dock">
+          <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
+            <P12Medal seatId={player.id} size={48}>
+              <img className="portrait" src={portraitUrl(player.heroId)} alt="" />
+            </P12Medal>
+          </button>
+          <div className="dock-cash">
+            <span>现银</span>
+            <b className="p12-num">{silverOf(player).toLocaleString("zh-CN")}</b>
+          </div>
+          <div className="dock-left">剩{walkLeft}</div>
+          <button
+            type="button"
+            className={"dice-roll-btn p12-btn gold" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
+            onClick={() => canRoll && onRoll()}
+            disabled={!canRoll}
+          >
+            <img src={diceCupUrl()} alt="" />
+            <span>掷骰</span>
+          </button>
         </div>
-        <div className="dock-left">剩{walkLeft}</div>
-        <button
-          type="button"
-          className={"dice-roll-btn p12-btn gold" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
-          onClick={() => canRoll && onRoll()}
-          disabled={!canRoll}
-        >
-          <img src={diceCupUrl()} alt="" />
-          <span>掷骰</span>
-        </button>
-      </div>
+      )}
+      {lastFive ? <div className="last-five-banner">{finalRound ? "最终回合" : "最后5回合!"}</div> : null}
     </>
   );
 }

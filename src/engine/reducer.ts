@@ -1,6 +1,7 @@
 import { heroById } from "../data/characters.ts";
 import { ATTACK_ITEMS, ITEM_IDS, TOP_ITEMS, itemById } from "../data/items.ts";
-import { MAP_V2, UNLUCKY_FINES, nodeById } from "../data/mapV2.ts";
+import { activateBoard } from "../data/board.ts";
+import { MAP_V2, UNLUCKY_FINES, heavenBounceNodeId, heavenExitNodeId, nodeById, startNodeId } from "../data/mapV2.ts";
 import { chooseAiCommand } from "./ai.ts";
 import {
   buyCost,
@@ -134,8 +135,9 @@ function applyHeavenTile(state: GameState, events: GameEvent[], player: PlayerSt
       prop.invested += upgradeCost(player, nodeById(prop.nodeId).basePrice ?? 0, prop.level);
       emit(state, events, "heaven_reward", player.name + "获仙鹤免费升级" + nodeById(prop.nodeId).name + "。", { playerId: player.id });
     }
-    warpMain(player, "M18");
-    emit(state, events, "heaven_exit", player.name + "仙鹤送归中央广场。", { playerId: player.id, nodeId: "M18" });
+    const exitId = heavenExitNodeId();
+    warpMain(player, exitId);
+    emit(state, events, "heaven_exit", player.name + "仙鹤送归中央广场。", { playerId: player.id, nodeId: exitId });
   }
 }
 
@@ -298,9 +300,10 @@ function stepOnto(state: GameState, events: GameEvent[], nextId: string): void {
       emit(state, events, "valley_fine", player.name + "在恶人谷被罚" + fine + "两。", { playerId: player.id, amount: -fine, nodeId: nextId });
     }
     if (nextId === "E5") {
-      warpMain(player, "M0");
+      const startId = startNodeId();
+      warpMain(player, startId);
       state.remainingSteps = 0;
-      emit(state, events, "valley_exit", player.name + "逃出恶人谷，回到襄阳城门。", { playerId: player.id, nodeId: "M0" });
+      emit(state, events, "valley_exit", player.name + "逃出恶人谷，回到襄阳城门。", { playerId: player.id, nodeId: startId });
     }
     return;
   }
@@ -315,7 +318,7 @@ function stepOnto(state: GameState, events: GameEvent[], nextId: string): void {
     player.cash -= drink;
     if (drink > 0) emit(state, events, "wine", player.name + "边走边喝，花去" + drink + "两。", { playerId: player.id, amount: -drink });
   }
-  if (nextId === "M0") {
+  if (nextId === startNodeId()) {
     creditPlayer(player, 300);
     emit(state, events, "pass_start", player.name + "经过襄阳城门，领三百两。", { playerId: player.id, amount: 300 });
   }
@@ -372,8 +375,9 @@ function resolveLanding(state: GameState, events: GameEvent[]): void {
   }
   if (player.zone === "unlucky") {
     if (player.unluckyTurns >= 4 || player.nodeId === "E5") {
-      warpMain(player, "M0");
-      emit(state, events, "valley_exit", player.name + "熬过恶人谷，回到襄阳城门。", { playerId: player.id, nodeId: "M0" });
+      const startId = startNodeId();
+      warpMain(player, startId);
+      emit(state, events, "valley_exit", player.name + "熬过恶人谷，回到襄阳城门。", { playerId: player.id, nodeId: startId });
     }
     finishTurn(state, events);
     return;
@@ -386,9 +390,10 @@ function resolveLanding(state: GameState, events: GameEvent[]): void {
   if (node.type === "heaven_gate") {
     if (isLastPlace(state, player)) warpHeaven(state, events, player);
     else {
-      player.lastNodeId = "M20";
-      player.nodeId = "M11";
-      emit(state, events, "heaven_bounce", player.name + "不是末席，隐士碑将人送回华山坛。", { playerId: player.id, nodeId: "M11" });
+      const bounceId = heavenBounceNodeId(node.id, player.lastNodeId);
+      player.lastNodeId = node.id;
+      player.nodeId = bounceId;
+      emit(state, events, "heaven_bounce", player.name + "不是末席，隐士碑将人送回华山坛。", { playerId: player.id, nodeId: bounceId });
     }
     finishTurn(state, events);
     return;
@@ -399,6 +404,9 @@ function resolveLanding(state: GameState, events: GameEvent[]): void {
     return;
   }
   if (node.type === "shrine" && !state.chestOpenedThisStep) {
+    if (nextInt(state, 0, 2) === 0 && giveItem(player, "shrink_bone")) {
+      emit(state, events, "shrine_drop", player.name + "奇遇得缩骨功秘籍。", { playerId: player.id, itemId: "shrink_bone", nodeId: node.id });
+    }
     openChest(state, events);
     return;
   }
@@ -459,6 +467,22 @@ function resolveLanding(state: GameState, events: GameEvent[]): void {
     finishTurn(state, events);
     return;
   }
+  if (node.type === "jail") {
+    player.jailTurns = 1;
+    player.expression = "dizzy";
+    emit(state, events, "jail", player.name + "被关进大牢，下回合停步。", { playerId: player.id, nodeId: node.id });
+    finishTurn(state, events);
+    return;
+  }
+  if (node.type === "crossroads") {
+    emit(state, events, "crossroads", player.name + "停在岔口，并无事件。", { playerId: player.id, nodeId: node.id });
+    finishTurn(state, events);
+    return;
+  }
+  if (node.type === "start" || node.type === "shop" || node.type === "bank" || node.type === "unlucky" || node.type === "heaven") {
+    finishTurn(state, events);
+    return;
+  }
   finishTurn(state, events);
 }
 
@@ -491,15 +515,21 @@ function resumeAfterChest(state: GameState, events: GameEvent[]): void {
 
 // Mark bankrupt heroes and crown a winner when the match ends
 function settleBankruptcy(state: GameState, events: GameEvent[]): void {
+  let wentBankrupt = false;
   for (const player of state.players) {
     if (!player.alive) continue;
     const owns = state.properties.some((prop) => prop.owner === player.id);
     if (player.cash <= 0 && player.bank <= 0 && !owns) {
       player.alive = false;
+      wentBankrupt = true;
       emit(state, events, "bankrupt", player.name + "囊中羞涩，退出江湖。", { playerId: player.id });
     }
   }
-  const rich = state.players.find((player) => player.alive && player.cash + player.bank >= 15000);
+  if (state.mode === "quick" && wentBankrupt) {
+    crownByWorth(state, events);
+    return;
+  }
+  const rich = state.mode === "quick" ? undefined : state.players.find((player) => player.alive && player.cash + player.bank >= 15000);
   if (rich) {
     state.phase = "GAME_OVER";
     state.winnerIds = [rich.id];
@@ -609,6 +639,10 @@ function finishTurn(state: GameState, events: GameEvent[]): void {
     state.currentPlayer = next;
     if (next <= start) {
       state.round += 1;
+      if (state.maxRounds && state.round > state.maxRounds) {
+        crownByWorth(state, events);
+        return;
+      }
       moveSaodiseng(state);
       if (state.round % 3 === 0) spawnRoadItems(state, events);
       if ((state.round - 1) % 4 === 0 && state.round > 1) settleMonth(state, events);
@@ -627,13 +661,33 @@ export function beginTurn(state: GameState, events: GameEvent[]): void {
   if (player.zone === "unlucky") {
     player.unluckyTurns += 1;
     if (player.unluckyTurns > 6) {
-      warpMain(player, "M0");
+      warpMain(player, startNodeId());
       emit(state, events, "valley_exit", player.name + "恶人谷期满，被送回襄阳城门。", { playerId: player.id });
     }
   }
   if (player.heroId === "huangrong" && player.turnsTaken % 5 === 0) {
     chargePlayer(state, player, 250);
     emit(state, events, "debuff_trigger", "黄蓉嘴馋，花二百五十两买叫花鸡。", { playerId: player.id, amount: -250 });
+  }
+  if (player.jailTurns > 0) {
+    if (player.items.includes("shrink_bone")) {
+      if (player.isAI) {
+        takeItem(player, "shrink_bone");
+        player.jailTurns = 0;
+        emit(state, events, "jail_escape", player.name + "使出缩骨功，离开大牢。", { playerId: player.id, itemId: "shrink_bone" });
+      } else {
+        state.phase = "AWAITING_JAIL";
+        state.pending = { kind: "jail_escape" };
+        emit(state, events, "jail_prompt", player.name + "身在大牢，可用缩骨功秘籍出狱。", { playerId: player.id });
+        return;
+      }
+    } else {
+      player.jailTurns -= 1;
+      player.expression = "dizzy";
+      emit(state, events, "jail_skip", player.name + "困在大牢，跳过本回合。", { playerId: player.id });
+      finishTurn(state, events);
+      return;
+    }
   }
   if (player.sleepTurns > 0) {
     player.sleepTurns -= 1;
@@ -653,6 +707,7 @@ export function beginTurn(state: GameState, events: GameEvent[]): void {
 
 // Open the first turn of a freshly created match
 export function startMatch(state: GameState): CommandResult {
+  activateBoard(state.boardId === "v4" ? "v4" : "v3");
   const next = cloneState(state);
   const events: GameEvent[] = [];
   beginTurn(next, events);
@@ -833,11 +888,31 @@ function applyCheat(state: GameState, events: GameEvent[], code: string): Comman
 
 // Apply one command to a cloned state and return the new state plus events
 export function applyCommand(input: GameState, cmd: GameCommand): CommandResult {
+  activateBoard(input.boardId === "v4" ? "v4" : "v3");
   const state = cloneState(input);
   const events: GameEvent[] = [];
   if (state.phase === "GAME_OVER" && cmd.type !== "SUBMIT_CHEAT") return reject(state, events, "本局已结束。");
 
   if (cmd.type === "SUBMIT_CHEAT") return applyCheat(state, events, cmd.code);
+
+  if (cmd.type === "JAIL_ESCAPE") {
+    if (!ownsTurn(state, cmd.playerId)) return reject(state, events, "还没轮到你。");
+    if (state.phase !== "AWAITING_JAIL" || state.pending?.kind !== "jail_escape") return reject(state, events, "现在不用出狱。");
+    const player = actor(state);
+    state.pending = null;
+    if (cmd.accept) {
+      if (!player.items.includes("shrink_bone")) return reject(state, events, "行囊里没有缩骨功秘籍。");
+      takeItem(player, "shrink_bone");
+      player.jailTurns = 0;
+      state.phase = "PRE_ROLL";
+      emit(state, events, "jail_escape", player.name + "使出缩骨功，离开大牢。", { playerId: player.id, itemId: "shrink_bone" });
+      return { state, events };
+    }
+    player.jailTurns = Math.max(0, player.jailTurns - 1);
+    emit(state, events, "jail_skip", player.name + "困在大牢，跳过本回合。", { playerId: player.id });
+    finishTurn(state, events);
+    return { state, events };
+  }
 
   if (cmd.type === "USE_ITEM") {
     if (!ownsTurn(state, cmd.playerId)) return reject(state, events, "还没轮到你。");

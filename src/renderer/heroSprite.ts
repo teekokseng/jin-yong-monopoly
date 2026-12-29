@@ -1,5 +1,5 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
-import { HERO_DRAW_PX } from "../ui/layoutMode.ts";
+import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanOffset } from "../ui/layoutMode.ts";
 import { getHeroSheet, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
@@ -43,7 +43,8 @@ export function stackOffset(state: GameState, playerId: number): { x: number; y:
   );
   if (mates.length <= 1) return { x: 0, y: 0 };
   const index = Math.max(0, mates.findIndex((other) => other.id === player.id));
-  return SHARE_SLOTS[index] ?? { x: 0, y: 0 };
+  const slot = SHARE_SLOTS[index] ?? { x: 0, y: 0 };
+  return shareFanOffset(mapPx(slot.x), mapPx(slot.y));
 }
 
 // Soft elliptical contact shadow cast down-right by the warm daylight
@@ -51,7 +52,8 @@ export function drawTileShadow(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.save();
   ctx.fillStyle = "rgba(62, 38, 18, 0.34)";
   ctx.beginPath();
-  ctx.ellipse(x + 5 * scale, y + 4 * scale, 18 * scale, 7 * scale, 0.28, 0, Math.PI * 2);
+  const board = mapSpriteScale();
+  ctx.ellipse(x + 5 * scale * board, y + 4 * scale * board, 18 * scale * board, 7 * scale * board, 0.28, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -69,12 +71,12 @@ export function drawFootRing(
   const ring = peekImage("/assets/props/token-ring.webp");
   ctx.save();
   ctx.globalAlpha = pulse;
-  if (ring) ctx.drawImage(ring, x - 24, y - 10, 48, 20);
+  if (ring) ctx.drawImage(ring, x - mapPx(24), y - mapPx(10), mapPx(48), mapPx(20));
   ctx.strokeStyle = color;
   ctx.globalAlpha = pulse;
-  ctx.lineWidth = active ? 3 : 2;
+  ctx.lineWidth = mapPx(active ? 3 : 2);
   ctx.beginPath();
-  ctx.ellipse(x, y + 2, active ? 18 : 13, active ? 9 : 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + mapPx(2), mapPx(active ? 18 : 13), mapPx(active ? 9 : 6), 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
@@ -82,19 +84,19 @@ export function drawFootRing(
 // Small name flag planted beside a hero token
 export function drawNameFlag(ctx: CanvasRenderingContext2D, x: number, y: number, name: string, color: string): void {
   ctx.save();
-  ctx.font = "700 14px sans-serif";
-  const w = Math.max(28, ctx.measureText(name).width + 10);
+  ctx.font = "700 " + mapPx(14) + "px sans-serif";
+  const w = Math.max(mapPx(28), ctx.measureText(name).width + mapPx(10));
   ctx.fillStyle = color;
   ctx.strokeStyle = "#2B1E17";
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = mapPx(1.5);
   ctx.beginPath();
-  ctx.roundRect(x + 10, y - 28, w, 16, 4);
+  ctx.roundRect(x + mapPx(10), y - mapPx(28), w, mapPx(16), mapPx(4));
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = "#FFF8D6";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(name, x + 14, y - 20);
+  ctx.fillText(name, x + mapPx(14), y - mapPx(20));
   ctx.restore();
 }
 
@@ -118,7 +120,7 @@ export function drawHero4DirSprite(
   const facing = heroWalkFacing(faceDx, faceDy);
   const col = walking ? Math.floor(time * HERO_4DIR_SHEET.walkFps) % 4 : HERO_4DIR_SHEET.reactionCol[pose];
   const row = walking ? facing.row : HERO_4DIR_SHEET.reactionRow;
-  const size = HERO_DRAW_PX;
+  const size = mapPx(HERO_DRAW_PX);
   const flip = walking && facing.flip ? -1 : 1;
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
@@ -176,7 +178,7 @@ export function drawStandeeSprite(
   drawTileShadow(ctx, x, y, rig.shadowScale);
   drawFootRing(ctx, x, y, time, ringColor, active);
   if (!img) return;
-  const h = HERO_DRAW_PX;
+  const h = mapPx(HERO_DRAW_PX);
   const w = h * (img.width / Math.max(1, img.height));
   const flip = faceDx > 0 ? -1 : 1;
   ctx.save();

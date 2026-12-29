@@ -1596,6 +1596,17 @@
     "eastBranchCount": 8,
     "westBranchCount": 4
   },
+  "maps": {
+    "xiangyangV4": {
+      "image": "maps/xiangyang-map-v4.webp",
+      "lqip": "maps/xiangyang-map-v4-lqip.webp",
+      "nodes": "maps/xiangyang-v4-nodes.json",
+      "w": 1560,
+      "h": 1080,
+      "imageW": 2048,
+      "imageH": 1418
+    }
+  },
   "audioEngine": {
     "file": "audio/wuxia-audio-v4.js",
     "previous": "audio/wuxia-audio-v3.js",
@@ -2353,5 +2364,28 @@
         "bytes": 2242
       }
     }
+  },
+  "audio": {
+    "bgmBoardV5": {
+      "ogg": "audio/bgm-board-v5.ogg",
+      "m4a": "audio/bgm-board-v5.m4a",
+      "bpm": 146,
+      "loopSec": 42.74,
+      "key": "G major pentatonic",
+      "title": "襄阳赶集"
+    },
+    "bgmBoardV5Alt": {
+      "ogg": "audio/bgm-board-v5-alt.ogg",
+      "m4a": "audio/bgm-board-v5-alt.m4a",
+      "bpm": 144,
+      "loopSec": 40.0,
+      "key": "D major pentatonic",
+      "title": "码头龙舟"
+    },
+    "bgmBoardPlaylist": [
+      "bgmBoardV5",
+      "bgmBoardV5Alt"
+    ],
+    "engineV5": "audio/wuxia-audio-v5.js"
   }
 }

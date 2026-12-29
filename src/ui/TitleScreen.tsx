@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
+import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import type { GameMode, HeroId } from "../engine/types.ts";
 import { normalizeCheat } from "../engine/index.ts";

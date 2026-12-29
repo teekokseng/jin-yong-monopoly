@@ -54,6 +54,7 @@ export function cloneState(state: GameState): GameState {
     stepControl: state.stepControl,
     debugCheats: state.debugCheats,
     onlineRoom: state.onlineRoom,
+    boardId: state.boardId,
     debugRoll: state.debugRoll,
     saodisengNode: state.saodisengNode,
     roadItems: state.roadItems.map((item) => ({ ...item })),

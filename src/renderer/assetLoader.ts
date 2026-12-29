@@ -1,5 +1,6 @@
 import type { HeroId, ItemId } from "../engine/types.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
+import { xiangyangMapUrl } from "../world/tilemap.ts";
 import { playerBuildingUrl as propertyBuildingUrl, propertyArtUrls } from "./buildingManifest.ts";
 
 const HERO_IDS: HeroId[] = ["guojing", "huangrong", "yangguo", "linghuchong", "weixiaobao", "zhangwuji", "dongfang"];
@@ -16,6 +17,7 @@ const ITEM_IDS: ItemId[] = [
   "equalize_cash",
   "swap_pos",
   "demon_edict",
+  "shrink_bone",
 ];
 
 const NUMBERED_ITEM: Record<ItemId, string> = {
@@ -31,6 +33,7 @@ const NUMBERED_ITEM: Record<ItemId, string> = {
   finger_snipe: "item-10",
   equalize_cash: "item-11",
   demon_edict: "item-12",
+  shrink_bone: "item-04",
 };
 
 const UI_FILES = [
@@ -167,7 +170,7 @@ export function boardBuildingUrl(level: number): string {
 
 // Painted town map aligned to the 36-node graph
 export function worldMapUrl(): string {
-  return "/assets/maps/xiangyang-map-v3-concept.webp";
+  return xiangyangMapUrl();
 }
 
 // Roaming 扫地僧 sprite

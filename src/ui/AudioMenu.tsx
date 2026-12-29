@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
+import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 import type { AudioSettings } from "./settings.ts";
 

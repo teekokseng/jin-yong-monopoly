@@ -1,12 +1,40 @@
 export type LayoutMode = "phone-portrait" | "phone-landscape" | "tablet" | "desktop";
 
-export const TILE_SPAN = 63;
+export let TILE_SPAN = 58.31;
+export const SPRITE_REF_SPACING = 58;
 export const HERO_DRAW_PX = 78;
+export let SPRITE_SCALE = 1;
+export const TOP_STRIP_PX = 40;
 export const MIN_TILE_PX = 44;
 export const PLAY_TILE_PX = 72;
 export const CAMERA_PAD_PX = 16;
-export const WORLD_W = 1280;
-export const WORLD_H = 720;
+export let WORLD_W = 1280;
+export let WORLD_H = 720;
+
+// Match the camera floor to the active painted board
+export function setLayoutWorld(width: number, height: number, tileSpan = TILE_SPAN, spriteScale = SPRITE_SCALE): void {
+  WORLD_W = width;
+  WORLD_H = height;
+  TILE_SPAN = tileSpan;
+  SPRITE_SCALE = spriteScale;
+}
+
+// Map-space sprite size. v3 stays at the Pass 13 pixel sizes.
+export function mapSpriteScale(): number {
+  return SPRITE_SCALE;
+}
+
+// Scale a Pass 13 map pixel onto the active board
+export function mapPx(size: number): number {
+  return size * mapSpriteScale();
+}
+
+// Play scale in CSS px per board unit, never smaller than the cover scale
+export function playCameraScale(viewW: number, viewH: number, tilesAcross: number, zoomMul = 1): number {
+  const fill = Math.max(viewW / WORLD_W, viewH / WORLD_H);
+  if (tilesAcross <= 0) return Math.max(fill, 1.45 * zoomMul);
+  return Math.max(fill, (viewW / (tilesAcross * TILE_SPAN)) * zoomMul);
+}
 
 export interface FocusBox {
   minX: number;
@@ -24,11 +52,12 @@ export interface CameraInsets {
 
 // Bounding box of the hero sprite, including the head, plus fork destination tiles
 export function heroFocusBox(x: number, y: number, forks: Array<{ x: number; y: number }>): FocusBox {
-  const half = HERO_DRAW_PX * 0.55;
+  const hero = HERO_DRAW_PX * mapSpriteScale();
+  const half = hero * 0.55;
   const box: FocusBox = {
     minX: x - half,
     maxX: x + half,
-    minY: y - 1.2 * HERO_DRAW_PX,
+    minY: y - 1.2 * hero,
     maxY: y + 10,
   };
   for (const fork of forks) {
@@ -43,6 +72,20 @@ export function heroFocusBox(x: number, y: number, forks: Array<{ x: number; y: 
 // Lowest play scale that still keeps tiles at 44 CSS px and covers the town
 export function minPlayScale(viewW: number, viewH: number): number {
   return Math.max(viewW / WORLD_W, viewH / WORLD_H, MIN_TILE_PX / TILE_SPAN);
+}
+
+// Shared-tile fan stays inside the plate, at most 0.35 of the median spacing
+export function shareFanOffset(slotX: number, slotY: number): { x: number; y: number } {
+  const cap = TILE_SPAN * 0.35;
+  const dist = Math.hypot(slotX, slotY);
+  if (dist <= cap || dist === 0) return { x: slotX, y: slotY };
+  const k = cap / dist;
+  return { x: slotX * k, y: slotY * k };
+}
+
+// Camera safe box keeps the hero head below the top strip plus 16px
+export function cameraSafeInsets(insets: CameraInsets, stripPx = TOP_STRIP_PX): CameraInsets {
+  return { ...insets, top: Math.max(insets.top, stripPx + CAMERA_PAD_PX) };
 }
 
 // Zoom out just enough for the focus box to sit inside the padded visible area

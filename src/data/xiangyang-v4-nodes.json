@@ -1,0 +1,1227 @@
+{
+  "mapImage": "maps/xiangyang-map-v4.webp",
+  "width": 1560,
+  "height": 1080,
+  "note": "Traced coordinates in 1560x1080 space on xiangyang-map-v4. Image pixels are 2048x1418; scale coords by imageW/1560 when drawing on the image. Follows Designer draft ids, types, prices and next links, with two added land lots (206 and 406). via points lie in the same coordinate space.",
+  "camera": {
+    "zoom": 1.45,
+    "overviewZoom": 1.0,
+    "clampToMapBounds": true,
+    "followActiveHero": true,
+    "deadzonePx": 72,
+    "dampingLambda": 7.0,
+    "maxPanSpeedPxPerSec": 900,
+    "portraitTilesAcross": [
+      5,
+      6
+    ],
+    "landscapeTilesAcross": [
+      8,
+      9
+    ]
+  },
+  "districts": [
+    {
+      "id": "A",
+      "name": "城门/市集",
+      "price": 240,
+      "toll": 60
+    },
+    {
+      "id": "B",
+      "name": "码头",
+      "price": 300,
+      "toll": 75
+    },
+    {
+      "id": "C",
+      "name": "运河/石桥",
+      "price": 360,
+      "toll": 90
+    },
+    {
+      "id": "D",
+      "name": "寺庙/书院",
+      "price": 440,
+      "toll": 110
+    },
+    {
+      "id": "E",
+      "name": "钱庄",
+      "price": 520,
+      "toll": 130
+    },
+    {
+      "id": "F",
+      "name": "校场",
+      "price": 600,
+      "toll": 150
+    },
+    {
+      "id": "G",
+      "name": "山神庙山道",
+      "price": 700,
+      "toll": 180
+    }
+  ],
+  "mainLoop": [
+    {
+      "id": 0,
+      "x": 770,
+      "y": 942,
+      "label": "襄阳南门",
+      "type": "start",
+      "district": "A",
+      "next": [
+        1
+      ]
+    },
+    {
+      "id": 1,
+      "x": 649,
+      "y": 932,
+      "label": "南门米铺",
+      "type": "property",
+      "district": "A",
+      "price": 240,
+      "toll": 60,
+      "plotAnchor": [
+        700,
+        915
+      ],
+      "next": [
+        2
+      ]
+    },
+    {
+      "id": 2,
+      "x": 529,
+      "y": 916,
+      "label": "市集布庄",
+      "type": "property",
+      "district": "A",
+      "price": 240,
+      "toll": 60,
+      "plotAnchor": [
+        470,
+        845
+      ],
+      "next": [
+        3
+      ]
+    },
+    {
+      "id": 3,
+      "x": 412,
+      "y": 888,
+      "label": "南市百宝阁",
+      "type": "shop",
+      "district": "A",
+      "next": [
+        4
+      ]
+    },
+    {
+      "id": 4,
+      "x": 298,
+      "y": 850,
+      "label": "铁匠铺",
+      "type": "property",
+      "district": "A",
+      "price": 240,
+      "toll": 60,
+      "plotAnchor": [
+        330,
+        790
+      ],
+      "next": [
+        5
+      ]
+    },
+    {
+      "id": 5,
+      "x": 188,
+      "y": 799,
+      "label": "骡马市",
+      "type": "property",
+      "district": "A",
+      "price": 240,
+      "toll": 60,
+      "plotAnchor": [
+        250,
+        755
+      ],
+      "next": [
+        6
+      ]
+    },
+    {
+      "id": 6,
+      "x": 106,
+      "y": 711,
+      "label": "鼓楼街",
+      "type": "property",
+      "district": "A",
+      "price": 240,
+      "toll": 60,
+      "plotAnchor": [
+        175,
+        700
+      ],
+      "next": [
+        7
+      ]
+    },
+    {
+      "id": 7,
+      "x": 76,
+      "y": 595,
+      "label": "渔行",
+      "type": "property",
+      "district": "B",
+      "price": 300,
+      "toll": 75,
+      "plotAnchor": [
+        145,
+        600
+      ],
+      "next": [
+        8
+      ]
+    },
+    {
+      "id": 8,
+      "x": 89,
+      "y": 475,
+      "label": "码头岔口",
+      "type": "crossroads",
+      "district": "B",
+      "forkBranch": "riskyShortcutBranch",
+      "next": [
+        9,
+        301
+      ]
+    },
+    {
+      "id": 9,
+      "x": 125,
+      "y": 365,
+      "label": "船坞",
+      "type": "property",
+      "district": "B",
+      "price": 300,
+      "toll": 75,
+      "plotAnchor": [
+        185,
+        385
+      ],
+      "next": [
+        10
+      ]
+    },
+    {
+      "id": 10,
+      "x": 230,
+      "y": 310,
+      "label": "码头擂台",
+      "type": "minigame",
+      "district": "B",
+      "next": [
+        11
+      ]
+    },
+    {
+      "id": 11,
+      "x": 345,
+      "y": 283,
+      "label": "盐仓",
+      "type": "property",
+      "district": "B",
+      "price": 300,
+      "toll": 75,
+      "plotAnchor": [
+        328,
+        238
+      ],
+      "next": [
+        12
+      ]
+    },
+    {
+      "id": 12,
+      "x": 463,
+      "y": 268,
+      "label": "江岸货栈",
+      "type": "property",
+      "district": "B",
+      "price": 300,
+      "toll": 75,
+      "plotAnchor": [
+        448,
+        220
+      ],
+      "next": [
+        13
+      ]
+    },
+    {
+      "id": 13,
+      "x": 575,
+      "y": 306,
+      "label": "码头钱庄",
+      "type": "bank",
+      "district": "B",
+      "next": [
+        14
+      ]
+    },
+    {
+      "id": 14,
+      "x": 601,
+      "y": 422,
+      "label": "柳堤人家",
+      "type": "property",
+      "district": "C",
+      "price": 360,
+      "toll": 90,
+      "plotAnchor": [
+        632,
+        400
+      ],
+      "next": [
+        15
+      ]
+    },
+    {
+      "id": 15,
+      "x": 600,
+      "y": 488,
+      "label": "石拱桥",
+      "type": "property",
+      "district": "C",
+      "price": 360,
+      "toll": 90,
+      "plotAnchor": [
+        655,
+        490
+      ],
+      "next": [
+        16
+      ]
+    },
+    {
+      "id": 16,
+      "x": 649,
+      "y": 545,
+      "label": "桥心奇遇",
+      "type": "shrine",
+      "district": "C",
+      "next": [
+        17
+      ]
+    },
+    {
+      "id": 17,
+      "x": 730,
+      "y": 562,
+      "label": "荷风桥",
+      "type": "property",
+      "district": "C",
+      "price": 360,
+      "toll": 90,
+      "plotAnchor": [
+        735,
+        620
+      ],
+      "next": [
+        18
+      ]
+    },
+    {
+      "id": 18,
+      "x": 812,
+      "y": 563,
+      "label": "书院门",
+      "type": "property",
+      "district": "D",
+      "price": 440,
+      "toll": 110,
+      "plotAnchor": [
+        815,
+        625
+      ],
+      "forkBranch": "hillShrineBranch",
+      "next": [
+        19,
+        401
+      ]
+    },
+    {
+      "id": 19,
+      "x": 895,
+      "y": 541,
+      "label": "藏书楼",
+      "type": "property",
+      "district": "D",
+      "price": 440,
+      "toll": 110,
+      "plotAnchor": [
+        905,
+        600
+      ],
+      "next": [
+        20
+      ]
+    },
+    {
+      "id": 20,
+      "x": 959,
+      "y": 485,
+      "label": "仙人坛",
+      "type": "shrine",
+      "district": "D",
+      "next": [
+        21
+      ]
+    },
+    {
+      "id": 21,
+      "x": 997,
+      "y": 407,
+      "label": "桃林讲堂",
+      "type": "property",
+      "district": "D",
+      "price": 440,
+      "toll": 110,
+      "plotAnchor": [
+        1055,
+        420
+      ],
+      "next": [
+        22
+      ]
+    },
+    {
+      "id": 22,
+      "x": 1044,
+      "y": 337,
+      "label": "寺前百宝阁",
+      "type": "shop",
+      "district": "D",
+      "next": [
+        23
+      ]
+    },
+    {
+      "id": 23,
+      "x": 1149,
+      "y": 312,
+      "label": "襄阳大牢",
+      "type": "jail",
+      "district": "E",
+      "next": [
+        24
+      ]
+    },
+    {
+      "id": 24,
+      "x": 1254,
+      "y": 368,
+      "label": "大宋钱庄",
+      "type": "bank",
+      "district": "E",
+      "next": [
+        25
+      ]
+    },
+    {
+      "id": 25,
+      "x": 1306,
+      "y": 474,
+      "label": "银号街",
+      "type": "property",
+      "district": "E",
+      "price": 520,
+      "toll": 130,
+      "plotAnchor": [
+        1235,
+        455
+      ],
+      "forkBranch": "safeParadeBranch",
+      "next": [
+        26,
+        201
+      ]
+    },
+    {
+      "id": 26,
+      "x": 1299,
+      "y": 589,
+      "label": "票号",
+      "type": "property",
+      "district": "E",
+      "price": 520,
+      "toll": 130,
+      "plotAnchor": [
+        1245,
+        565
+      ],
+      "next": [
+        27
+      ]
+    },
+    {
+      "id": 27,
+      "x": 1240,
+      "y": 693,
+      "label": "金库巷",
+      "type": "property",
+      "district": "E",
+      "price": 520,
+      "toll": 130,
+      "plotAnchor": [
+        1325,
+        700
+      ],
+      "next": [
+        28
+      ]
+    },
+    {
+      "id": 28,
+      "x": 1142,
+      "y": 759,
+      "label": "钱庄后街",
+      "type": "property",
+      "district": "E",
+      "price": 520,
+      "toll": 130,
+      "plotAnchor": [
+        1145,
+        700
+      ],
+      "next": [
+        29
+      ]
+    },
+    {
+      "id": 29,
+      "x": 1028,
+      "y": 788,
+      "label": "校场比武",
+      "type": "minigame",
+      "district": "F",
+      "next": [
+        30
+      ]
+    },
+    {
+      "id": 30,
+      "x": 906,
+      "y": 790,
+      "label": "演武厅",
+      "type": "property",
+      "district": "F",
+      "price": 600,
+      "toll": 150,
+      "plotAnchor": [
+        948,
+        748
+      ],
+      "next": [
+        31
+      ]
+    },
+    {
+      "id": 31,
+      "x": 785,
+      "y": 814,
+      "label": "校场暗桩",
+      "type": "trap",
+      "district": "F",
+      "next": [
+        0
+      ]
+    }
+  ],
+  "riskyShortcutBranch": [
+    {
+      "id": 301,
+      "x": 217,
+      "y": 464,
+      "label": "断桥西",
+      "type": "property",
+      "district": "C",
+      "price": 360,
+      "toll": 90,
+      "plotAnchor": [
+        215,
+        520
+      ],
+      "next": [
+        302
+      ]
+    },
+    {
+      "id": 302,
+      "x": 345,
+      "y": 448,
+      "label": "险桥黑店",
+      "type": "trap",
+      "district": "C",
+      "next": [
+        303
+      ]
+    },
+    {
+      "id": 303,
+      "x": 474,
+      "y": 444,
+      "label": "断桥东",
+      "type": "property",
+      "district": "C",
+      "price": 360,
+      "toll": 90,
+      "plotAnchor": [
+        505,
+        475
+      ],
+      "next": [
+        14
+      ]
+    }
+  ],
+  "hillShrineBranch": [
+    {
+      "id": 401,
+      "x": 775,
+      "y": 481,
+      "label": "北门外",
+      "type": "property",
+      "district": "G",
+      "price": 700,
+      "toll": 180,
+      "plotAnchor": [
+        715,
+        490
+      ],
+      "next": [
+        402
+      ]
+    },
+    {
+      "id": 402,
+      "x": 776,
+      "y": 363,
+      "label": "登山石阶",
+      "type": "trap",
+      "district": "G",
+      "next": [
+        403
+      ]
+    },
+    {
+      "id": 403,
+      "x": 770,
+      "y": 244,
+      "label": "半山亭",
+      "type": "property",
+      "district": "G",
+      "price": 700,
+      "toll": 180,
+      "plotAnchor": [
+        715,
+        278
+      ],
+      "next": [
+        404
+      ]
+    },
+    {
+      "id": 404,
+      "x": 796,
+      "y": 129,
+      "label": "山神庙",
+      "type": "shrine",
+      "district": "G",
+      "next": [
+        405
+      ]
+    },
+    {
+      "id": 405,
+      "x": 901,
+      "y": 183,
+      "label": "隐士碑",
+      "type": "heaven_gate",
+      "district": "G",
+      "next": [
+        406
+      ]
+    },
+    {
+      "id": 406,
+      "x": 992,
+      "y": 260,
+      "label": "山道下阶",
+      "type": "property",
+      "district": "G",
+      "price": 700,
+      "toll": 180,
+      "rent": 180,
+      "plotAnchor": [
+        1031,
+        266
+      ],
+      "next": [
+        22
+      ]
+    }
+  ],
+  "safeParadeBranch": [
+    {
+      "id": 201,
+      "x": 1426,
+      "y": 459,
+      "label": "校场西栅",
+      "type": "property",
+      "district": "F",
+      "price": 600,
+      "toll": 150,
+      "plotAnchor": [
+        1425,
+        515
+      ],
+      "next": [
+        202
+      ]
+    },
+    {
+      "id": 202,
+      "x": 1503,
+      "y": 554,
+      "label": "箭楼",
+      "type": "property",
+      "district": "F",
+      "price": 600,
+      "toll": 150,
+      "plotAnchor": [
+        1435,
+        565
+      ],
+      "next": [
+        203
+      ]
+    },
+    {
+      "id": 203,
+      "x": 1500,
+      "y": 676,
+      "label": "东市百宝阁",
+      "type": "shop",
+      "district": "F",
+      "next": [
+        204
+      ]
+    },
+    {
+      "id": 204,
+      "x": 1392,
+      "y": 736,
+      "label": "兵器铺",
+      "type": "property",
+      "district": "F",
+      "price": 600,
+      "toll": 150,
+      "plotAnchor": [
+        1395,
+        770
+      ],
+      "next": [
+        206
+      ]
+    },
+    {
+      "id": 206,
+      "x": 1269,
+      "y": 747,
+      "label": "校场南径",
+      "type": "property",
+      "district": "F",
+      "price": 600,
+      "toll": 150,
+      "rent": 150,
+      "plotAnchor": [
+        1290,
+        793
+      ],
+      "next": [
+        205
+      ]
+    },
+    {
+      "id": 205,
+      "x": 1147,
+      "y": 757,
+      "label": "练兵场",
+      "type": "property",
+      "district": "F",
+      "price": 600,
+      "toll": 150,
+      "plotAnchor": [
+        1208,
+        704
+      ],
+      "next": [
+        29
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": 0,
+      "to": 1
+    },
+    {
+      "from": 1,
+      "to": 2
+    },
+    {
+      "from": 2,
+      "to": 3
+    },
+    {
+      "from": 3,
+      "to": 4
+    },
+    {
+      "from": 4,
+      "to": 5
+    },
+    {
+      "from": 5,
+      "to": 6,
+      "via": [
+        {
+          "x": 150,
+          "y": 770
+        }
+      ]
+    },
+    {
+      "from": 6,
+      "to": 7
+    },
+    {
+      "from": 7,
+      "to": 8
+    },
+    {
+      "from": 8,
+      "to": 9
+    },
+    {
+      "from": 9,
+      "to": 10,
+      "via": [
+        {
+          "x": 177,
+          "y": 324
+        }
+      ]
+    },
+    {
+      "from": 10,
+      "to": 11
+    },
+    {
+      "from": 11,
+      "to": 12
+    },
+    {
+      "from": 12,
+      "to": 13,
+      "via": [
+        {
+          "x": 515,
+          "y": 271
+        }
+      ]
+    },
+    {
+      "from": 13,
+      "to": 14,
+      "via": [
+        {
+          "x": 599,
+          "y": 349
+        }
+      ]
+    },
+    {
+      "from": 14,
+      "to": 15
+    },
+    {
+      "from": 15,
+      "to": 16,
+      "via": [
+        {
+          "x": 619,
+          "y": 533
+        }
+      ]
+    },
+    {
+      "from": 16,
+      "to": 17
+    },
+    {
+      "from": 17,
+      "to": 18
+    },
+    {
+      "from": 18,
+      "to": 19
+    },
+    {
+      "from": 19,
+      "to": 20
+    },
+    {
+      "from": 20,
+      "to": 21
+    },
+    {
+      "from": 21,
+      "to": 22
+    },
+    {
+      "from": 22,
+      "to": 23,
+      "via": [
+        {
+          "x": 1107,
+          "y": 311
+        }
+      ]
+    },
+    {
+      "from": 23,
+      "to": 24,
+      "via": [
+        {
+          "x": 1207,
+          "y": 328
+        }
+      ]
+    },
+    {
+      "from": 24,
+      "to": 25,
+      "via": [
+        {
+          "x": 1290,
+          "y": 421
+        }
+      ]
+    },
+    {
+      "from": 25,
+      "to": 26
+    },
+    {
+      "from": 26,
+      "to": 27
+    },
+    {
+      "from": 27,
+      "to": 28
+    },
+    {
+      "from": 28,
+      "to": 29
+    },
+    {
+      "from": 29,
+      "to": 30
+    },
+    {
+      "from": 30,
+      "to": 31,
+      "via": [
+        {
+          "x": 835,
+          "y": 791
+        },
+        {
+          "x": 805,
+          "y": 797
+        }
+      ]
+    },
+    {
+      "from": 31,
+      "to": 0,
+      "via": [
+        {
+          "x": 770,
+          "y": 823
+        }
+      ]
+    },
+    {
+      "from": 8,
+      "to": 301
+    },
+    {
+      "from": 301,
+      "to": 302
+    },
+    {
+      "from": 302,
+      "to": 303
+    },
+    {
+      "from": 303,
+      "to": 14,
+      "via": [
+        {
+          "x": 539,
+          "y": 434
+        },
+        {
+          "x": 569,
+          "y": 417
+        }
+      ]
+    },
+    {
+      "from": 18,
+      "to": 401,
+      "via": [
+        {
+          "x": 775,
+          "y": 565
+        }
+      ]
+    },
+    {
+      "from": 401,
+      "to": 402
+    },
+    {
+      "from": 402,
+      "to": 403
+    },
+    {
+      "from": 403,
+      "to": 404,
+      "via": [
+        {
+          "x": 776,
+          "y": 124
+        }
+      ]
+    },
+    {
+      "from": 404,
+      "to": 405
+    },
+    {
+      "from": 405,
+      "to": 406
+    },
+    {
+      "from": 406,
+      "to": 22
+    },
+    {
+      "from": 25,
+      "to": 201,
+      "via": [
+        {
+          "x": 1298,
+          "y": 443
+        }
+      ]
+    },
+    {
+      "from": 201,
+      "to": 202,
+      "via": [
+        {
+          "x": 1459,
+          "y": 479
+        }
+      ]
+    },
+    {
+      "from": 202,
+      "to": 203
+    },
+    {
+      "from": 203,
+      "to": 204,
+      "via": [
+        {
+          "x": 1477,
+          "y": 724
+        }
+      ]
+    },
+    {
+      "from": 204,
+      "to": 206
+    },
+    {
+      "from": 206,
+      "to": 205
+    },
+    {
+      "from": 205,
+      "to": 29
+    }
+  ],
+  "forks": [
+    {
+      "node": 8,
+      "label": "码头岔口",
+      "choices": [
+        9,
+        301
+      ],
+      "branch": "riskyShortcutBranch",
+      "rejoins": 14,
+      "kind": "risky shortcut"
+    },
+    {
+      "node": 18,
+      "label": "书院门",
+      "choices": [
+        19,
+        401
+      ],
+      "branch": "hillShrineBranch",
+      "rejoins": 22,
+      "kind": "optional risky hill path"
+    },
+    {
+      "node": 25,
+      "label": "银号街",
+      "choices": [
+        26,
+        201
+      ],
+      "branch": "safeParadeBranch",
+      "rejoins": 29,
+      "kind": "safe long way"
+    }
+  ],
+  "via": {
+    "5->6": [
+      {
+        "x": 150,
+        "y": 770
+      }
+    ],
+    "9->10": [
+      {
+        "x": 177,
+        "y": 324
+      }
+    ],
+    "12->13": [
+      {
+        "x": 515,
+        "y": 271
+      }
+    ],
+    "13->14": [
+      {
+        "x": 599,
+        "y": 349
+      }
+    ],
+    "15->16": [
+      {
+        "x": 619,
+        "y": 533
+      }
+    ],
+    "22->23": [
+      {
+        "x": 1107,
+        "y": 311
+      }
+    ],
+    "23->24": [
+      {
+        "x": 1207,
+        "y": 328
+      }
+    ],
+    "24->25": [
+      {
+        "x": 1290,
+        "y": 421
+      }
+    ],
+    "30->31": [
+      {
+        "x": 835,
+        "y": 791
+      },
+      {
+        "x": 805,
+        "y": 797
+      }
+    ],
+    "31->0": [
+      {
+        "x": 770,
+        "y": 823
+      }
+    ],
+    "303->14": [
+      {
+        "x": 539,
+        "y": 434
+      },
+      {
+        "x": 569,
+        "y": 417
+      }
+    ],
+    "18->401": [
+      {
+        "x": 775,
+        "y": 565
+      }
+    ],
+    "403->404": [
+      {
+        "x": 776,
+        "y": 124
+      }
+    ],
+    "25->201": [
+      {
+        "x": 1298,
+        "y": 443
+      }
+    ],
+    "201->202": [
+      {
+        "x": 1459,
+        "y": 479
+      }
+    ],
+    "203->204": [
+      {
+        "x": 1477,
+        "y": 724
+      }
+    ]
+  }
+}

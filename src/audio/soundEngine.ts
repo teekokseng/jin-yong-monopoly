@@ -1,5 +1,5 @@
 import { getSharedAudioContext } from "./audioContext.ts";
-import { wuxiaAudio } from "./wuxiaAudioV4.ts";
+import { wuxiaAudio } from "./wuxiaAudioV5.ts";
 
 // 100% Web Audio procedural wuxia-arcade BGM and SFX.
 

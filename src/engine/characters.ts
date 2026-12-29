@@ -11,13 +11,23 @@ export function propertyAt(state: GameState, nodeId: string): PropertyState | nu
   return state.properties.find((prop) => prop.nodeId === nodeId) ?? null;
 }
 
-// Cash plus bank plus invested property value
-export function netWorth(state: GameState, player: PlayerState): number {
-  let worth = player.cash + player.bank;
+// Land list price plus money spent raising the buildings
+export function landWorth(state: GameState, player: PlayerState): { land: number; buildings: number } {
+  let land = 0;
+  let buildings = 0;
   for (const prop of state.properties) {
-    if (prop.owner === player.id) worth += prop.invested;
+    if (prop.owner !== player.id) continue;
+    const base = nodeById(prop.nodeId).basePrice ?? 0;
+    land += base;
+    buildings += Math.max(0, prop.invested - buyCost(player, base));
   }
-  return worth;
+  return { land, buildings };
+}
+
+// 现银 plus 钱庄 deposits plus land price plus building value
+export function netWorth(state: GameState, player: PlayerState): number {
+  const lots = landWorth(state, player);
+  return player.cash + player.bank + lots.land + lots.buildings;
 }
 
 // Strict last place by net worth, then lowest cash

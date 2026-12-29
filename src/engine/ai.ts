@@ -45,6 +45,9 @@ export function chooseAiCommand(state: GameState): GameCommand {
   if (state.phase === "AWAITING_MINIGAME") {
     return { type: "MINIGAME_COMPLETE", playerId: pid };
   }
+  if (state.phase === "AWAITING_JAIL") {
+    return { type: "JAIL_ESCAPE", playerId: pid, accept: true };
+  }
   if (state.phase === "PRE_ROLL") {
     const itemCmd = chooseItem(state, player);
     if (itemCmd) return itemCmd;

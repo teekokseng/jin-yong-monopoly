@@ -14,6 +14,7 @@ export const ITEMS: ItemDef[] = [
   { id: "equalize_cash", name: "劫富济贫令", price: 400, sellPrice: 200, text: "平分全场随身现金，钱庄存款不动。", needsTarget: "none" },
   { id: "swap_pos", name: "乾坤大挪移", price: 350, sellPrice: 175, text: "与任意对手互换位置，连恶人谷也能对调。", needsTarget: "rival" },
   { id: "demon_edict", name: "东方令箭", price: 500, sellPrice: 250, text: "强拆对手建筑两级，或半价强买脚下对手的低级地盘。", needsTarget: "rival_or_tile" },
+  { id: "shrink_bone", name: "缩骨功秘籍", price: 150, sellPrice: 75, text: "关在大牢时用一次，立刻出狱。", needsTarget: "none" },
 ];
 
 export const ITEM_IDS: ItemId[] = ITEMS.map((item) => item.id);

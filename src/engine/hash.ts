@@ -25,6 +25,7 @@ export function hashState(state: GameState): string {
       items: player.items,
       alive: player.alive,
       sleepTurns: player.sleepTurns,
+      jailTurns: player.jailTurns,
       flyTurns: player.flyTurns,
       cloneTurns: player.cloneTurns,
       reverseTurns: player.reverseTurns,

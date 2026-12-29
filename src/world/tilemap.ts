@@ -1,9 +1,19 @@
-import paintedNodes from "../data/xiangyang-v3-nodes.json";
+import paintedNodes from "../data/xiangyang-v3-nodes.json" with { type: "json" };
+import { v4PlotAnchor, v4WorldPoint } from "../data/boardGraph.ts";
 import { inlineOwnerFlagUrl } from "../inlineAssets.ts";
 
-export const WORLD_W = 1280;
-export const WORLD_H = 720;
+export let WORLD_W = 1280;
+export let WORLD_H = 720;
 export const MAP_ZOOM = 1.45;
+
+let boardView: "v3" | "v4" = "v3";
+
+// Point drawing and the camera at the painted v3 town or the v4 board
+export function setBoardView(id: "v3" | "v4", width: number, height: number): void {
+  boardView = id;
+  WORLD_W = width;
+  WORLD_H = height;
+}
 
 interface PaintedNode {
   id: number;
@@ -111,11 +121,19 @@ function paintedPoint(nodeId: string): { x: number; y: number } {
 
 // World pixel on the painted golden stepping tile for a graph node
 export function nodeWorld(nodeId: string): { x: number; y: number } {
+  if (boardView === "v4") {
+    const point = v4WorldPoint(nodeId);
+    if (point) return point;
+  }
   return paintedPoint(nodeId);
 }
 
 // Building banner anchor from the painted map, or a verge lot beside the tile
 export function plotAnchorWorld(nodeId: string): { x: number; y: number } {
+  if (boardView === "v4") {
+    const anchor = v4PlotAnchor(nodeId);
+    if (anchor) return anchor;
+  }
   const tile = MAIN_TILE[nodeId];
   if (tile !== undefined) {
     const node = loopNode(tile);
@@ -143,9 +161,16 @@ export function isInnerStreet(nodeId: string): boolean {
   return INNER_POINT[nodeId] !== undefined;
 }
 
-// Public URL of the approved 襄阳古镇 painting
+// Public URL of the approved 襄阳古镇 painting, or the painted v4 board behind debug
 export function xiangyangMapUrl(): string {
+  if (boardView === "v4") return "/assets/maps/xiangyang-map-v4.webp";
   return "/assets/maps/xiangyang-map-v3-concept.webp";
+}
+
+// Tiny v4 placeholder shown until the painted board finishes loading
+export function xiangyangMapLqipUrl(): string | null {
+  if (boardView === "v4") return "/assets/maps/xiangyang-map-v4-lqip.webp";
+  return null;
 }
 
 // Roof color for an owner seat, or warm terracotta when the lot is empty

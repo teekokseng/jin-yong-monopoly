@@ -24,6 +24,8 @@ export interface ArcadeHandle {
   press: (control: ArcadeControl, down: boolean) => void;
 }
 
+let miniStageScale = 1;
+
 interface MiniLayout {
   cssW: number;
   cssH: number;
@@ -143,6 +145,7 @@ export function playArcade(
 function drawArcade(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: ArcadeSim): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const layout = layoutOf(canvas);
+  miniStageScale = layout.scale;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = "#1a120c";
   ctx.fillRect(0, 0, layout.cssW, layout.cssH);
@@ -183,8 +186,10 @@ function drawRacer(ctx: CanvasRenderingContext2D, sim: ArcadeSim, racer: ArcadeS
   if (img) ctx.drawImage(img, x - 28, y - 72 - racer.jumpZ, 56, 72);
   if (racer.dizzy > 0) {
     ctx.fillStyle = "#f2b830";
-    ctx.font = wuxiaFont(16);
-    ctx.fillText("★★★", x - 16, y - 84);
+    const starPx = Math.max(16, 14 / Math.max(0.15, miniStageScale));
+    ctx.font = wuxiaFont(starPx);
+    ctx.textAlign = "center";
+    ctx.fillText("★★★", x, y - 84);
   }
 }
 

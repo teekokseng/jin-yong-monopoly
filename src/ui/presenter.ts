@@ -4,6 +4,7 @@ import type { GameEvent, GameState, TurnPhase } from "../engine/types.ts";
 
 export const STEP_HOP_MS = 350;
 export const PRESENTER_FAILSAFE_MS = 3000;
+export const PROMPT_POSE_MS = 600;
 
 export interface Presenter {
   presentedSeq: number;
@@ -25,6 +26,7 @@ const PROMPT_PHASES: TurnPhase[] = [
   "AWAITING_CHEST",
   "AWAITING_LAND_CHOICE",
   "AWAITING_MINIGAME",
+  "AWAITING_JAIL",
 ];
 
 // Engine eventSeq is the monotonic state.seq counter
@@ -76,6 +78,11 @@ export function presentationCaughtUp(presenter: Presenter, eventSeq: number): bo
 // Prompts and AI turns wait until presentedSeq matches eventSeq
 export function promptAllowed(presenter: Presenter, state: GameState): boolean {
   return presentationCaughtUp(presenter, eventSeqOf(state));
+}
+
+// One gate for every sheet: the walk is presented, the hero is on the tile, and the pose has played
+export function canShowPrompt(presentedSeq: number, eventSeq: number, heroOnTile: boolean, poseReady: boolean): boolean {
+  return presentedSeq >= eventSeq && heroOnTile && poseReady;
 }
 
 // Drop the backlog and catch the presenter up to the live eventSeq

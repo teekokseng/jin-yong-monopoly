@@ -21,6 +21,7 @@
  */
 
 import { queueDecodedImage } from "./assetLoader.ts";
+import { hopDurationMs, pathLength, pointAlongPath } from "../data/boardMotion.ts";
 
 // ============================================================================
 // Types
@@ -362,6 +363,7 @@ type CharMode =
 
 interface HopPlan {
   from: Vec2; to: Vec2; ctrl: Vec2;
+  path: Vec2[] | null;
   duration: number;
   elapsed: number;
   boost: number;
@@ -462,15 +464,16 @@ export class CharacterAnimator {
   }
 
   // ---------------------------------------------------------------- hops
-  /** Queue a tile hop from -> to. prev enables corner rounding at 'from'. */
-  hopTo(from: Vec2, to: Vec2, opts: { prev?: Vec2; next?: Vec2; stepsRemaining?: number; forkArrival?: boolean; boost?: boolean; wineStep?: boolean; onLand?: () => void } = {}): void {
+  // Queue a tile hop, walking any via polyline for the path-length duration
+  hopTo(from: Vec2, to: Vec2, opts: { prev?: Vec2; next?: Vec2; stepsRemaining?: number; forkArrival?: boolean; boost?: boolean; wineStep?: boolean; path?: Vec2[]; durationMs?: number; onLand?: () => void } = {}): void {
     const ctrl = this.cornerControl(opts.prev, from, to, opts.next);
-    const brisk = (opts.stepsRemaining ?? 0) >= ANIM.hop.briskSteps;
     const boost = opts.boost || this.pendingBoost ? ANIM.fork.boost : 1;
     this.pendingBoost = false;
+    const path = opts.path && opts.path.length > 2 ? opts.path.map((point) => ({ x: point.x, y: point.y })) : null;
+    const span = path ? pathLength(path) : Math.hypot(to.x - from.x, to.y - from.y);
     const plan: HopPlan = {
-      from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, ctrl,
-      duration: brisk ? ANIM.hop.briskDurationMs : ANIM.hop.durationMs,
+      from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, ctrl, path,
+      duration: opts.durationMs ?? hopDurationMs(span),
       elapsed: 0, boost, forkArrival: !!opts.forkArrival, landed: false,
       wineStep: opts.wineStep ?? this.heroId === 'linghuchong',
       onLand: opts.onLand,
@@ -653,8 +656,13 @@ export class CharacterAnimator {
       s.rotation = 0;
     } else if (t < ANIM.hop.landingStart) {
       const u = (t - ANIM.hop.anticipationEnd) / 0.72;
-      const p = quadBezier(h.from, h.ctrl, h.to, Ease.inOutQuad(u));
+      const along = Ease.inOutQuad(u);
+      const p = h.path ? pointAlongPath(h.path, along) : quadBezier(h.from, h.ctrl, h.to, along);
       s.x = p.x; s.y = p.y;
+      if (h.path) {
+        const ahead = pointAlongPath(h.path, Math.min(1, along + 0.02));
+        this.updateFacing(ahead.x - p.x);
+      }
       s.jumpZ = apex * Math.sin(Math.PI * u);
       const sxAir = 1 - 0.1 * stretchK;
       const syAir = 1 + 0.12 * stretchK;

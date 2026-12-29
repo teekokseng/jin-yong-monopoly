@@ -1,5 +1,5 @@
 import { MAP_ZOOM, WORLD_H, WORLD_W, clamp } from "../world/tilemap.ts";
-import { CAMERA_PAD_PX, fitScaleForBox, TILE_SPAN, type FocusBox } from "../ui/layoutMode.ts";
+import { CAMERA_PAD_PX, fitScaleForBox, playCameraScale, type FocusBox } from "../ui/layoutMode.ts";
 import { hudInsetsFromRects, type HudAvoidRect, type HudInsets } from "../ui/hudAvoid.ts";
 
 export type { HudAvoidRect, HudInsets } from "../ui/hudAvoid.ts";
@@ -73,8 +73,8 @@ export function coverScale(viewW: number, viewH: number): number {
 export function cartoonScale(viewW: number, viewH: number, overview: boolean, tilesAcross = 0, zoomMul = 1): number {
   const fill = coverScale(viewW, viewH);
   if (overview) return Math.max(fill, Math.min(1, fill * 1.02));
-  const play = tilesAcross > 0 ? viewW / (tilesAcross * TILE_SPAN) : MAP_ZOOM;
-  return Math.max(fill, play * zoomMul);
+  if (tilesAcross > 0) return playCameraScale(viewW, viewH, tilesAcross, zoomMul);
+  return Math.max(fill, MAP_ZOOM * zoomMul);
 }
 
 // Spec follow pan: scaled deadzone, exponential damping, and a clamped map window
@@ -157,7 +157,7 @@ export function tickFollowCamera(
   clampCamera(camera, viewW, viewH);
 }
 
-// Fit the camera to a hero-and-fork box, zooming out only when the box would clip
+// Follow the hero at the median-spacing play scale, or pull back for overview
 export function tickBoxCamera(
   camera: FollowCamera,
   box: FocusBox,

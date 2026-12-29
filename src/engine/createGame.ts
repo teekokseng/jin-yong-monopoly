@@ -1,6 +1,7 @@
 import { heroById } from "../data/characters.ts";
 import { ITEM_IDS } from "../data/items.ts";
-import { MAP_V2 } from "../data/mapV2.ts";
+import { activateBoard } from "../data/board.ts";
+import { MAP_V2, saodisengNodeId, startNodeId } from "../data/mapV2.ts";
 import { pickOne, seedRng } from "./rng.ts";
 import type { CreateGameOptions, GameState, ItemId, PlayerState, PropertyState } from "./types.ts";
 
@@ -18,13 +19,14 @@ export function makePlayer(id: number, heroId: PlayerState["heroId"], isAI: bool
     isAI,
     cash: hero.startCash,
     bank: hero.startBank,
-    nodeId: "M0",
+    nodeId: startNodeId(),
     zone: "main",
     lastNodeId: null,
     items,
     alive: true,
     turnsTaken: 0,
     sleepTurns: 0,
+    jailTurns: 0,
     flyTurns: 0,
     cloneTurns: 0,
     reverseTurns: 0,
@@ -54,6 +56,8 @@ export function createGame(options: CreateGameOptions): GameState {
   if (options.players.length < 1 || options.players.length > 4) {
     throw new Error("players must be 1-4");
   }
+  const boardId = options.boardId === "v4" ? "v4" : "v3";
+  activateBoard(boardId);
   const rng = { rngState: seedRng(options.seed) };
   const players = options.players.map((seat, id) => makePlayer(id, seat.heroId, seat.isAI, seat.name, rng));
   return {
@@ -64,7 +68,7 @@ export function createGame(options: CreateGameOptions): GameState {
     phase: "PRE_ROLL",
     round: 1,
     month: 1,
-    maxRounds: options.mode === "quick" ? 30 : null,
+    maxRounds: options.mode === "quick" ? 20 : null,
     currentPlayer: 0,
     players,
     properties: makeProperties(),
@@ -79,8 +83,9 @@ export function createGame(options: CreateGameOptions): GameState {
     stepControl: false,
     debugCheats: Boolean(options.debugCheats) && !options.onlineRoom,
     onlineRoom: Boolean(options.onlineRoom),
+    boardId,
     debugRoll: null,
-    saodisengNode: "M18",
+    saodisengNode: saodisengNodeId(),
     roadItems: [],
     pouches: [],
     roadblockNode: null,

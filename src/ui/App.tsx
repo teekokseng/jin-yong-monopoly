@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
+import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
-import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
-import { computeToll, netWorth, propertyAt, upgradeCost } from "../engine/characters.ts";
-import { nodeWorld } from "../world/tilemap.ts";
+import { activateBoard, boardFromSearch, boardViewOf } from "../data/board.ts";
+import { BUILDING_NAMES, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
+import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, upgradeCost } from "../engine/characters.ts";
+import { nodeWorld, setBoardView } from "../world/tilemap.ts";
 import { applyCommand, chooseAiCommand, createGame, hopDistance, resolveMiniGame, startMatch } from "../engine/index.ts";
 import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
 import type { LayoutMode } from "./layoutMode.ts";
@@ -16,8 +17,10 @@ import {
   eventSeqOf,
   makePresenter,
   pendingHopNodes,
+  canShowPrompt,
   presentationCaughtUp,
   PRESENTER_FAILSAFE_MS,
+  PROMPT_POSE_MS,
   shouldFailsafeSnap,
   snapPresenter,
   tickPresenter,
@@ -109,12 +112,17 @@ export function App() {
             wuxiaAudio.setMood("board");
             const params = new URLSearchParams(window.location.search);
             const onlineRoom = params.get("online") === "1" || params.has("room");
+            const boardId = boardFromSearch(window.location.search);
+            activateBoard(boardId);
+            const view = boardViewOf(boardId);
+            setBoardView(boardId, view.width, view.height);
             const created = createGame({
               seed,
               mode,
               dongfangUnlocked: unlocked,
               debugCheats: params.get("debug") === "1" && !onlineRoom,
               onlineRoom,
+              boardId,
               players: draft.map((seat) => ({ heroId: seat.heroId, isAI: seat.isAI })),
             });
             const started = startMatch(created).state;
@@ -186,6 +194,8 @@ function GameScreen({
   const holdTimer = useRef(0);
   const toastLock = useRef(false);
   const pendingToast = useRef<OutcomeToast | null>(null);
+  const pendingChest = useRef("");
+  const promptReadyAt = useRef(0);
   const [targetItem, setTargetItem] = useState<ItemId | null>(null);
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
@@ -211,10 +221,13 @@ function GameScreen({
   const drag = useRef({ active: false, moved: false, x: 0, y: 0, pinch: 0, zoom: 1 });
   const player = state.players[shownSeat] ?? state.players[state.currentPlayer]!;
   const humanTurn = !state.players[state.currentPlayer]!.isAI && state.phase !== "GAME_OVER";
-  const caughtUp = presentedSeq === eventSeqOf(state);
+  const caughtUp = presentedSeq >= eventSeqOf(state);
   const presenting = busy || rolling || holding || !caughtUp;
   const canRoll = humanTurn && state.phase === "PRE_ROLL" && !presenting;
-  const actionReady = !presenting;
+  const heroOnTile = boardRef.current.heroOnLandingTile(state);
+  const poseReady = performance.now() >= promptReadyAt.current && !holding && !busy && !rolling;
+  const promptOpen = canShowPrompt(presentedSeq, eventSeqOf(state), heroOnTile, poseReady);
+  const actionReady = promptOpen;
   const debugOn = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "1";
 
   useEffect(() => {
@@ -243,6 +256,12 @@ function GameScreen({
     window.clearTimeout(holdTimer.current);
     setHolding(true);
     holdTimer.current = window.setTimeout(() => setHolding(false), ms);
+  }
+
+  // Keep every prompt closed until the landing pose has played
+  function armPromptPose() {
+    promptReadyAt.current = performance.now() + PROMPT_POSE_MS;
+    holdFor(PROMPT_POSE_MS);
   }
 
   // Drive the board, footsteps, and juice from one presented event
@@ -275,7 +294,7 @@ function GameScreen({
       if (!settledRef.current && !board.isAnimating()) {
         board.settlePresentation(live);
         settledRef.current = true;
-        holdFor(600);
+        armPromptPose();
       }
       return;
     }
@@ -289,7 +308,7 @@ function GameScreen({
     if (presentationCaughtUp(presenter, eventSeqOf(live)) && !board.isAnimating()) {
       board.settlePresentation(live);
       settledRef.current = true;
-      holdFor(600);
+      armPromptPose();
     }
   }
 
@@ -301,14 +320,7 @@ function GameScreen({
     const chest = events.find((event) => event.type === "chest_good" || event.type === "chest_curse");
     if (chest) {
       const who = next.players[chest.playerId ?? next.currentPlayer];
-      if (who && !who.isAI) {
-        setChestReward(chest.message);
-        window.clearTimeout(chestTimer.current);
-        chestTimer.current = window.setTimeout(() => {
-          setChestReward("");
-          setChestUi(makeChestPick());
-        }, CHEST_REVEAL_MS);
-      }
+      if (who && !who.isAI) pendingChest.current = chest.message;
     } else {
       const note = outcomeToast(next, events);
       if (note) pendingToast.current = note;
@@ -328,12 +340,12 @@ function GameScreen({
       result.state.phase === "AWAITING_DIRECTION" &&
       result.state.pending?.kind === "direction" &&
       opener &&
-      opener.nodeId === "M0" &&
+      opener.nodeId === startNodeId() &&
       opener.lastNodeId === null &&
       opener.turnsTaken === 1 &&
-      result.state.pending.choices.includes("M1")
+      result.state.pending.choices.includes(startNodeId() === "M0" ? "M1" : "V1")
     ) {
-      const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: "M1" });
+      const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: startNodeId() === "M0" ? "M1" : "V1" });
       if (!walked.events.some((event) => event.type === "reject")) {
         result = { state: walked.state, events: result.events.concat(walked.events) };
       }
@@ -389,9 +401,11 @@ function GameScreen({
     }
     const walker = state.players[state.currentPlayer];
     const human = state.players.find((seat) => !seat.isAI) ?? walker;
-    const danger = Boolean(human && (human.cash < 200 || human.zone === "unlucky"));
+    const left = state.maxRounds ? state.maxRounds - state.round + 1 : null;
+    const lastFive = left !== null && left > 0 && left <= 5;
+    const danger = Boolean(human && (human.cash < 200 || human.zone === "unlucky" || lastFive));
     wuxiaAudio.setMood(danger ? "danger" : "board");
-  }, [state.phase, state.currentPlayer, state.players]);
+  }, [state.phase, state.currentPlayer, state.players, state.round, state.maxRounds]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -429,8 +443,8 @@ function GameScreen({
       const dt = (now - last) / 1000;
       last = now;
       fitBuffer();
-      const viewW = Math.max(1, canvas.clientWidth);
-      const viewH = Math.max(1, canvas.clientHeight);
+      const viewW = Math.max(1, wrap?.clientWidth || canvas.clientWidth);
+      const viewH = Math.max(1, wrap?.clientHeight || canvas.clientHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const ctx = canvas.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -460,7 +474,18 @@ function GameScreen({
           boardRef.current.flyToSeat(seat);
         setShownSeat((prev) => (prev === seat ? prev : seat));
       }
-      if (!animating && !rolling) {
+      const poseReadyNow = performance.now() >= promptReadyAt.current && !holding;
+      if (!animating && !rolling && canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow)) {
+          if (pendingChest.current) {
+            const message = pendingChest.current;
+            pendingChest.current = "";
+            setChestReward(message);
+            window.clearTimeout(chestTimer.current);
+            chestTimer.current = window.setTimeout(() => {
+              setChestReward("");
+              setChestUi(makeChestPick());
+            }, CHEST_REVEAL_MS);
+          }
           if (pendingToast.current && !toastLock.current) {
           toastLock.current = true;
           setToast(pendingToast.current);
@@ -535,6 +560,7 @@ function GameScreen({
         if (phase === "AWAITING_PASS_BANK") dispatch({ type: "PASS_BANK", mode: "SKIP" });
         else if (phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
         else if (phase === "AWAITING_LAND_CHOICE") dispatch({ type: "BUY_OR_UPGRADE", accept: false });
+        else if (phase === "AWAITING_JAIL") dispatch({ type: "JAIL_ESCAPE", accept: true });
         else if (phase === "AWAITING_DIRECTION" && stateRef.current.pending?.kind === "direction") {
           dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: stateRef.current.pending.choices[0]! });
         } else if (phase === "PRE_ROLL") dispatch({ type: "ROLL_DICE" });
@@ -900,7 +926,7 @@ function GameScreen({
       </ScrollSheet>
 
       <ScrollSheet
-        title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0").name}
+        title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : startNodeId()).name}
         subtitle={
           state.pending?.kind === "buy"
             ? "空地 · 可买"
@@ -939,7 +965,7 @@ function GameScreen({
         {(() => {
           const buyer = state.players[state.currentPlayer]!;
           const offer = landOffer(state, buyer);
-          const nodeId = state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0";
+          const nodeId = state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : startNodeId();
           const prop = propertyAt(state, nodeId);
           const level = prop?.level ?? 0;
           const nextLevel = state.pending?.kind === "upgrade" ? state.pending.nextLevel : 1;
@@ -981,6 +1007,14 @@ function GameScreen({
         })()}
       </ScrollSheet>
 
+      <ScrollSheet title="襄阳大牢" open={state.phase === "AWAITING_JAIL" && humanTurn && actionReady}>
+        <p>身在大牢。用缩骨功秘籍可以立刻出狱，不用则停一回合。</p>
+        <div className="sheet-actions">
+          <SheetButton onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: true })}>用</SheetButton>
+          <SheetButton kind="parchment" onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: false })}>不用</SheetButton>
+        </div>
+      </ScrollSheet>
+
       {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady && state.pending?.kind === "direction" ? (
         <>
           <ForkArrowButtons
@@ -1005,7 +1039,7 @@ function GameScreen({
       <ScrollSheet
         title="奇遇宝箱"
         subtitle="仙人圈"
-        open={(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" || !!chestReward}
+        open={(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" || (!!chestReward && actionReady)}
       >
         {chestReward ? (
           <button
@@ -1059,7 +1093,7 @@ function GameScreen({
       <ScrollSheet title="选择目标" open={!!targetItem} onClose={() => setTargetItem(null)}>
         <div className="sheet-actions">
           {targetItem && itemById(targetItem).needsTarget === "tile"
-            ? ["M0", "M3", "M9", "M11", "M14", "M18", "M21", "M22"].map((nodeId) => (
+            ? mainNodeIds().filter((nodeId) => nodeById(nodeId).type !== "property").slice(0, 8).map((nodeId) => (
                 <SheetButton key={nodeId} onClick={() => { dispatch({ type: "USE_ITEM", itemId: targetItem, targetNodeId: nodeId }); setTargetItem(null); }}>
                   {nodeById(nodeId).name}
                 </SheetButton>
@@ -1267,7 +1301,7 @@ function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void
   const winner = state.players.find((seat) => seat.id === state.winnerIds[0]) ?? state.players[0]!;
   const rest = state.players
     .filter((seat) => seat.id !== winner.id)
-    .sort((a, b) => Number(b.alive) - Number(a.alive) || netWorth(state, b) - netWorth(state, a));
+    .sort((a, b) => netWorth(state, b) - netWorth(state, a));
   const rows = [winner, ...rest];
   return (
     <div className="victory-layer" role="dialog" aria-label="武林盟主">
@@ -1288,7 +1322,10 @@ function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void
             <span>{seat.name}</span>
             <em>
               <i className="p12-coin" />
-              {netWorth(state, seat).toLocaleString("zh-CN")} · 地产 {state.properties.filter((prop) => prop.owner === seat.id).length}
+              {netWorth(state, seat).toLocaleString("zh-CN")}
+              <small>
+                现银 {seat.cash.toLocaleString("zh-CN")} · 地产 {(landWorth(state, seat).land + landWorth(state, seat).buildings).toLocaleString("zh-CN")} · 存款 {seat.bank.toLocaleString("zh-CN")}
+              </small>
             </em>
           </div>
         ))}
@@ -1339,6 +1376,7 @@ function turnStatus(
   if (state.phase === "AWAITING_PASS_BANK") return "大宋银库：存钱、取钱，或继续赶路。";
   if (state.phase === "AWAITING_PASS_SHOP") return "路过店铺：买一件道具，或继续赶路。";
   if (state.phase === "AWAITING_CHEST") return "奇遇宝箱：点一只箱子打开。";
+  if (state.phase === "AWAITING_JAIL") return "大牢：用缩骨功，或停一回合。";
   return "轮到" + player.name + "行动";
 }
 
@@ -1356,8 +1394,14 @@ function outcomeToast(state: GameState, events: GameEvent[]): OutcomeToast | nul
     const owner = state.properties.find((prop) => prop.nodeId === toll.nodeId);
     const ownerName = owner && owner.owner !== null ? state.players[owner.owner]?.name ?? "对手" : "对手";
     const tile = toll.nodeId ? nodeById(toll.nodeId).name : "地产";
+    const ownerSeat = owner && owner.owner !== null ? state.players[owner.owner] : undefined;
+    const bits = ["过路费 " + Math.abs(toll.amount ?? 0) + "两"];
+    if (owner && owner.owner !== null && toll.nodeId && ownsDistrict(state, owner.owner, toll.nodeId)) bits.push("街区 +50%");
+    if (payer?.heroId === "linghuchong") bits.push("令狐冲 -25%");
+    if (ownerSeat?.heroId === "huangrong") bits.push("黄蓉 +25%");
+    if (ownerSeat?.heroId === "dongfang" && owner && owner.level >= 4) bits.push("东方不败 +35%");
     return {
-      text: (payer?.name ?? "侠客") + " 路过 " + ownerName + " 的「" + tile + "」",
+      text: bits.join(" · ") + " · " + (payer?.name ?? "侠客") + " 路过「" + tile + "」",
       amount: toll.amount ?? 0,
       payerId: payer?.id,
       gain: (toll.amount ?? 0) > 0,

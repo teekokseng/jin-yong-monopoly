@@ -4,6 +4,7 @@ import { nodeWorld, plotAnchorWorld, roofColor } from "../world/tilemap.ts";
 import { peekImage } from "./assetLoader.ts";
 import { buildingAnchorY, buildingDrawWidth, playerBuildingUrl, visualBuildingLevel } from "./buildingManifest.ts";
 import { wuxiaFont } from "./wuxiaFont.ts";
+import { mapPx, TILE_SPAN } from "../ui/layoutMode.ts";
 
 export interface BuildFx {
   nodeId: string;
@@ -31,6 +32,8 @@ const TYPE_ICON: Record<NodeKind, string> = {
   heaven_gate: "门",
   unlucky: "谷",
   heaven: "宴",
+  jail: "牢",
+  crossroads: "岔",
 };
 
 const FLAG_CACHE = new Map<string, HTMLCanvasElement>();
@@ -49,13 +52,13 @@ export function drawPathRoads(ctx: CanvasRenderingContext2D): void {
       drawn.add(key);
       const to = nodeWorld(nextId);
       ctx.strokeStyle = "rgba(92, 52, 22, 0.55)";
-      ctx.lineWidth = 7;
+      ctx.lineWidth = mapPx(7);
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(to.x, to.y);
       ctx.stroke();
       ctx.strokeStyle = "rgba(242, 196, 92, 0.78)";
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = mapPx(3.2);
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(to.x, to.y);
@@ -75,35 +78,35 @@ export function drawTilePlates(ctx: CanvasRenderingContext2D, state: GameState, 
     const owner = prop?.owner ?? null;
     const active = node.id === activeId;
     const img = active ? activePlate ?? plate : plate;
-    const w = active ? 52 : 44;
-    const h = active ? 36 : 30;
+    const w = mapPx(active ? 52 : 44);
+    const h = mapPx(active ? 36 : 30);
     ctx.save();
-    if (img) ctx.drawImage(img, pos.x - w / 2, pos.y - h / 2 + 2, w, h);
+    if (img) ctx.drawImage(img, pos.x - w / 2, pos.y - h / 2 + mapPx(2), w, h);
     else {
       ctx.fillStyle = "#F6E2B3";
       ctx.strokeStyle = "#2B1E17";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = mapPx(2);
       ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + 1, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(pos.x, pos.y + mapPx(1), w / 2, h / 2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     if (owner !== null) {
       ctx.strokeStyle = roofColor(owner);
-      ctx.lineWidth = 3;
+      ctx.lineWidth = mapPx(3);
       ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + 2, w / 2 + 3, h / 2 + 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(pos.x, pos.y + mapPx(2), w / 2 + mapPx(3), h / 2 + mapPx(2), 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.font = wuxiaFont(14);
+    ctx.font = wuxiaFont(mapPx(14));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = mapPx(3);
     ctx.strokeStyle = "#2B1E17";
     ctx.fillStyle = "#FFF8D6";
     const mark = node.type === "property" ? String(MAP_V2.indexOf(node) + 1) : TYPE_ICON[node.type];
-    ctx.strokeText(mark, pos.x, pos.y + 1);
-    ctx.fillText(mark, pos.x, pos.y + 1);
+    ctx.strokeText(mark, pos.x, pos.y + mapPx(1));
+    ctx.fillText(mark, pos.x, pos.y + mapPx(1));
     ctx.restore();
   }
   if (activeId) drawLandingMarker(ctx, activeId, time);
@@ -113,15 +116,15 @@ export function drawTilePlates(ctx: CanvasRenderingContext2D, state: GameState, 
 function drawLandingMarker(ctx: CanvasRenderingContext2D, nodeId: string, time: number): void {
   const pos = nodeWorld(nodeId);
   const marker = peekImage("/assets/props/landing-marker.webp");
-  const bob = 5 * Math.sin(time * 7);
+  const bob = mapPx(5) * Math.sin(time * 7);
   ctx.save();
-  if (marker) ctx.drawImage(marker, pos.x - 16, pos.y - 52 + bob, 32, 42);
+  if (marker) ctx.drawImage(marker, pos.x - mapPx(16), pos.y - mapPx(52) + bob, mapPx(32), mapPx(42));
   else {
     ctx.fillStyle = "#F2B830";
     ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y - 28 + bob);
-    ctx.lineTo(pos.x - 10, pos.y - 46 + bob);
-    ctx.lineTo(pos.x + 10, pos.y - 46 + bob);
+    ctx.moveTo(pos.x, pos.y - mapPx(28) + bob);
+    ctx.lineTo(pos.x - mapPx(10), pos.y - mapPx(46) + bob);
+    ctx.lineTo(pos.x + mapPx(10), pos.y - mapPx(46) + bob);
     ctx.closePath();
     ctx.fill();
   }
@@ -141,9 +144,9 @@ export function drawTileHighlights(
   ctx.save();
   ctx.strokeStyle = color;
   ctx.globalAlpha = pulse;
-  ctx.lineWidth = 3.4;
+  ctx.lineWidth = mapPx(3.4);
   ctx.beginPath();
-  ctx.ellipse(current.x, current.y + 1, 26, 16, 0, 0, Math.PI * 2);
+  ctx.ellipse(current.x, current.y + mapPx(1), mapPx(26), mapPx(16), 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
   if (!destId || destId === currentId) return;
@@ -151,15 +154,15 @@ export function drawTileHighlights(
   ctx.save();
   ctx.strokeStyle = "#FFF4C2";
   ctx.fillStyle = "rgba(255, 213, 79, 0.28)";
-  ctx.lineWidth = 3;
+  ctx.lineWidth = mapPx(3);
   ctx.beginPath();
-  ctx.ellipse(dest.x, dest.y + 1, 28, 17, 0, 0, Math.PI * 2);
+  ctx.ellipse(dest.x, dest.y + mapPx(1), mapPx(28), mapPx(17), 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.font = wuxiaFont(14);
+  ctx.font = wuxiaFont(mapPx(14));
   ctx.textAlign = "center";
   ctx.fillStyle = "#2B1E17";
-  ctx.fillText("终点", dest.x, dest.y - 28);
+  ctx.fillText("终点", dest.x, dest.y - mapPx(28));
   ctx.restore();
 }
 
@@ -170,11 +173,11 @@ export function drawStepTrails(ctx: CanvasRenderingContext2D, trails: StepTrail[
     const alpha = Math.max(0, 1 - trail.age / 0.4);
     ctx.save();
     ctx.globalAlpha = alpha;
-    if (img) ctx.drawImage(img, trail.x - 12, trail.y - 10, 24, 22);
+    if (img) ctx.drawImage(img, trail.x - mapPx(12), trail.y - mapPx(10), mapPx(24), mapPx(22));
     else {
       ctx.fillStyle = "#F2C14E";
       ctx.beginPath();
-      ctx.ellipse(trail.x, trail.y + 2, 8, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(trail.x, trail.y + mapPx(2), mapPx(8), mapPx(5), 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -232,8 +235,57 @@ function tintedFlag(frame: number, color: string): HTMLCanvasElement | null {
 function drawOwnerFlag(ctx: CanvasRenderingContext2D, owner: number, time: number, width: number): void {
   const frame = Math.floor(time * 8) % 6;
   const tinted = tintedFlag(frame, roofColor(owner));
-  const size = Math.max(28, width * 0.42);
-  if (tinted) ctx.drawImage(tinted, -width * 0.52, -width * 0.72, size, size);
+  const size = TILE_SPAN * 0.35;
+  if (tinted) ctx.drawImage(tinted, width * 0.32, -width * 0.86, size, size);
+}
+
+// Building width in board units, capped when the next plot sits closer than 1.5u
+export function lotDrawWidth(nodeId: string, level: number): number {
+  const visual = visualBuildingLevel(level);
+  let width = mapPx(buildingDrawWidth(level));
+  if (visual >= 3) {
+    const here = plotAnchorWorld(nodeId);
+    let nearest = Infinity;
+    for (const node of MAP_V2) {
+      if (node.id === nodeId || node.type !== "property") continue;
+      const other = plotAnchorWorld(node.id);
+      nearest = Math.min(nearest, Math.hypot(other.x - here.x, other.y - here.y));
+    }
+    if (nearest < TILE_SPAN * 1.5) width = Math.min(width, TILE_SPAN * 1.8);
+  }
+  return width;
+}
+
+// Push a plot away from the path until its ground patch clears every tile plate by 0.15u
+export function clearedPlotAnchor(nodeId: string, level: number): { x: number; y: number } {
+  const tile = nodeWorld(nodeId);
+  const anchor = plotAnchorWorld(nodeId);
+  const width = lotDrawWidth(nodeId, level);
+  const half = width * 0.38;
+  const plate = TILE_SPAN * 0.4;
+  const clear = TILE_SPAN * 0.15;
+  let x = anchor.x;
+  let y = anchor.y;
+  const awayX = anchor.x - tile.x;
+  const awayY = anchor.y - tile.y;
+  const away = Math.hypot(awayX, awayY);
+  const dirX = away > 1 ? awayX / away : 0;
+  const dirY = away > 1 ? awayY / away : -1;
+  for (let pass = 0; pass < 8; pass++) {
+    let moved = false;
+    for (const node of MAP_V2) {
+      const plateAt = nodeWorld(node.id);
+      const dist = Math.hypot(x - plateAt.x, y - plateAt.y);
+      const need = plate + clear + half;
+      if (dist >= need) continue;
+      const push = need - dist;
+      x += dirX * push;
+      y += dirY * push;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return { x, y };
 }
 
 // Pop scale for a newly bought building
@@ -253,10 +305,10 @@ export function drawOwnedBuilding(
   time: number,
   fx: BuildFx | undefined,
 ): void {
-  const anchor = plotAnchorWorld(nodeId);
   const showing = fx && fx.kind === "upgrade" && fx.age < 4 / 14 ? fx.fromLevel : level;
+  const anchor = clearedPlotAnchor(nodeId, showing);
   const visual = visualBuildingLevel(showing);
-  const width = buildingDrawWidth(showing);
+  const width = lotDrawWidth(nodeId, showing);
   const height = width;
   const anchorY = buildingAnchorY(showing);
   let scale = 1;
@@ -278,11 +330,11 @@ export function drawOwnedBuilding(
 function drawBuyFx(ctx: CanvasRenderingContext2D, x: number, y: number, age: number): void {
   if (age < 0.6) {
     const frame = Math.min(5, Math.floor(age * 10));
-    drawSheetFrame(ctx, "/assets/props/fx-deed-stamp.webp", frame, 128, x - 32, y - 72, 64, 64);
+    drawSheetFrame(ctx, "/assets/props/fx-deed-stamp.webp", frame, 128, x - mapPx(32), y - mapPx(72), mapPx(64), mapPx(64));
   }
   if (age >= 0.6 && age < 0.6 + 8 / 12) {
     const frame = Math.min(7, Math.floor((age - 0.6) * 12));
-    drawSheetFrame(ctx, "/assets/props/fx-build-dust.webp", frame, 128, x - 40, y - 48, 80, 80);
+    drawSheetFrame(ctx, "/assets/props/fx-build-dust.webp", frame, 128, x - mapPx(40), y - mapPx(48), mapPx(80), mapPx(80));
   }
 }
 
@@ -290,7 +342,7 @@ function drawBuyFx(ctx: CanvasRenderingContext2D, x: number, y: number, age: num
 function drawUpgradeFx(ctx: CanvasRenderingContext2D, x: number, y: number, age: number): void {
   if (age > 8 / 14) return;
   const frame = Math.min(7, Math.floor(age * 14));
-  drawSheetFrame(ctx, "/assets/props/fx-upgrade-burst.webp", frame, 128, x - 40, y - 72, 80, 80);
+  drawSheetFrame(ctx, "/assets/props/fx-upgrade-burst.webp", frame, 128, x - mapPx(40), y - mapPx(72), mapPx(80), mapPx(80));
 }
 
 // Every property lot, including unowned deed signs
@@ -299,7 +351,7 @@ export function propertyLots(state: GameState): Array<{ nodeId: string; owner: n
     nodeId: prop.nodeId,
     owner: prop.owner,
     level: prop.level,
-    y: plotAnchorWorld(prop.nodeId).y,
+    y: clearedPlotAnchor(prop.nodeId, prop.level).y,
   }));
 }
 

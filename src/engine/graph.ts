@@ -1,4 +1,4 @@
-import { MAP_V2, nodeById } from "../data/mapV2.ts";
+import { MAP_V2, nodeById, startNodeId } from "../data/mapV2.ts";
 import type { GameState, PlayerState } from "./types.ts";
 
 // Forward neighbors that refuse an automatic U-turn
@@ -58,8 +58,9 @@ export function mainGraphSymmetric(): boolean {
 
 // True when every main node is reachable from 襄阳城门
 export function mainReachableFromStart(): boolean {
-  const seen = new Set<string>(["M0"]);
-  const queue = ["M0"];
+  const start = startNodeId();
+  const seen = new Set<string>([start]);
+  const queue = [start];
   while (queue.length > 0) {
     const id = queue.shift()!;
     for (const next of nodeById(id).neighbors) {

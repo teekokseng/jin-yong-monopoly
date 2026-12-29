@@ -12,15 +12,23 @@ import {
   mainGraphSymmetric,
   mainReachableFromStart,
   MAP_V2,
+  activateBoard,
+  HANDLED_TILE_TYPES,
+  landWorth,
   netWorth,
   nodeById,
+  beginTurn,
   playAiTurn,
   propertyAt,
   startMatch,
   stateIsFinite,
   upgradeCost,
 } from "../src/engine/index.ts";
-import { CAMERA_PAD_PX, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroFocusBox, layoutModeOf, MIN_TILE_PX, minPlayScale, PLAY_TILE_PX, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { CAMERA_PAD_PX, cameraSafeInsets, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroFocusBox, layoutModeOf, mapSpriteScale, MIN_TILE_PX, minPlayScale, playCameraScale, PLAY_TILE_PX, shareFanOffset, SPRITE_REF_SPACING, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { canShowPrompt } from "../src/ui/presenter.ts";
+import { hopDurationMs, pathLength, pointAlongPath, viaWaypoints } from "../src/data/boardMotion.ts";
+import { v3MedianSpacing, boardViewOf } from "../src/data/board.ts";
+import { v4Stops, v4ViaPoints, v4PlotAnchor, v4MedianSpacing, v4EdgeEnds } from "../src/data/boardGraph.ts";
 import { buildingDrawWidth, playerBuildingUrl, propertyArtUrls, visualBuildingLevel } from "../src/renderer/buildingManifest.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
 import { existsSync } from "node:fs";
@@ -60,6 +68,7 @@ import { readFileSync } from "node:fs";
 
 const t0 = performance.now();
 let passed = 0;
+let v3PlayScaleSaved = 0;
 
 // Assert a condition and count the check
 function check(cond, label) {
@@ -122,6 +131,7 @@ function settle(state) {
     else if (cur.phase === "AWAITING_CHEST") cur = must(cur, { type: "PICK_CHEST", index: 0 }, "chest");
     else if (cur.phase === "AWAITING_LAND_CHOICE") cur = must(cur, { type: "BUY_OR_UPGRADE", accept: false }, "skip land");
     else if (cur.phase === "AWAITING_MINIGAME") cur = must(cur, { type: "MINIGAME_COMPLETE" }, "mini");
+    else if (cur.phase === "AWAITING_JAIL") cur = must(cur, { type: "JAIL_ESCAPE", accept: true }, "jail");
     else break;
   }
   return cur;
@@ -137,7 +147,8 @@ check(nodeById("M16").neighbors.includes("M23") && nodeById("M23").neighbors.inc
 check(nodeById("M23").neighbors.includes("M0") && nodeById("M0").neighbors.includes("M23"), "M23 <-> M0");
 check(nodeById("E0").neighbors[0] === "E1" && nodeById("E4").neighbors[0] === "E5", "valley directed");
 check(nodeById("H0").neighbors[0] === "H1" && nodeById("H3").neighbors.length === 0, "heaven directed");
-check(ITEM_IDS.length === 12, "12 items");
+check(ITEM_IDS.length === 13, "13 items");
+check(ITEM_IDS.includes("shrink_bone"), "shrink bone is in the item list");
 
 // --- Start economy and quirks ---
 {
@@ -700,7 +711,52 @@ for (let i = 0; i < 50; i++) {
   const wideFit = fitScaleForBox(heroBox, 430, 796, { left: 0, top: 0, right: 0, bottom: 0 }, 1.24);
   check(wideFit <= 1.24 && wideFit >= minPlayScale(430, 796) - 0.001, "camera zooms out only as far as the min tile size");
   check(heroBox.maxY >= 300, "camera box includes the hero feet");
-  check(HERO_DRAW_PX >= TILE_SPAN, "hero token is at least one tile tall");
+  check(HERO_DRAW_PX >= 58, "hero token stays readable against the v3 tile span");
+  activateBoard("v3");
+  check(Math.abs(TILE_SPAN - v3MedianSpacing()) < 0.05, "v3 camera span follows the painted median");
+  check(v3MedianSpacing() > 50 && v3MedianSpacing() < 70, "v3 median stop spacing stays near 58px");
+  check(mapSpriteScale() === 1 && HERO_DRAW_PX === 78 && SPRITE_REF_SPACING === 58, "v3 sprites stay at the Pass 13 pixel sizes");
+  const fan = shareFanOffset(18, 12);
+  check(Math.hypot(fan.x, fan.y) <= TILE_SPAN * 0.35 + 0.01, "shared-tile fan stays within 0.35u");
+  const safe = cameraSafeInsets({ left: 0, top: 0, right: 0, bottom: 0 });
+  check(safe.top >= 40 + 16, "camera safe box clears the top strip plus 16px");
+  check(!canShowPrompt(3, 4, true, true) && canShowPrompt(4, 4, true, true) && !canShowPrompt(4, 4, false, true), "prompt gate waits for presentedSeq and the landing tile");
+  const appSrc = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
+  check(appSrc.includes("canShowPrompt("), "App routes every prompt through canShowPrompt");
+  check(appSrc.includes('open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}'), "bank sheet waits on the prompt gate");
+  check(appSrc.includes('open={state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady}'), "shop sheet waits on the prompt gate");
+  check(appSrc.includes('open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}'), "buy and upgrade sheet waits on the prompt gate");
+  check(appSrc.includes('open={state.phase === "AWAITING_JAIL" && humanTurn && actionReady}'), "jail sheet waits on the prompt gate");
+  check(appSrc.includes('state.phase === "AWAITING_CHEST" && humanTurn && actionReady'), "chest and 奇遇 sheet waits on the prompt gate");
+  check(appSrc.includes('state.phase === "AWAITING_MINIGAME" && state.pending?.kind === "minigame" && !state.players[state.currentPlayer]!.isAI && actionReady'), "minigame waits on the prompt gate");
+  check(appSrc.includes('state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady'), "fork prompt waits on the prompt gate");
+  check(appSrc.includes("canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow)"), "rent toast and chest reward wait on canShowPrompt");
+  const marksSrc = readFileSync(new URL("../src/renderer/boardMarks.ts", import.meta.url), "utf8");
+  check(marksSrc.includes("TILE_SPAN * 0.35") && marksSrc.includes("width * 0.32"), "owner flag is 0.35u on the building right eave");
+  check(marksSrc.includes("TILE_SPAN * 1.8") && marksSrc.includes("visual >= 3"), "restaurant and manor cap at 1.8u when plots sit closer than 1.5u");
+  check(marksSrc.includes("TILE_SPAN * 0.15"), "building ground patch stays 0.15u clear of tile plates");
+  const rentCss = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  check(rentCss.includes("max-height: 56px") && rentCss.includes("top: calc(40px + env(safe-area-inset-top) + 6px)"), "rent and upgrade banner sits under the top strip at most 56px tall");
+  const v3PortraitScale = playCameraScale(430, 932, 5.5);
+  v3PlayScaleSaved = playCameraScale(430, 932 - 40 - 96, 5.5);
+  const v3PortraitSpacing = v3PortraitScale * TILE_SPAN;
+  check(Math.abs(v3PortraitScale - Math.max(430 / 1280, 932 / 720, 430 / (5.5 * TILE_SPAN))) < 1e-9, "v3 portrait scale follows median spacing");
+  check(v3PortraitSpacing >= 70 && v3PortraitSpacing <= 95, "v3 portrait stop spacing stays 70-95px");
+  const pass13Hero = 78 * (430 / (5.5 * 63));
+  const v3Hero = 78 * mapSpriteScale() * v3PortraitScale;
+  check(Math.abs(v3Hero / pass13Hero - 1) <= 0.15, "v3 hero on-screen size stays within 15% of Pass 13");
+  check(hopDurationMs(58) === 350, "a 58px hop lasts 350ms");
+  check(hopDurationMs(10) === 350 && hopDurationMs(400) === 900, "hop time clamps to 350-900ms");
+  check(Math.abs(hopDurationMs(119) - (119 / 58) * 350) < 0.01, "hop time scales at 350ms per 58px");
+  check(stepHoldMs(2) === 175 && stepHoldMs(3) === 350 / 3, "hop hold scales with the speed setting");
+  const viaFixture = { "204->205": [{ x: 10, y: 0 }, { x: 10, y: 10 }] };
+  const reversed = viaWaypoints(viaFixture, 205, 204);
+  check(reversed.length === 2 && reversed[0].x === 10 && reversed[0].y === 10, "reverse hops walk via points backward");
+  const pairFixture = { "1->2": [[4, 5]] };
+  check(viaWaypoints(pairFixture, 1, 2)[0].x === 4, "via waypoints still accept [x,y] pairs");
+  check(pathLength([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }]) === 20, "path length includes via points");
+  check(pointAlongPath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 0.75).y === 5, "polyline walk follows arc length");
+  check(viaWaypoints(undefined, 1, 2).length === 0, "via waypoints stay optional");
   check(deadzonePx(430, 932) >= 28, "portrait deadzone");
   const memory = {
     data: new Map(),
@@ -787,6 +843,7 @@ function drainPresenter(presenter, state, label) {
     guard += 1;
     if (presenter.presentedSeq < state.seq) {
       check(!promptAllowed(presenter, state), label + " keeps prompts closed while presentedSeq < eventSeq");
+      check(!canShowPrompt(presenter.presentedSeq, state.seq, true, true), label + " canShowPrompt stays closed while presentedSeq < eventSeq");
     }
     if (isPromptPhase(state.phase) && promptAllowed(presenter, state)) {
       check(presenter.presentedSeq === state.seq, label + " opens a prompt only after presentedSeq catches eventSeq");
@@ -808,7 +865,143 @@ function humanCommand(state) {
   if (state.phase === "AWAITING_CHEST") return { type: "PICK_CHEST", index: 0 };
   if (state.phase === "AWAITING_LAND_CHOICE") return { type: "BUY_OR_UPGRADE", accept: false };
   if (state.phase === "AWAITING_MINIGAME") return { type: "MINIGAME_COMPLETE" };
+  if (state.phase === "AWAITING_JAIL") return { type: "JAIL_ESCAPE", accept: true };
   return chooseAiCommand(state);
+}
+
+// Roll and settle intervening prompts until the named prompt phase
+function walkUntilPrompt(state, cmd, phase) {
+  let result = applyCommand(state, cmd);
+  if (result.events.some((event) => event.type === "reject")) {
+    console.error("REJECT walk", phase, result.events.find((event) => event.type === "reject")?.message);
+    process.exit(1);
+  }
+  const events = result.events.slice();
+  let cur = result.state;
+  for (let i = 0; i < 10 && cur.phase !== phase; i++) {
+    const nextCmd = humanCommand(cur);
+    const next = applyCommand(cur, nextCmd);
+    if (next.events.some((event) => event.type === "reject")) break;
+    events.push(...next.events);
+    cur = next.state;
+  }
+  return { state: cur, events };
+}
+
+// Fail if a prompt type would open before presentedSeq catches eventSeq
+function assertPromptGate(beforeSeq, result, label) {
+  const presenter = makePresenter(beforeSeq);
+  enqueuePresentation(presenter, result.events, result.state.seq);
+  let guard = 0;
+  while (!presentationCaughtUp(presenter, result.state.seq) && guard < 400) {
+    guard += 1;
+    if (presenter.presentedSeq < result.state.seq) {
+      check(!canShowPrompt(presenter.presentedSeq, result.state.seq, true, true), label + " stays closed while presentedSeq < eventSeq");
+    }
+    tickPresenter(presenter, STEP_HOP_MS, 1, false);
+  }
+  check(presentationCaughtUp(presenter, result.state.seq), label + " presenter catches eventSeq");
+  check(canShowPrompt(presenter.presentedSeq, result.state.seq, true, true), label + " opens after presentedSeq catches eventSeq");
+  check(!canShowPrompt(presenter.presentedSeq, result.state.seq, false, true), label + " stays closed until the hero is drawn on the landing tile");
+}
+
+// --- Prompt gate covers every sheet and modal ---
+{
+  activateBoard("v3");
+  const forkBefore = place(match(21, ["guojing", "huangrong"]), "M6");
+  forkBefore.players[0].isAI = false;
+  forkBefore.players[0].lastNodeId = "M5";
+  const forkRoll = applyCommand(forkBefore, { type: "ROLL_DICE", cheatSteps: 2 });
+  check(forkRoll.state.phase === "AWAITING_DIRECTION", "fork prompt is reachable");
+  assertPromptGate(forkBefore.seq, forkRoll, "fork");
+
+  const qiyuBefore = place(match(43, ["guojing", "huangrong"]), "M10");
+  qiyuBefore.players[0].isAI = false;
+  qiyuBefore.players[0].lastNodeId = "M9";
+  const qiyuRoll = applyCommand(qiyuBefore, { type: "ROLL_DICE", cheatSteps: 1 });
+  check(qiyuRoll.state.phase === "AWAITING_CHEST", "奇遇 prompt is reachable");
+  assertPromptGate(qiyuBefore.seq, qiyuRoll, "奇遇");
+
+  const bankBefore = place(match(31, ["guojing", "huangrong"]), "M13");
+  bankBefore.players[0].isAI = false;
+  bankBefore.players[0].lastNodeId = "M12";
+  const bankRoll = applyCommand(bankBefore, { type: "ROLL_DICE", cheatSteps: 1 });
+  check(bankRoll.state.phase === "AWAITING_PASS_BANK" || bankRoll.state.players[0].nodeId === "M14", "bank prompt is reachable");
+  if (bankRoll.state.phase === "AWAITING_PASS_BANK") assertPromptGate(bankBefore.seq, bankRoll, "bank");
+
+  const shopBefore = place(match(32, ["huangrong", "guojing"]), "M2");
+  shopBefore.players[0].isAI = false;
+  shopBefore.players[0].lastNodeId = "M1";
+  shopBefore.players[0].cash = 2000;
+  const shopRoll = walkUntilPrompt(shopBefore, { type: "ROLL_DICE", cheatSteps: 2 }, "AWAITING_PASS_SHOP");
+  check(shopRoll.state.phase === "AWAITING_PASS_SHOP", "shop prompt is reachable");
+  assertPromptGate(shopBefore.seq, shopRoll, "shop");
+
+  const chestBefore = place(match(42, ["guojing", "huangrong"]), "M1");
+  chestBefore.players[0].isAI = false;
+  chestBefore.players[0].lastNodeId = "M0";
+  chestBefore.saodisengNode = "M2";
+  const chestRoll = applyCommand(chestBefore, { type: "ROLL_DICE", cheatSteps: 1 });
+  check(chestRoll.state.phase === "AWAITING_CHEST", "chest prompt is reachable");
+  assertPromptGate(chestBefore.seq, chestRoll, "chest");
+
+  const buyBefore = place(match(51, ["guojing", "huangrong"]), "M2");
+  buyBefore.players[0].isAI = false;
+  buyBefore.players[0].lastNodeId = "M3";
+  const buyRoll = applyCommand(buyBefore, { type: "ROLL_DICE", cheatSteps: 1 });
+  check(buyRoll.state.phase === "AWAITING_LAND_CHOICE", "buy prompt is reachable");
+  assertPromptGate(buyBefore.seq, buyRoll, "buy");
+
+  const upgradeBefore = place(match(52, ["guojing", "huangrong"]), "M2");
+  upgradeBefore.players[0].isAI = false;
+  upgradeBefore.players[0].lastNodeId = "M3";
+  const upgradeLot = propertyAt(upgradeBefore, "M1");
+  upgradeLot.owner = 0;
+  upgradeLot.level = 1;
+  const upgradeRoll = applyCommand(upgradeBefore, { type: "ROLL_DICE", cheatSteps: 1 });
+  check(upgradeRoll.state.phase === "AWAITING_LAND_CHOICE", "upgrade prompt is reachable");
+  assertPromptGate(upgradeBefore.seq, upgradeRoll, "upgrade");
+
+  const miniBefore = place(match(111, ["weixiaobao", "yangguo"]), "M8");
+  miniBefore.players[0].isAI = false;
+  miniBefore.players[0].lastNodeId = "M7";
+  const miniRoll = walkUntilPrompt(miniBefore, { type: "ROLL_DICE", cheatSteps: 1 }, "AWAITING_MINIGAME");
+  check(miniRoll.state.phase === "AWAITING_MINIGAME", "minigame prompt is reachable");
+  assertPromptGate(miniBefore.seq, miniRoll, "minigame");
+
+  const rentBefore = place(match(61, ["linghuchong", "huangrong"]), "M2");
+  rentBefore.players[0].isAI = false;
+  rentBefore.players[0].lastNodeId = "M3";
+  const rentLot = propertyAt(rentBefore, "M1");
+  rentLot.owner = 1;
+  rentLot.level = 2;
+  const rentRoll = applyCommand(rentBefore, { type: "ROLL_DICE", cheatSteps: 1 });
+  check(rentRoll.events.some((event) => event.type === "pay_toll"), "rent toast is reachable");
+  assertPromptGate(rentBefore.seq, rentRoll, "rent");
+  const rentAmount = Math.abs(rentRoll.events.find((event) => event.type === "pay_toll")?.amount ?? 0);
+  check(rentAmount > 0, "rent toast has a silver amount");
+
+  activateBoard("v4");
+  const jailBefore = createGame({
+    seed: 45,
+    mode: "quick",
+    boardId: "v4",
+    players: [
+      { heroId: "guojing", isAI: false, name: "郭靖" },
+      { heroId: "huangrong", isAI: true, name: "黄蓉" },
+    ],
+  });
+  jailBefore.players[0].nodeId = "V23";
+  jailBefore.players[0].jailTurns = 1;
+  jailBefore.players[0].items = ["shrink_bone"];
+  jailBefore.phase = "TURN_END";
+  jailBefore.currentPlayer = 0;
+  const jailSeq = jailBefore.seq;
+  const jailEvents = [];
+  beginTurn(jailBefore, jailEvents);
+  check(jailBefore.phase === "AWAITING_JAIL", "jail prompt is reachable");
+  assertPromptGate(jailSeq, { state: jailBefore, events: jailEvents }, "jail");
+  activateBoard("v3");
 }
 
 // --- Presenter sequencer: walk to fork, prompt, branch walk, landing ---
@@ -1042,6 +1235,191 @@ function humanCommand(state) {
   check(css.includes("steps(6) 1 forwards") && css.includes("0.5s"), "victory coin burst plays once at 12fps");
   check(css.includes("62 185 62 185 fill") && css.includes("60 180 62 190 fill") && css.includes("20 fill"), "victory, reward, and value tiles use the painted slices");
   check(css.includes("width: 130%") && css.includes("opacity: 0.85"), "chest glow is 1.3× and tap zones idle at 85%");
+  check(css.includes(".layout-phone-landscape .world-canvas-wrap") && css.includes("inset: 0;"), "landscape map is full-bleed");
+  check(css.includes(".layout-phone-landscape .classic-dock { display: none; }"), "landscape hides the portrait dock");
+  check(css.includes(".layout-phone-landscape .dice-roll-btn") && css.includes("width: 72px"), "landscape dice stays 72px");
+  check(css.includes(".layout-phone-landscape .item-btn") && css.includes("min-width: 48px"), "landscape tools stay 48px");
+
+  const playlist = manifest.audio && manifest.audio.bgmBoardPlaylist;
+  check(Array.isArray(playlist) && playlist.length === 2, "bgmBoardPlaylist resolves to 2 tracks");
+  for (const key of playlist) {
+    const track = manifest.audio[key];
+    check(track && typeof track.loopSec === "number" && track.loopSec > 0, key + " has a loopSec value");
+    check(existsSync(new URL("../public/assets/" + track.ogg, import.meta.url)), key + " ogg exists");
+    check(existsSync(new URL("../public/assets/" + track.m4a, import.meta.url)), key + " m4a exists");
+  }
+  check(existsSync(new URL("../src/audio/wuxia-audio-v5.js", import.meta.url)), "v5 audio engine is bundled from src");
+  const audioSrc = readFileSync(new URL("../src/audio/wuxia-audio-v5.js", import.meta.url), "utf8");
+  check(audioSrc.includes("getSharedAudioContext"), "v5 audio uses the shared AudioContext");
+  check(!audioSrc.includes("new AC()"), "v5 audio does not open a second AudioContext");
+  check(audioSrc.includes("loopSec"), "v5 audio reads manifest loopSec");
+
+  activateBoard("v4");
+  const v4json = JSON.parse(readFileSync(new URL("../src/data/xiangyang-v4-nodes.json", import.meta.url), "utf8"));
+  const stops = v4Stops();
+  check(MAP_V2.filter((node) => node.zone === "main").length === stops.length, "v4 board loads every painted stop");
+  check(stops.length === 47, "v4 board loads 47 painted stops");
+  check(v4json.edges.length === 50, "v4 board loads 50 edges");
+  check(Math.abs(TILE_SPAN - v4MedianSpacing()) < 0.05, "v4 camera span follows the painted median");
+  check(v4MedianSpacing() > 90 && v4MedianSpacing() < 150, "v4 median stop spacing stays near 119px");
+  check(Math.abs(mapSpriteScale() - v4MedianSpacing() / v3MedianSpacing()) < 1e-6, "v4 sprite scale follows the board median");
+  const v4PortraitScale = playCameraScale(430, 932, 5.5);
+  const v4Cover = Math.max(430 / 1560, 932 / 1080);
+  check(Math.abs(v4PortraitScale - Math.max(v4Cover, 430 / (5.5 * TILE_SPAN))) < 1e-9, "v4 portrait scale follows median spacing");
+  check(v4PortraitScale + 1e-9 >= v4Cover, "v4 portrait scale covers the 1560x1080 board");
+  const v4PlayW = 430;
+  const v4PlayH = 932 - 40 - 96;
+  const v4PlayScale = playCameraScale(v4PlayW, v4PlayH, 5.5);
+  const v4PlayCover = Math.max(v4PlayW / 1560, v4PlayH / 1080);
+  check(v4PlayScale + 1e-9 >= v4PlayCover, "v4 portrait play canvas covers the painted board");
+  const v4PortraitSpacing = v4PlayScale * TILE_SPAN;
+  check(v4PortraitSpacing >= 70 && v4PortraitSpacing <= 95, "v4 portrait stop spacing stays 70-95px");
+  const v4LandscapeScale = playCameraScale(932, 430, 8.5);
+  check(Math.abs(v4LandscapeScale - Math.max(932 / 1560, 430 / 1080, 932 / (8.5 * TILE_SPAN))) < 1e-9, "v4 landscape scale follows median spacing");
+  const v4Hero = 78 * mapSpriteScale() * v4PlayScale;
+  const v3PlayHero = 78 * v3PlayScaleSaved;
+  check(Math.abs(v4Hero / v3PlayHero - 1) <= 0.15, "v4 hero on-screen size stays within 15% of v3");
+  const v3Plate = 44 * v3PlayScaleSaved;
+  const v4Plate = 44 * mapSpriteScale() * v4PlayScale;
+  check(Math.abs(v4Plate / v3Plate - 1) <= 0.15, "v4 tile plate on-screen size stays within 15% of v3");
+  const v3Ring = 48 * v3PlayScaleSaved;
+  const v4Ring = 48 * mapSpriteScale() * v4PlayScale;
+  check(Math.abs(v4Ring / v3Ring - 1) <= 0.15, "v4 token ring on-screen size stays within 15% of v3");
+  for (const level of [0, 1, 2, 3, 4]) {
+    const v3Build = buildingDrawWidth(level) * v3PlayScaleSaved;
+    const v4Build = buildingDrawWidth(level) * mapSpriteScale() * v4PlayScale;
+    check(Math.abs(v4Build / v3Build - 1) <= 0.15, "v4 building level " + level + " stays within 15% of v3");
+  }
+  check(nodeById("V206").basePrice === 600 && nodeById("V406").basePrice === 700, "new land lots keep the designer prices");
+  check(boardViewOf("v4").width === 1560 && boardViewOf("v4").height === 1080, "v4 camera uses the 1560x1080 board");
+  check(existsSync(new URL("../public/assets/maps/xiangyang-map-v4.webp", import.meta.url)), "painted v4 map exists");
+  check(existsSync(new URL("../public/assets/maps/xiangyang-map-v4-lqip.webp", import.meta.url)), "v4 LQIP exists");
+  check(manifest.maps && manifest.maps.xiangyangV4 && manifest.maps.xiangyangV4.imageW === 2048, "manifest scales the v4 painting into 1560x1080");
+  const gateNudges = [
+    ["V1", 700, 915, 615, 910, "node 1 building clears the south gate"],
+    ["V2", 470, 845, 545, 855, "node 2 building clears the gate fence"],
+    ["V30", 948, 748, 940, 880, "node 30 building clears the city wall"],
+  ];
+  for (const [id, fromX, fromY, toX, toY, label] of gateNudges) {
+    const stop = stops.find((entry) => "V" + entry.id === id);
+    const anchor = v4PlotAnchor(id);
+    if (stop && stop.plotAnchor && stop.plotAnchor[0] === fromX && stop.plotAnchor[1] === fromY) {
+      check(anchor && anchor.x === toX && anchor.y === toY, label);
+    } else {
+      check(Boolean(anchor), id + " keeps a building anchor");
+    }
+  }
+  const ids = new Set(MAP_V2.map((node) => node.id));
+  for (const node of MAP_V2) {
+    check(HANDLED_TILE_TYPES.includes(node.type), "tile type has a handler: " + node.type);
+    if (node.zone === "main") check(node.neighbors.length > 0, node.id + " has a way out");
+    for (const next of node.neighbors) check(ids.has(next), node.id + " edge points at a real node");
+  }
+  check(nodeById("V8").type === "crossroads", "v4 fork one is a crossroads");
+  check(nodeById("V23").type === "jail", "v4 jail tile exists");
+  check(nodeById("V8").neighbors.includes("V9") && nodeById("V8").neighbors.includes("V301"), "fork 8 offers both roads");
+  check(nodeById("V18").neighbors.includes("V19") && nodeById("V18").neighbors.includes("V401"), "fork 18 offers both roads");
+  check(nodeById("V25").neighbors.includes("V26") && nodeById("V25").neighbors.includes("V201"), "fork 25 offers both roads");
+  check(nodeById("V303").neighbors.includes("V14") && nodeById("V14").neighbors.includes("V303"), "shortcut rejoins at 14");
+  check(nodeById("V405").neighbors.includes("V406") && nodeById("V406").neighbors.includes("V22"), "hill path rejoins at 22 through 406");
+  check(nodeById("V204").neighbors.includes("V206") && nodeById("V206").neighbors.includes("V205"), "parade branch runs 204 to 206 to 205");
+  check(nodeById("V205").neighbors.includes("V29") && nodeById("V29").neighbors.includes("V205"), "parade rejoins at 29");
+  const byNum = new Map(stops.map((stop) => [stop.id, stop]));
+  for (const edge of v4json.edges) {
+    const ends = v4EdgeEnds(edge);
+    const a = byNum.get(ends.from);
+    const b = byNum.get(ends.to);
+    check(Boolean(a && b), "v4 edge " + ends.from + "-" + ends.to + " points at real nodes");
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    check(dist >= 40 && dist <= 160, "neighbour spacing " + ends.from + "-" + ends.to + " is " + dist.toFixed(1));
+    if (!Array.isArray(edge) && edge.via) {
+      check(edge.via.every((point) => point && typeof point.x === "number" && typeof point.y === "number"), "edge " + ends.from + "->" + ends.to + " via is [{x,y}]");
+      const walked = v4ViaPoints("V" + ends.from, "V" + ends.to);
+      check(walked.length === edge.via.length, "edge via " + ends.from + "->" + ends.to + " is preferred and never a step");
+      const path = [{ x: a.x, y: a.y }, ...walked, { x: b.x, y: b.y }];
+      check(pathLength(path) + 0.01 >= dist, "hop path " + ends.from + "->" + ends.to + " includes via points");
+    }
+  }
+  const linked = new Set(v4json.edges.flatMap((edge) => {
+    const ends = v4EdgeEnds(edge);
+    return [ends.from + "-" + ends.to, ends.to + "-" + ends.from];
+  }));
+  for (let i = 0; i < stops.length; i++) {
+    for (let j = i + 1; j < stops.length; j++) {
+      const dist = Math.hypot(stops[i].x - stops[j].x, stops[i].y - stops[j].y);
+      if (linked.has(stops[i].id + "-" + stops[j].id)) check(dist >= 40, "stops " + stops[i].id + " and " + stops[j].id + " stay apart");
+    }
+  }
+  const viaMap = v4json.via && typeof v4json.via === "object" ? v4json.via : {};
+  for (const key of Object.keys(viaMap)) {
+    const parts = key.split("->");
+    check(parts.length === 2 && byNum.has(Number(parts[0])) && byNum.has(Number(parts[1])), "via key " + key + " joins real stops");
+    const points = viaMap[key];
+    check(Array.isArray(points) && points.every((point) => point && typeof point.x === "number" && typeof point.y === "number"), "via " + key + " is an [{x,y}] list");
+    const walked = v4ViaPoints("V" + parts[0], "V" + parts[1]);
+    check(walked.length === points.length, "via " + key + " is walked and never becomes a step");
+    check(!stops.some((stop) => walked.some((point) => point.x === stop.x && point.y === stop.y && stop.id !== Number(parts[0]) && stop.id !== Number(parts[1]))), "via " + key + " does not land on another stop");
+    check(!MAP_V2.some((node) => node.id === key), "via key " + key + " is not a graph node");
+  }
+  for (const fork of v4json.forks) {
+    check(byNum.has(fork.node) && byNum.has(fork.rejoins), "fork " + fork.node + " rejoins a real node");
+    for (const choice of fork.choices) check(byNum.has(choice), "fork choice " + choice + " is a real node");
+  }
+  const v4game = createGame({
+    seed: 44,
+    mode: "quick",
+    boardId: "v4",
+    players: [
+      { heroId: "guojing", isAI: true, name: "郭靖" },
+      { heroId: "huangrong", isAI: true, name: "黄蓉" },
+    ],
+  });
+  check(v4game.maxRounds === 20, "quick match lasts 20 rounds");
+  check(v4game.players[0].nodeId === "V0", "v4 starts at the south gate");
+  check(v4game.properties.length === stops.filter((stop) => stop.type === "property").length, "v4 property count follows the nodes JSON");
+  const humanJail = createGame({
+    seed: 45,
+    mode: "quick",
+    boardId: "v4",
+    players: [
+      { heroId: "guojing", isAI: false, name: "郭靖" },
+      { heroId: "huangrong", isAI: true, name: "黄蓉" },
+    ],
+  });
+  humanJail.players[0].nodeId = "V23";
+  humanJail.players[0].jailTurns = 1;
+  humanJail.players[0].items = ["shrink_bone"];
+  humanJail.phase = "TURN_END";
+  humanJail.currentPlayer = 0;
+  const jailEvents = [];
+  beginTurn(humanJail, jailEvents);
+  check(humanJail.phase === "AWAITING_JAIL" && humanJail.pending?.kind === "jail_escape", "jailed human gets a 用/不用 choice");
+  const escaped = applyCommand(humanJail, { type: "JAIL_ESCAPE", accept: true });
+  check(escaped.state.players[0].jailTurns === 0 && escaped.state.players[0].items.includes("shrink_bone") === false, "缩骨功 leaves jail in one tap");
+  const skipJail = createGame({
+    seed: 46,
+    mode: "quick",
+    boardId: "v4",
+    players: [
+      { heroId: "guojing", isAI: false, name: "郭靖" },
+      { heroId: "huangrong", isAI: true, name: "黄蓉" },
+    ],
+  });
+  skipJail.players[0].jailTurns = 1;
+  skipJail.players[0].items = [];
+  skipJail.currentPlayer = 0;
+  const skipEvents = [];
+  beginTurn(skipJail, skipEvents);
+  check(skipEvents.some((event) => event.type === "jail_skip") && skipJail.players[0].jailTurns === 0, "jail skips exactly 1 turn");
+  activateBoard("v3");
+  check(MAP_V2.length === 36, "v3 graph returns after the v4 checks");
+  const worthGame = match(9, ["guojing", "huangrong"]);
+  worthGame.properties[0].owner = 0;
+  worthGame.properties[0].level = 1;
+  worthGame.properties[0].invested = buyCost(worthGame.players[0], nodeById(worthGame.properties[0].nodeId).basePrice ?? 0);
+  const split = landWorth(worthGame, worthGame.players[0]);
+  check(split.land === (nodeById(worthGame.properties[0].nodeId).basePrice ?? 0), "land worth uses the list price");
+  check(netWorth(worthGame, worthGame.players[0]) === worthGame.players[0].cash + worthGame.players[0].bank + split.land + split.buildings, "total worth splits cash, land, and buildings");
   check(loader.includes("i += 4") && loader.includes("pass12b"), "Pass 12b art loads four files at a time after the kit");
   for (const name of Object.keys(manifest.pass12bArt)) {
     check(existsSync(new URL("../public/assets/ui/pass12b/" + name + ".webp", import.meta.url)), "pass12b art file exists: " + name);

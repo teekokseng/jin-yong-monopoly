@@ -39,6 +39,7 @@ const ITEM_ICON: Record<ItemId, string> = {
   equalize_cash: equalizeCash,
   swap_pos: swapPos,
   demon_edict: demonEdict,
+  shrink_bone: teleport,
 };
 
 const DICE_FACE: Record<number, string> = {
