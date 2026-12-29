@@ -33,7 +33,7 @@ import { HERO_QUIPS, heroQuip, skillBlurb } from "../src/ui/pass15Copy.ts";
 import { mainNodeIds } from "../src/engine/index.ts";
 import paintedNodes from "../src/data/xiangyang-v3-nodes.json" with { type: "json" };
 import { canShowPrompt } from "../src/ui/presenter.ts";
-import { hopDurationMs, pathLength, pointAlongPath, viaWaypoints } from "../src/data/boardMotion.ts";
+import { gaitProfile, hopDurationMs, pathLength, pointAlongPath, viaWaypoints } from "../src/data/boardMotion.ts";
 import { v3MedianSpacing, boardViewOf, boardFromSearch, boardIdFromSaved, setDefaultBoard } from "../src/data/board.ts";
 import { loadMatch, loadRoom, saveMatch, saveRoom } from "../src/ui/matchStore.ts";
 import { v4Stops, v4ViaPoints, v4PlotAnchor, v4MedianSpacing, v4EdgeEnds, v4NodeId } from "../src/data/boardGraph.ts";
@@ -1763,7 +1763,9 @@ function assertPromptGate(beforeSeq, result, label) {
 {
   const hopSrc = readFileSync(new URL("../src/renderer/animation-runtime-v2.ts", import.meta.url), "utf8");
   const appHop = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
-  check(hopSrc.includes("const along = Ease.inOutQuad(t / ANIM.hop.landingStart);"), "fork wind-up overlaps the first hop");
+  check(gaitProfile(0.1, true, false).along > 0, "the first tile starts moving during the wind-up");
+  check(Math.abs(gaitProfile(0.5, false, false).along - 0.5) < 1e-9, "a middle tile is crossed at constant speed");
+  check([[true, true], [true, false], [false, true], [false, false]].every(([a, b]) => gaitProfile(0, a, b).along === 0 && Math.abs(gaitProfile(1, a, b).along - 1) < 1e-9), "every gait profile covers the whole tile");
   check(!hopSrc.includes("s.x = h.from.x; s.y = h.from.y;\n      s.jumpZ = 0;"), "the hop no longer holds the hero in place during the crouch");
   check(appHop.includes("playForkPick()"), "fork tap plays the pick sound before the walk");
   check(appHop.includes("wuxiaAudio.playFork()"), "fork prompt still plays the arrival chime");

@@ -73,22 +73,77 @@ export function drawFootRing(
   ctx.restore();
 }
 
-// Small name flag planted beside a hero token
+// Small name plate under a hero token, clear of the face and legs
 export function drawNameFlag(ctx: CanvasRenderingContext2D, x: number, y: number, name: string, color: string): void {
   ctx.save();
-  ctx.font = "700 " + mapPx(14) + "px sans-serif";
-  const w = Math.max(mapPx(28), ctx.measureText(name).width + mapPx(10));
+  ctx.font = "700 " + mapPx(12) + "px sans-serif";
+  const w = Math.max(mapPx(28), ctx.measureText(name).width + mapPx(12));
+  const top = y + mapPx(11);
   ctx.fillStyle = color;
   ctx.strokeStyle = "#2B1E17";
   ctx.lineWidth = mapPx(1.5);
   ctx.beginPath();
-  ctx.roundRect(x + mapPx(10), y - mapPx(28), w, mapPx(16), mapPx(4));
+  ctx.roundRect(x - w / 2, top, w, mapPx(16), mapPx(8));
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = "#FFF8D6";
-  ctx.textAlign = "left";
+  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(name, x + mapPx(14), y - mapPx(20));
+  ctx.fillText(name, x, top + mapPx(8.5));
+  ctx.restore();
+}
+
+const PUPPET_CELL = 256;
+const PUPPET_PAD = 72;
+const PUPPET_ROW = 4;
+let puppet: HTMLCanvasElement | null = null;
+
+// Bend a flat sprite like a paper puppet: feet planted, head leading or trailing the run, cloth swaying at rest
+function drawPuppet(
+  ctx: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  src: { x: number; y: number; w: number; h: number },
+  size: number,
+  footY: number,
+  rig: SpriteMotionState,
+  time: number,
+  walking: boolean,
+): void {
+  puppet ??= document.createElement("canvas");
+  const wide = PUPPET_CELL + PUPPET_PAD * 2;
+  if (puppet.width !== wide) {
+    puppet.width = wide;
+    puppet.height = PUPPET_CELL;
+  }
+  const cell = puppet.getContext("2d")!;
+  cell.clearRect(0, 0, wide, PUPPET_CELL);
+  const toCell = PUPPET_CELL / HERO_DRAW_PX;
+  const mirror = rig.flipScaleX >= 0 ? -1 : 1;
+  const w = PUPPET_CELL * (src.w / Math.max(1, src.h));
+  const left = (wide - w) / 2;
+  const foot = PUPPET_CELL * footY;
+  const swayPx = walking ? 0.7 : 1.3;
+  const swayHz = walking ? 9 : 1.7;
+  for (let y = 0; y < PUPPET_CELL; y += PUPPET_ROW) {
+    const lift = Math.max(0, (foot - y) / foot);
+    const lean = rig.bend * mirror * Math.pow(lift, 1.5);
+    const sway = Math.sin(time * swayHz + rig.phase - lift * 2.2) * swayPx * lift * lift;
+    cell.drawImage(
+      img,
+      src.x, src.y + (y / PUPPET_CELL) * src.h, src.w, (PUPPET_ROW / PUPPET_CELL) * src.h,
+      left + (lean + sway) * toCell, y, w, PUPPET_ROW,
+    );
+  }
+  const k = size / PUPPET_CELL;
+  // Turns narrow the body but never collapse it to a paper edge
+  const turn = Math.max(0.35, Math.abs(rig.flipScaleX)) * mirror;
+  ctx.save();
+  ctx.translate(rig.x, rig.y - rig.jumpZ);
+  ctx.rotate(rig.rotation);
+  ctx.scale(rig.scaleX * turn, rig.scaleY);
+  ctx.globalAlpha *= rig.alpha;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(puppet, (-wide / 2) * k, -foot * k, wide * k, size);
   ctx.restore();
 }
 
@@ -105,36 +160,21 @@ export function drawHero4DirSprite(
   offset: { x: number; y: number },
   active = false,
   ringColor = "#FFE7A0",
+  ghost = false,
 ): boolean {
   if (!hasHeroSheet(heroId)) return false;
   const sheet = getHeroSheet(heroId);
   if (!sheet) return false;
   const facing = heroWalkFacing(faceDx, faceDy);
-  const col = walking ? Math.floor(time * HERO_4DIR_SHEET.walkFps) % 4 : HERO_4DIR_SHEET.reactionCol[pose];
+  const col = walking ? Math.floor(rig.gait) % 4 : HERO_4DIR_SHEET.reactionCol[pose];
   const row = walking ? facing.row : HERO_4DIR_SHEET.reactionRow;
-  const size = mapPx(HERO_DRAW_PX);
-  const flip = walking && facing.flip ? -1 : 1;
-  const x = rig.x + offset.x;
-  const y = rig.y + offset.y;
-  drawTileShadow(ctx, x, y, rig.shadowScale);
-  drawFootRing(ctx, x, y, time, ringColor, active);
-  ctx.save();
-  ctx.translate(x, y - rig.jumpZ);
-  ctx.rotate(rig.rotation);
-  ctx.scale(rig.scaleX * flip, rig.scaleY);
-  ctx.globalAlpha = rig.alpha;
-  ctx.drawImage(
-    sheet,
-    col * HERO_4DIR_SHEET.cellW,
-    row * HERO_4DIR_SHEET.cellH,
-    HERO_4DIR_SHEET.cellW,
-    HERO_4DIR_SHEET.cellH,
-    -size * HERO_4DIR_SHEET.anchorX,
-    -size * HERO_4DIR_SHEET.anchorY,
-    size,
-    size,
-  );
-  ctx.restore();
+  const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
+  if (!ghost) {
+    drawTileShadow(ctx, at.x, at.y, rig.shadowScale);
+    drawFootRing(ctx, at.x, at.y, time, ringColor, active);
+  }
+  const { cellW, cellH } = HERO_4DIR_SHEET;
+  drawPuppet(ctx, sheet, { x: col * cellW, y: row * cellH, w: cellW, h: cellH }, mapPx(HERO_DRAW_PX), HERO_4DIR_SHEET.anchorY, at, time, walking);
   return true;
 }
 
@@ -163,21 +203,17 @@ export function drawStandeeSprite(
   active = false,
   time = 0,
   ringColor = "#FFE7A0",
+  walking = false,
+  ghost = false,
 ): void {
   const img = getStandee(heroId);
-  const x = rig.x + offset.x;
-  const y = rig.y + offset.y;
-  drawTileShadow(ctx, x, y, rig.shadowScale);
-  drawFootRing(ctx, x, y, time, ringColor, active);
+  const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
+  if (!ghost) {
+    drawTileShadow(ctx, at.x, at.y, rig.shadowScale);
+    drawFootRing(ctx, at.x, at.y, time, ringColor, active);
+  }
   if (!img) return;
-  const h = mapPx(HERO_DRAW_PX);
-  const w = h * (img.width / Math.max(1, img.height));
-  const flip = faceDx > 0 ? -1 : 1;
-  ctx.save();
-  ctx.translate(x, y - rig.jumpZ);
-  ctx.rotate(rig.rotation);
-  ctx.scale(rig.scaleX * flip, rig.scaleY);
-  ctx.globalAlpha = rig.alpha;
-  ctx.drawImage(img, -w * 0.5, -h * 0.96, w, h);
-  ctx.restore();
+  // Standees have one drawing, so a weight shift per footfall stands in for the walk frames
+  if (walking) at.rotation += 0.075 * Math.sin((rig.gait * Math.PI) / 2);
+  drawPuppet(ctx, img, { x: 0, y: 0, w: img.width, h: img.height }, mapPx(HERO_DRAW_PX), 0.96, at, time, walking);
 }

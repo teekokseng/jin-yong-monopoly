@@ -29,6 +29,11 @@ export function hudInsetsFromRects(canvas: HudAvoidRect, avoid: HudAvoidRect[]):
     if (tall && rect.right >= canvas.right - 16) insets.right = Math.max(insets.right, canvas.right - rect.left);
     if (wide && rect.bottom >= canvas.bottom - 16) insets.bottom = Math.max(insets.bottom, canvas.bottom - rect.top);
     if (wide && rect.top <= canvas.top + 16) insets.top = Math.max(insets.top, rect.bottom - canvas.top);
+    // A chip floating mid-bottom only costs height, never width
+    if (!wide && !tall && rect.top > canvas.top + viewH * 0.6 && rect.left > canvas.left + viewW * 0.2 && rect.right < canvas.right - viewW * 0.2) {
+      insets.bottom = Math.max(insets.bottom, canvas.bottom - rect.top);
+      continue;
+    }
     if (!wide && !tall && rect.left > canvas.left + viewW * 0.45 && rect.top > canvas.top + viewH * 0.45) {
       insets.right = Math.max(insets.right, canvas.right - rect.left);
       insets.bottom = Math.max(insets.bottom, canvas.bottom - rect.top);

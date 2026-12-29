@@ -21,7 +21,7 @@
  */
 
 import { queueDecodedImage } from "./assetLoader.ts";
-import { hopDurationMs, pathLength, pointAlongPath } from "../data/boardMotion.ts";
+import { gaitProfile, hopDurationMs, pathLength, pointAlongPath, smoothRoute } from "../data/boardMotion.ts";
 
 // ============================================================================
 // Types
@@ -45,6 +45,12 @@ export interface SpriteMotionState {
   flipScaleX: number;
   shadowScale: number;
   alpha: number;
+  /** Walk-cycle position in sprite frames, driven by distance covered. */
+  gait: number;
+  /** Horizontal lag of the head behind the feet, in unscaled sprite px (world x). */
+  bend: number;
+  /** Per-hero time offset so idle heroes never sway in unison. */
+  phase: number;
 }
 
 export type StatusKind =
@@ -97,7 +103,15 @@ export const ANIM = {
     tileDepressionPx: 2,
     tileDepressionMs: 90,
   },
-  facing: { thresholdDx: 1.5, flipMs: 90 },
+  facing: { thresholdDx: 1.5, flipMs: 150 },
+  gait: {
+    framePx: 11.5,          // ground covered per walk frame, before the board scale
+    bobPx: 4.8,             // body rise between footfalls
+    leapPx: 30,           // apex of the qinggong leap onto the landing tile
+    leanPx: 7,            // head lead at cruising speed
+    airLean: 0.09,
+  },
+  spring: { squashHz: 21, squashDamp: 0.42, bendHz: 13, bendDamp: 0.34, substepMs: 6 },
   fork: { lookIntervalMs: 650, tiltRad: 0.07, arrowDistancePx: 44, boost: 1.2 },
   idle: { breathMs: 2200, anticMinMs: 3500, anticMaxMs: 6000 },
   roadblock: { bonkT: 0.45, hitStopMs: 60, dizzyMs: 800 },
@@ -211,7 +225,7 @@ export class Rng {
 }
 
 export function createMotionState(x = 0, y = 0): SpriteMotionState {
-  return { x, y, jumpZ: 0, scaleX: 1, scaleY: 1, rotation: 0, facing: 1, flipScaleX: 1, shadowScale: 1, alpha: 1 };
+  return { x, y, jumpZ: 0, scaleX: 1, scaleY: 1, rotation: 0, facing: 1, flipScaleX: 1, shadowScale: 1, alpha: 1, gait: 0, bend: 0, phase: 0 };
 }
 
 export function updateShadow(s: SpriteMotionState): void {
@@ -362,8 +376,12 @@ type CharMode =
   | 'idle' | 'hop' | 'glide' | 'fork' | 'bonk' | 'warpOut' | 'warpDrop' | 'heavenUp' | 'heavenDown';
 
 interface HopPlan {
-  from: Vec2; to: Vec2; ctrl: Vec2;
-  path: Vec2[] | null;
+  from: Vec2; to: Vec2;
+  route: Vec2[];
+  startsHere: boolean;
+  stopsHere: boolean;
+  length: number;
+  liftZ: number;
   duration: number;
   elapsed: number;
   boost: number;
@@ -391,6 +409,8 @@ export interface CharacterAnimatorOptions {
   heroHeight?: number;
   assets?: AnimationAssets;
   seed?: number;
+  /** Board sprite scale: jump heights and strides grow with the drawn hero. */
+  unit?: number;
 }
 
 export class CharacterAnimator {
@@ -414,6 +434,25 @@ export class CharacterAnimator {
   /** Screen shake request (px) for trap landings; renderer may read & apply. */
   shakeePx = 0;
 
+  /** Board sprite scale. */
+  unit = 1;
+  /** Direction of travel, updated along the curve while moving. */
+  heading: Vec2 = { x: -1, y: 1 };
+  /** Fired on every footfall while running. */
+  onStep?: (x: number, y: number) => void;
+  /** Fired when the closing leap touches down. */
+  onTouchdown?: (x: number, y: number) => void;
+
+  private squash = 0;
+  private squashVel = 0;
+  private bendVel = 0;
+  private bendTarget = 0;
+  /** Time left over from the last tile, spent on the next so the run never hitches. */
+  private carryMs = 0;
+  private flowMs = 0;
+  private lastFrom: Vec2 | null = null;
+  private reactMs = -1;
+  private reactKind: 'happy' | 'shocked' | 'dizzy' = 'happy';
   private hop: HopPlan | null = null;
   private queue: HopPlan[] = [];
   private time = 0;
@@ -442,6 +481,10 @@ export class CharacterAnimator {
   constructor(opts: CharacterAnimatorOptions) {
     this.heroId = opts.heroId;
     this.state = createMotionState(opts.x, opts.y);
+    this.state.facing = -1;
+    this.state.flipScaleX = -1;
+    this.state.phase = ((opts.seed ?? 0) * 1.618) % 6.283;
+    this.unit = opts.unit ?? 1;
     this.heroHeight = opts.heroHeight ?? 96;
     this.assets = opts.assets;
     this.rng = new Rng(opts.seed ?? 12345);
@@ -451,6 +494,12 @@ export class CharacterAnimator {
   onLand(cb: () => void): void { this.landListeners.push(cb); }
 
   get busy(): boolean { return this.mode !== 'idle' && this.mode !== 'fork'; }
+  /** True while running or gliding, including the instant between two tiles. */
+  get walking(): boolean { return this.mode === 'hop' || this.mode === 'glide' || this.flowMs > 0; }
+  /** True while a multi-tile run is between tiles and expects another. */
+  get flowing(): boolean { return this.mode === 'idle' && this.flowMs > 0; }
+  /** True during the airborne part of the closing leap. */
+  get leaping(): boolean { return this.mode === 'hop' && !!this.hop?.stopsHere && this.state.jumpZ > 3 * this.unit; }
   get isWaitingAtFork(): boolean { return this.mode === 'fork'; }
   get isDizzy(): boolean { return this.dizzyMs > 0; }
 
@@ -461,19 +510,35 @@ export class CharacterAnimator {
     this.state.alpha = 1; this.state.rotation = 0; this.state.scaleX = 1; this.state.scaleY = 1;
     this.hop = null; this.queue.length = 0;
     this.mode = 'idle';
+    this.state.jumpZ = 0;
+    this.flowMs = 0; this.carryMs = 0; this.lastFrom = null; this.reactMs = -1;
+    this.squash = 0; this.squashVel = 0; this.bendVel = 0; this.state.bend = 0;
+  }
+
+  /** Body language for a tile result: hop for joy, recoil, or wobble. */
+  react(kind: 'happy' | 'shocked' | 'dizzy'): void {
+    this.reactKind = kind;
+    this.reactMs = 0;
+    this.squashVel += kind === 'happy' ? -3 : 4.2;
+    if (kind !== 'happy') this.bendVel -= this.state.facing * (kind === 'shocked' ? 190 : 120);
   }
 
   // ---------------------------------------------------------------- hops
   // Queue a tile hop, walking any via polyline for the path-length duration
   hopTo(from: Vec2, to: Vec2, opts: { prev?: Vec2; next?: Vec2; stepsRemaining?: number; forkArrival?: boolean; boost?: boolean; wineStep?: boolean; path?: Vec2[]; durationMs?: number; onLand?: () => void } = {}): void {
-    const ctrl = this.cornerControl(opts.prev, from, to, opts.next);
     const boost = opts.boost || this.pendingBoost ? ANIM.fork.boost : 1;
     this.pendingBoost = false;
-    const path = opts.path && opts.path.length > 2 ? opts.path.map((point) => ({ x: point.x, y: point.y })) : null;
-    const span = path ? pathLength(path) : Math.hypot(to.x - from.x, to.y - from.y);
+    const chained = this.flowMs > 0 || !!this.hop;
+    const prev = opts.prev ?? (chained ? this.lastFrom ?? undefined : undefined);
+    const raw = opts.path && opts.path.length > 1 ? opts.path : [from, to];
+    const route = smoothRoute(raw, prev, opts.next);
+    this.lastFrom = raw[raw.length - 2] ?? from;
+    const startsHere = !chained;
+    const stopsHere = !opts.next || !!opts.forkArrival;
     const plan: HopPlan = {
-      from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, ctrl, path,
-      duration: opts.durationMs ?? hopDurationMs(span),
+      from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y },
+      route, startsHere, stopsHere, length: pathLength(route), liftZ: 0,
+      duration: (opts.durationMs ?? hopDurationMs(pathLength(raw))) * gaitProfile(0, startsHere, stopsHere).stretch,
       elapsed: 0, boost, forkArrival: !!opts.forkArrival, landed: false,
       wineStep: opts.wineStep ?? this.heroId === 'linghuchong',
       onLand: opts.onLand,
@@ -482,30 +547,74 @@ export class CharacterAnimator {
     else this.startHop(plan);
   }
 
-  /**
-   * Quadratic corner rounding: for consecutive steps prev -> from -> to with a
-   * direction change, pull the control point 14% from the edge midpoint toward
-   * the corner node so bends (M4→M5→M6, M13→M14→M15) read fluidly.
-   */
-  private cornerControl(prev: Vec2 | undefined, from: Vec2, to: Vec2, next: Vec2 | undefined): Vec2 {
-    void next;
-    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-    if (!prev) return mid;
-    const inX = from.x - prev.x, inY = from.y - prev.y;
-    const outX = to.x - from.x, outY = to.y - from.y;
-    const cross = inX * outY - inY * outX;
-    if (Math.abs(cross) < 1e-3) return mid;
-    const k = ANIM.hop.cornerPull;
-    return { x: lerp(mid.x, from.x, k), y: lerp(mid.y, from.y, k) };
-  }
-
   private startHop(plan: HopPlan): void {
     this.hop = plan;
     this.mode = this.flyCloud ? 'glide' : 'hop';
-    this.state.x = plan.from.x; this.state.y = plan.from.y;
-    this.idleMs = 0; this.anticMs = -1;
-    this.updateFacing(plan.to.x - plan.from.x);
-    if (!this.flyCloud) this.spawnDust(plan.from.x, plan.from.y, 0.55);
+    plan.elapsed = plan.startsHere ? 0 : this.carryMs;
+    this.carryMs = 0;
+    this.flowMs = 0;
+    this.idleMs = 0; this.anticMs = -1; this.reactMs = -1;
+    if (plan.startsHere) {
+      // Dip into the push-off while already moving, so a tap answers on the next frame.
+      this.squashVel -= 3.4;
+      this.state.gait = 0.5;
+      if (!this.flyCloud) this.spawnDust(plan.from.x, plan.from.y, 0.55);
+    }
+    this.moveAlong(plan);
+  }
+
+  /** Place the feet on the curve for the elapsed time and turn into the direction of travel. */
+  private moveAlong(h: HopPlan): number {
+    const s = this.state;
+    const t = clamp(h.elapsed / h.duration, 0, 1);
+    const { along } = gaitProfile(t, h.startsHere, h.stopsHere);
+    const p = pointAlongPath(h.route, along);
+    const a = pointAlongPath(h.route, Math.max(0, along - 0.04));
+    const b = pointAlongPath(h.route, Math.min(1, along + 0.04));
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 1e-3) {
+      // Hysteresis keeps near-vertical and near-horizontal stretches from flickering.
+      this.heading.x = Math.abs(dx) > len * 0.22 ? dx / len : this.heading.x;
+      // Front and back views only swap on a clear change of course, and never in mid-air.
+      if (Math.abs(dy) > len * 0.4 && !this.leaping) this.heading.y = dy / len;
+      if (Math.abs(dx) > len * 0.22) this.updateFacing(Math.sign(dx) * 2);
+    }
+    s.x = p.x; s.y = p.y;
+    return along;
+  }
+
+  /** Close out a tile and hand spare time to the next one. */
+  private finishHop(h: HopPlan): void {
+    this.carryMs = h.stopsHere ? 0 : Math.max(0, h.elapsed - h.duration);
+    this.flowMs = h.stopsHere ? 0 : 70;
+    this.hop = null;
+    this.mode = 'idle';
+    if (h.onLand) h.onLand();
+    for (const cb of this.landListeners) cb();
+    const nextHop = this.queue.shift();
+    if (nextHop) this.startHop(nextHop);
+    else if (h.forkArrival) { this.mode = 'fork'; this.forkMs = 0; }
+  }
+
+  /** Damped springs give landings, stops and turns their follow-through. */
+  private updateSprings(dt: number, applyScale: boolean): void {
+    const s = this.state;
+    const cfg = ANIM.spring;
+    const steps = Math.max(1, Math.ceil(dt / cfg.substepMs));
+    const h = dt / steps / 1000;
+    for (let i = 0; i < steps; i++) {
+      this.squashVel += (-cfg.squashHz * cfg.squashHz * this.squash - 2 * cfg.squashDamp * cfg.squashHz * this.squashVel) * h;
+      this.squash += this.squashVel * h;
+      this.bendVel += (cfg.bendHz * cfg.bendHz * (this.bendTarget - s.bend) - 2 * cfg.bendDamp * cfg.bendHz * this.bendVel) * h;
+      s.bend += this.bendVel * h;
+    }
+    this.squash = clamp(this.squash, -0.26, 0.2);
+    s.bend = clamp(s.bend, -16, 16);
+    if (applyScale) {
+      s.scaleY = 1 + this.squash;
+      s.scaleX = 1 - this.squash * 0.75;
+    }
   }
 
   // ---------------------------------------------------------------- forks
@@ -513,7 +622,6 @@ export class CharacterAnimator {
     this.mode = 'fork';
     this.forkMs = 0;
     this.forkCandidates = candidates.slice();
-    this.state.scaleX = 1.26; this.state.scaleY = 0.74;
     this.anticMs = -1;
   }
 
@@ -521,9 +629,8 @@ export class CharacterAnimator {
   hoverFork(toward: Vec2): void {
     const dx = toward.x - this.state.x;
     if (Math.abs(dx) > ANIM.facing.thresholdDx) {
-      this.state.facing = dx > 0 ? 1 : -1;
-      this.state.flipScaleX = this.state.facing;
-      this.flipT = 1;
+      this.updateFacing(dx);
+      this.squashVel -= 2.2;
     }
   }
 
@@ -601,6 +708,8 @@ export class CharacterAnimator {
     this.speedMult = speedMult;
     this.time += dt;
     const s = this.state;
+    const beforeX = s.x;
+    const springy = this.mode === 'hop' || this.mode === 'idle' || this.mode === 'fork' || this.mode === 'glide';
 
     const k = smoothFactor(dt, ANIM.crowd.springMs);
     this.crowd.x = lerp(this.crowd.x, this.crowdTarget.x, k);
@@ -616,6 +725,9 @@ export class CharacterAnimator {
     if (this.dizzyMs > 0) this.dizzyMs -= dt;
     if (this.shakeePx > 0) this.shakeePx = Math.max(0, this.shakeePx - (4 * dt) / 140);
 
+    // Springs first: each mode then layers breathing and antics on top.
+    this.updateSprings(dt, springy);
+    if (this.flowing) this.flowMs -= dt;
     switch (this.mode) {
       case 'hop': this.updateHop(dt); break;
       case 'glide': this.updateGlide(dt); break;
@@ -627,6 +739,11 @@ export class CharacterAnimator {
       case 'heavenDown': this.updateHeavenDown(dt); break;
       default: this.updateIdle(dt); break;
     }
+
+    // Lean into the run; stopping releases the spring and the body swings through.
+    const cruise = 58 / 350;
+    const vx = dt > 0 && this.walking ? (s.x - beforeX) / dt : 0;
+    this.bendTarget = clamp(vx / cruise, -1, 1) * ANIM.gait.leanPx;
 
     updateShadow(s);
     this.updateFx(dt);
@@ -643,73 +760,63 @@ export class CharacterAnimator {
     const s = this.state;
     if (!h) { this.mode = 'idle'; return; }
     h.elapsed += dt;
-    const t = clamp(h.elapsed / h.duration, 0, 1);
-    const apex = ANIM.hop.apex * h.boost;
-    const stretchK = h.boost > 1 ? 1.2 : 1;
+    const before = { x: s.x, y: s.y };
+    const along = this.moveAlong(h);
+    const travelled = Math.hypot(s.x - before.x, s.y - before.y);
+    const g = ANIM.gait;
 
-    if (t < ANIM.hop.anticipationEnd) {
-      const a = Ease.outCubic(t / ANIM.hop.anticipationEnd);
-      const along = Ease.inOutQuad(t / ANIM.hop.landingStart);
-      const p = h.path ? pointAlongPath(h.path, along) : quadBezier(h.from, h.ctrl, h.to, along);
-      s.x = p.x; s.y = p.y;
-      s.jumpZ = apex * Math.sin(Math.PI * (t / ANIM.hop.landingStart)) * 0.35;
-      s.scaleX = lerp(1, 1.16, a);
-      s.scaleY = lerp(1, 0.84, a);
-      s.rotation = 0;
-    } else if (t < ANIM.hop.landingStart) {
-      const u = (t - ANIM.hop.anticipationEnd) / 0.72;
-      const along = Ease.inOutQuad(u);
-      const p = h.path ? pointAlongPath(h.path, along) : quadBezier(h.from, h.ctrl, h.to, along);
-      s.x = p.x; s.y = p.y;
-      if (h.path) {
-        const ahead = pointAlongPath(h.path, Math.min(1, along + 0.02));
-        this.updateFacing(ahead.x - p.x);
-      }
-      s.jumpZ = apex * Math.sin(Math.PI * u);
-      const sxAir = 1 - 0.1 * stretchK;
-      const syAir = 1 + 0.12 * stretchK;
-      if (u < 0.15) {
-        const b = u / 0.15;
-        s.scaleX = lerp(1.16, sxAir, b);
-        s.scaleY = lerp(0.84, syAir, b);
-      } else if (u < 0.62) {
-        s.scaleX = sxAir; s.scaleY = syAir;
+    if (h.stopsHere) {
+      // Qinggong leap that carries the run onto the landing tile.
+      const u = clamp(h.elapsed / h.duration, 0, 1);
+      const lift = 0.14;
+      if (u < lift) {
+        this.stride(travelled);
       } else {
-        const b = (u - 0.62) / 0.38;
-        s.scaleX = lerp(sxAir, 1.0, b);
-        s.scaleY = lerp(syAir, 1.0, b);
+        const v = (u - lift) / (1 - lift);
+        if (!h.landed) {
+          h.landed = true;
+          h.liftZ = s.jumpZ;
+          this.squashVel += 2.6;
+          this.spawnDust(s.x, s.y, 0.7);
+        }
+        const reach = clamp(h.length / (90 * this.unit), 0.7, 1.15);
+        s.jumpZ = h.liftZ * (1 - v) * (1 - v) + g.leapPx * this.unit * h.boost * reach * 4 * v * (1 - v);
+        s.rotation = s.facing * g.airLean * Math.cos(Math.PI * v);
+        // Hold the long stride in the air, gather the feet just before touchdown.
+        s.gait = v < 0.8 ? 0.5 : 1.5;
       }
-      // forward lean on rise, level at apex, tilt into descent
-      s.rotation = s.facing * 0.08 * Math.cos(Math.PI * u);
     } else {
-      s.x = h.to.x; s.y = h.to.y;
-      s.jumpZ = 0;
-      const l = (t - ANIM.hop.landingStart) / (1 - ANIM.hop.landingStart);
-      const e = Ease.outBack(l);
-      s.scaleX = lerp(h.forkArrival ? 1.26 : 1.24, 1, e);
-      s.scaleY = lerp(h.forkArrival ? 0.74 : 0.76, 1, e);
-      s.rotation = 0;
+      this.stride(travelled);
+      s.rotation = lerp(s.rotation, 0, smoothFactor(dt, 160));
     }
 
-    if (t >= ANIM.hop.landingStart && !h.landed) {
-      h.landed = true;
-      this.spawnDust(h.to.x, h.to.y, 1);
+    if (along >= 1 || h.elapsed >= h.duration) {
+      s.x = h.to.x; s.y = h.to.y;
       this.tileDepression = 1;
+      if (h.stopsHere) {
+        s.jumpZ = 0; s.rotation = 0;
+        this.squashVel -= 6.2;
+        this.spawnDust(h.to.x, h.to.y, 1);
+        this.onTouchdown?.(h.to.x, h.to.y);
+      }
       if (h.wineStep && this.heroId === 'linghuchong') {
         this.winePops.push({ age: 0, x: h.to.x + 16, y: h.to.y - this.heroHeight * 0.6 });
       }
+      this.finishHop(h);
     }
+  }
 
-    if (t >= 1) {
-      s.x = h.to.x; s.y = h.to.y;
-      s.scaleX = 1; s.scaleY = 1; s.jumpZ = 0;
-      if (h.onLand) h.onLand();
-      for (const cb of this.landListeners) cb();
-      this.hop = null;
-      const nextHop = this.queue.shift();
-      if (nextHop) this.startHop(nextHop);
-      else if (h.forkArrival) { this.mode = 'fork'; this.forkMs = 0; }
-      else this.mode = 'idle';
+  /** Advance the walk cycle by ground covered, so feet never skate, and bob between footfalls. */
+  private stride(travelled: number): void {
+    const s = this.state;
+    const g = ANIM.gait;
+    const was = s.gait;
+    s.gait += travelled / (g.framePx * this.unit);
+    s.jumpZ = g.bobPx * this.unit * (0.5 - 0.5 * Math.cos(Math.PI * (s.gait - 0.5)));
+    // Contact poses sit at gait 0.5, 2.5, 4.5 …
+    if (Math.floor((s.gait - 0.5) / 2) > Math.floor((was - 0.5) / 2)) {
+      this.squashVel -= 1.1;
+      this.onStep?.(s.x, s.y);
     }
   }
 
@@ -718,22 +825,15 @@ export class CharacterAnimator {
     const s = this.state;
     if (!h) { this.mode = 'idle'; return; }
     h.elapsed += dt;
-    const t = clamp(h.elapsed / h.duration, 0, 1);
-    const p = quadBezier(h.from, h.ctrl, h.to, Ease.inOutQuad(t));
-    s.x = p.x; s.y = p.y;
+    const along = this.moveAlong(h);
     const wob = Math.sin((this.time / 1000) * 6);
-    s.jumpZ = 28 + 5 * wob;
-    s.scaleX = 1 + 0.03 * wob; s.scaleY = 1 - 0.03 * wob;
-    s.rotation = s.facing * 0.10;
+    s.gait = 0.5;
+    s.jumpZ = lerp(s.jumpZ, (28 + 5 * wob) * this.unit, smoothFactor(dt, 260));
+    s.rotation = lerp(s.rotation, s.facing * 0.1, smoothFactor(dt, 260));
     this.emitCloud(dt);
-    if (t >= 1) {
-      this.hop = null;
-      if (h.onLand) h.onLand();
-      for (const cb of this.landListeners) cb();
-      const n = this.queue.shift();
-      if (n) this.startHop(n);
-      else if (h.forkArrival) { this.mode = 'fork'; this.forkMs = 0; }
-      else this.mode = 'idle';
+    if (along >= 1 || h.elapsed >= h.duration) {
+      s.x = h.to.x; s.y = h.to.y;
+      this.finishHop(h);
     }
   }
 
@@ -749,39 +849,36 @@ export class CharacterAnimator {
   private updateFork(dt: number): void {
     const s = this.state;
     this.forkMs += dt;
-    const settle = clamp(this.forkMs / 160, 0, 1);
-    const e = Ease.outBack(settle);
-    const w = (this.time / ANIM.idle.breathMs) * Math.PI * 2;
-    s.scaleX = lerp(1.26, 1, e) - 0.018 * Math.sin(w) * settle;
-    s.scaleY = lerp(0.74, 1, e) + 0.025 * Math.sin(w) * settle;
-    s.jumpZ = 0;
-    const slot = Math.floor(this.forkMs / ANIM.fork.lookIntervalMs);
-    const phase = (this.forkMs % ANIM.fork.lookIntervalMs) / ANIM.fork.lookIntervalMs;
-    const dir = slot % 2 === 0 ? 1 : -1;
-    const swing = Math.sin(Math.PI * phase);
-    s.rotation = dir * ANIM.fork.tiltRad * swing;
-    if (this.forkCandidates.length) {
-      const c = this.forkCandidates[slot % this.forkCandidates.length];
-      const dx = c.x - s.x;
-      if (phase < 0.6 && Math.abs(dx) > ANIM.facing.thresholdDx) {
-        const target = dx > 0 ? 1 : -1;
-        s.flipScaleX = lerp(s.flipScaleX, target, 0.12 * swing);
-      } else {
-        s.flipScaleX = lerp(s.flipScaleX, s.facing, 0.15);
-      }
-      if (Math.abs(s.flipScaleX) < 0.08) s.flipScaleX = s.flipScaleX < 0 ? -0.08 : 0.08;
-    }
+    s.jumpZ = this.flyCloud ? (28 + 5 * Math.sin((this.time / 1000) * 6)) * this.unit : 0;
+    this.breathe();
+    // Glance down each road in turn: lean first, then turn the body.
+    const slotMs = ANIM.fork.lookIntervalMs * 1.6;
+    const slot = Math.floor(this.forkMs / slotMs);
+    const swing = Math.sin(Math.PI * ((this.forkMs % slotMs) / slotMs));
+    const c = this.forkCandidates[slot % Math.max(1, this.forkCandidates.length)];
+    const dx = c ? c.x - s.x : 0;
+    if (Math.abs(dx) > ANIM.facing.thresholdDx) this.updateFacing(dx);
+    s.rotation = Math.sign(dx) * ANIM.fork.tiltRad * 0.6 * swing;
+  }
+
+  /** Slow chest rise on top of whatever the springs are doing. */
+  private breathe(): void {
+    const s = this.state;
+    const w = (this.time / ANIM.idle.breathMs) * Math.PI * 2 + s.phase;
+    s.scaleY += 0.016 * Math.sin(w);
+    s.scaleX -= 0.009 * Math.sin(w);
   }
 
   private updateIdle(dt: number): void {
     const s = this.state;
+    // Between two tiles of one run: keep the running pose exactly as it was.
+    if (this.flowMs > 0) return;
     this.idleMs += dt;
-    s.jumpZ = this.flyCloud ? 28 + 5 * Math.sin((this.time / 1000) * 6) : 0;
+    s.jumpZ = this.flyCloud ? lerp(s.jumpZ, (28 + 5 * Math.sin((this.time / 1000) * 6)) * this.unit, smoothFactor(dt, 260)) : 0;
     s.rotation = 0;
-    const w = (this.time / ANIM.idle.breathMs) * Math.PI * 2;
-    s.scaleY = 1 + 0.025 * Math.sin(w);
-    s.scaleX = 1 - 0.018 * Math.sin(w);
+    this.breathe();
     if (this.flipT >= 1) s.flipScaleX = s.facing;
+    this.applyReaction(dt);
 
     if (this.anticMs < 0 && this.idleMs >= this.nextAnticMs) this.playAntic();
     if (this.anticMs >= 0) {
@@ -794,6 +891,27 @@ export class CharacterAnimator {
       }
     }
     if (this.flyCloud) this.emitCloud(dt);
+  }
+
+  /** Short acting beats after a tile resolves. */
+  private applyReaction(dt: number): void {
+    if (this.reactMs < 0) return;
+    this.reactMs += dt;
+    const s = this.state;
+    const ms = this.reactMs;
+    if (this.reactKind === 'happy') {
+      // Two bounces, the second smaller.
+      const first = 360, second = 260;
+      const u = ms < first ? ms / first : (ms - first) / second;
+      if (ms < first + second) s.jumpZ += (ms < first ? 20 : 9) * this.unit * 4 * u * (1 - u);
+      if (ms >= first && ms - dt < first) this.squashVel -= 4;
+      if (ms >= first + second && ms - dt < first + second) this.squashVel -= 2.4;
+    } else if (this.reactKind === 'shocked') {
+      s.rotation += -s.facing * 0.12 * Math.exp(-ms / 260) * Math.cos(ms / 45);
+    } else {
+      s.rotation += 0.09 * Math.sin(ms / 170) * Math.min(1, (1500 - ms) / 500);
+    }
+    if (ms > 1500) this.reactMs = -1;
   }
 
   /** Per-hero signature idle antic transforms (props are drawn in draw()). */

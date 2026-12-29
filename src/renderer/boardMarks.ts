@@ -1,3 +1,5 @@
+import { smoothRoute } from "../data/boardMotion.ts";
+import { v4ViaPoints } from "../data/boardGraph.ts";
 import { MAP_V2, nodeById, type NodeKind } from "../data/mapV2.ts";
 import type { GameState } from "../engine/types.ts";
 import { nodeWorld, plotAnchorWorld, roofColor } from "../world/tilemap.ts";
@@ -38,38 +40,45 @@ const TYPE_ICON: Record<NodeKind, string> = {
 
 const FLAG_CACHE = new Map<string, HTMLCanvasElement>();
 
-// Draw the walking road that joins every neighboring tile
-export function drawPathRoads(ctx: CanvasRenderingContext2D): void {
+const ROAD_CACHE = new Map<string, Path2D>();
+
+// Curved centre line through every pair of neighbouring stops, built once per board
+function roadPath(): Path2D {
+  const key = MAP_V2.length + ":" + (MAP_V2[0]?.id ?? "");
+  const cached = ROAD_CACHE.get(key);
+  if (cached) return cached;
+  const path = new Path2D();
   const drawn = new Set<string>();
+  for (const node of MAP_V2) {
+    for (const nextId of node.neighbors) {
+      const edge = node.id < nextId ? node.id + ">" + nextId : nextId + ">" + node.id;
+      if (drawn.has(edge)) continue;
+      drawn.add(edge);
+      const route = smoothRoute([nodeWorld(node.id), ...v4ViaPoints(node.id, nextId), nodeWorld(nextId)]);
+      route.forEach((point, i) => (i === 0 ? path.moveTo(point.x, point.y) : path.lineTo(point.x, point.y)));
+    }
+  }
+  ROAD_CACHE.set(key, path);
+  return path;
+}
+
+// Thin gold thread along the road the heroes run, over the painted paving
+export function drawPathRoads(ctx: CanvasRenderingContext2D): void {
+  const path = roadPath();
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  for (const node of MAP_V2) {
-    const from = nodeWorld(node.id);
-    for (const nextId of node.neighbors) {
-      const key = node.id < nextId ? node.id + ">" + nextId : nextId + ">" + node.id;
-      if (drawn.has(key)) continue;
-      drawn.add(key);
-      const to = nodeWorld(nextId);
-      ctx.strokeStyle = "rgba(92, 52, 22, 0.55)";
-      ctx.lineWidth = mapPx(7);
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(242, 196, 92, 0.78)";
-      ctx.lineWidth = mapPx(3.2);
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-    }
-  }
+  ctx.strokeStyle = "rgba(92, 52, 22, 0.3)";
+  ctx.lineWidth = mapPx(5);
+  ctx.stroke(path);
+  ctx.strokeStyle = "rgba(255, 226, 138, 0.6)";
+  ctx.lineWidth = mapPx(2);
+  ctx.stroke(path);
   ctx.restore();
 }
 
 // Prominent numbered plate on every stepping stone, with an owner ring when claimed
-export function drawTilePlates(ctx: CanvasRenderingContext2D, state: GameState, activeId: string | null, time: number): void {
+export function drawTilePlates(ctx: CanvasRenderingContext2D, state: GameState, activeId: string | null, time: number, dips?: Map<string, number>): void {
   const plate = peekImage("/assets/props/tile-plate.webp");
   const activePlate = peekImage("/assets/props/tile-plate-active.webp");
   for (const node of MAP_V2) {
@@ -81,6 +90,9 @@ export function drawTilePlates(ctx: CanvasRenderingContext2D, state: GameState, 
     const w = mapPx(active ? 52 : 44);
     const h = mapPx(active ? 36 : 30);
     ctx.save();
+    // A stepped-on stone sinks, rebounds, and settles
+    const dip = dips?.get(node.id);
+    if (dip !== undefined) ctx.translate(0, mapPx(4.5) * Math.exp(-dip * 6) * Math.cos(dip * 20));
     if (img) ctx.drawImage(img, pos.x - w / 2, pos.y - h / 2 + mapPx(2), w, h);
     else {
       ctx.fillStyle = "#F6E2B3";
@@ -161,8 +173,12 @@ export function drawTileHighlights(
   ctx.stroke();
   ctx.font = wuxiaFont(mapPx(14));
   ctx.textAlign = "center";
-  ctx.fillStyle = "#2B1E17";
-  ctx.fillText("终点", dest.x, dest.y - mapPx(28));
+  ctx.lineJoin = "round";
+  ctx.lineWidth = mapPx(4);
+  ctx.strokeStyle = "#2B1E17";
+  ctx.fillStyle = "#FFF4C2";
+  ctx.strokeText("终点", dest.x, dest.y - mapPx(60));
+  ctx.fillText("终点", dest.x, dest.y - mapPx(60));
   ctx.restore();
 }
 

@@ -78,3 +78,66 @@ export function pointAlongPath(points: MotionPoint[], t: number): MotionPoint {
   const last = points[points.length - 1]!;
   return { x: last.x, y: last.y };
 }
+
+// Curve a walk through its waypoints so corners bend instead of snapping.
+// The neighbouring route points only steer the entry and exit angle; the curve still starts and ends on the tiles.
+export function smoothRoute(points: MotionPoint[], prev?: MotionPoint, next?: MotionPoint, samples = 10): MotionPoint[] {
+  const knots = points.filter((point, i) => i === 0 || Math.hypot(point.x - points[i - 1]!.x, point.y - points[i - 1]!.y) > 0.5);
+  if (knots.length < 2) return points.map((point) => ({ x: point.x, y: point.y }));
+  // Mean of the unit directions into and out of a knot
+  const tangentAt = (i: number): MotionPoint => {
+    const here = knots[i]!;
+    const before = knots[i - 1] ?? prev;
+    const after = knots[i + 1] ?? next;
+    let x = 0;
+    let y = 0;
+    for (const [a, b] of [[before, here], [here, after]]) {
+      if (!a || !b) continue;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) continue;
+      x += (b.x - a.x) / len;
+      y += (b.y - a.y) / len;
+    }
+    const n = before && after ? 2 : 1;
+    return { x: x / n, y: y / n };
+  };
+  const out: MotionPoint[] = [{ x: knots[0]!.x, y: knots[0]!.y }];
+  for (let i = 1; i < knots.length; i++) {
+    const a = knots[i - 1]!;
+    const b = knots[i]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const ta = tangentAt(i - 1);
+    const tb = tangentAt(i);
+    for (let s = 1; s <= samples; s++) {
+      const u = s / samples;
+      const u2 = u * u;
+      const u3 = u2 * u;
+      const h1 = 2 * u3 - 3 * u2 + 1;
+      const h2 = u3 - 2 * u2 + u;
+      const h3 = -2 * u3 + 3 * u2;
+      const h4 = u3 - u2;
+      out.push({
+        x: h1 * a.x + h2 * len * ta.x + h3 * b.x + h4 * len * tb.x,
+        y: h1 * a.y + h2 * len * ta.y + h3 * b.y + h4 * len * tb.y,
+      });
+    }
+  }
+  return out;
+}
+
+// Extra hop time spent getting up to speed or braking, as a share of the cruise time
+export const GAIT_ACCEL = 0.4;
+export const GAIT_BRAKE = 0.3;
+
+// Distance profile for one tile: ramp up only on the first, ramp down only on the last, cruise in between
+export function gaitProfile(t: number, startsHere: boolean, stopsHere: boolean): { along: number; stretch: number } {
+  const accel = startsHere ? GAIT_ACCEL : 0;
+  const brake = stopsHere ? GAIT_BRAKE : 0;
+  const stretch = 1 + accel / 2 + brake / 2;
+  const u = Math.min(1, Math.max(0, t)) * stretch;
+  let along: number;
+  if (u < accel) along = (u * u) / (2 * accel);
+  else if (u <= stretch - brake) along = u - accel / 2;
+  else along = 1 - ((stretch - u) * (stretch - u)) / (2 * Math.max(1e-6, brake));
+  return { along: Math.min(1, Math.max(0, along)), stretch };
+}

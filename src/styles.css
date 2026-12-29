@@ -407,6 +407,38 @@ button { cursor: pointer; }
   min-width: 220px;
   padding: 10px 18px 12px;
 }
+.dice-callout { overflow: visible; animation: dice-card 0.24s cubic-bezier(.2, 1.4, .4, 1) both; }
+.dice-stage { position: relative; width: 84px; height: 84px; margin: 0 auto; perspective: 420px; }
+.dice-throw { position: absolute; inset: 10px; transform-style: preserve-3d; animation: dice-throw 0.6s both; }
+.dice-cube { position: absolute; inset: 0; transform-style: preserve-3d; animation: dice-spin 0.6s cubic-bezier(.18, .7, .3, 1) both; }
+.dice-callout img.dice-side { position: absolute; inset: 0; width: 64px; height: 64px; background: #fff8e6; border-radius: 12px; backface-visibility: hidden; }
+.side-1 { transform: translateZ(31px); }
+.side-6 { transform: rotateY(180deg) translateZ(31px); }
+.side-2 { transform: rotateY(90deg) translateZ(31px); }
+.side-5 { transform: rotateY(-90deg) translateZ(31px); }
+.side-3 { transform: rotateX(90deg) translateZ(31px); }
+.side-4 { transform: rotateX(-90deg) translateZ(31px); }
+.dice-shade { position: absolute; left: 14px; right: 14px; bottom: -2px; height: 10px; border-radius: 50%; background: rgba(43, 30, 23, 0.3); animation: dice-shade 0.6s both; }
+.dice-result { display: block; opacity: 0; transform: translateY(4px) scale(0.9); }
+.dice-result.shown { opacity: 1; transform: none; transition: opacity 0.12s, transform 0.22s cubic-bezier(.2, 1.7, .4, 1); }
+@keyframes dice-card { from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.92); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes dice-spin {
+  from { transform: rotateX(calc(var(--rx) - 640deg)) rotateY(calc(var(--ry) + 460deg)) rotateZ(50deg); }
+  to { transform: rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(0deg); }
+}
+@keyframes dice-throw {
+  0% { transform: translateY(-70px); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  40% { transform: translateY(0); animation-timing-function: cubic-bezier(.15, .6, .5, 1); }
+  60% { transform: translateY(-24px); animation-timing-function: cubic-bezier(.5, 0, .85, .5); }
+  78% { transform: translateY(0); animation-timing-function: cubic-bezier(.15, .6, .5, 1); }
+  88% { transform: translateY(-6px); animation-timing-function: cubic-bezier(.5, 0, .85, .5); }
+  100% { transform: translateY(0); }
+}
+@keyframes dice-shade {
+  0% { opacity: 0.15; transform: scale(0.5); }
+  40%, 78%, 100% { opacity: 1; transform: scale(1); }
+  60% { opacity: 0.5; transform: scale(0.75); }
+}
 .dice-callout b { display: block; font-size: 54px; line-height: 1; color: #c98412; }
 .rent-toast {
   top: calc(40px + env(safe-area-inset-top) + 6px);
@@ -2613,6 +2645,8 @@ button { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .coin-burst, .strip-chip.acting .portrait-frame { animation: none; }
+  .dice-callout, .dice-throw, .dice-shade { animation: none; }
+  .dice-cube { animation: none; transform: rotateX(var(--rx)) rotateY(var(--ry)); }
 }
 
 .round-pill {
@@ -3216,3 +3250,37 @@ button { cursor: pointer; }
   .land-choice-sheet .building-stand img { height: 96px; }
   .land-choice-sheet .value-tile { min-height: 66px; }
 }
+
+/* The score sheet reuses .score-row, so the floating scoreboard sets its own grid */
+.score-scroll .score-row {
+  grid-template-columns: repeat(2, minmax(148px, 1fr));
+  grid-template-rows: none;
+  gap: 6px;
+  min-height: 0;
+  background: transparent;
+}
+.score-scroll .score-seat { grid-template-columns: 28px 1fr auto; align-items: center; white-space: nowrap; }
+.score-scroll .score-seat b { font-size: 15px; }
+.score-scroll .score-seat span, .score-scroll .score-seat em { font-size: 14px; }
+.kit-ready .status-pill { color: #4a2712; text-shadow: 0 1px 0 rgba(255, 250, 230, 0.8); }
+.score-scroll .score-goal { padding: 6px 4px 0; }
+
+/* Desktop had no dock styles, which left the dice button behind the scoreboard */
+.layout-desktop .classic-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px 8px 14px;
+  border: 3px solid #7a4a22;
+  border-radius: 20px;
+  background: rgba(38, 48, 28, 0.9);
+  box-shadow: 0 6px 0 rgba(43, 30, 23, 0.28);
+}
+.layout-desktop .classic-dock .dock-left,
+.layout-desktop .classic-dock .hero-medallion { position: static; }
+.layout-desktop .classic-dock .dice-roll-btn { position: relative; inset: auto; width: 104px; min-height: 80px; margin: 0; }
