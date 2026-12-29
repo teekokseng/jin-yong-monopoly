@@ -742,7 +742,9 @@ export class WorldBoard {
     if (this.walkLeft > 0 && actor) {
       const label = "剩" + this.walkLeft;
       ctx.save();
-      ctx.font = wuxiaFont(mapPx(18));
+      const badgePx = screenFontPx(this.camera.scale, 14, mapPx(18));
+      const badgeH = Math.max(mapPx(26), badgePx + mapPx(8));
+      ctx.font = wuxiaFont(badgePx);
       ctx.textAlign = "center";
       const w = ctx.measureText(label).width + mapPx(18);
       const y = actor.rig.y - actor.rig.jumpZ * 0.5 - mapPx(64);
@@ -751,7 +753,7 @@ export class WorldBoard {
       ctx.strokeStyle = "#FFF4C2";
       ctx.lineWidth = mapPx(3);
       ctx.beginPath();
-      ctx.roundRect(x - w / 2, y - mapPx(18), w, mapPx(26), mapPx(8));
+      ctx.roundRect(x - w / 2, y + mapPx(8) - badgeH, w, badgeH, mapPx(8));
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#FFF8D6";

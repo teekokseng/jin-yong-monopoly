@@ -1813,7 +1813,7 @@ function assertPromptGate(beforeSeq, result, label) {
   check(pages.includes("npm run build:pages"), "Pages workflow uses the Pages build");
   check(titleSrc.includes("onlineEnabled") && titleSrc.includes("联机") && !titleSrc.includes("onlineRoomReachable"), "联机 is a build-time flag and the title never probes /api");
   check(onlineSrc.includes("if (!onlineEnabled) return null"), "room API calls stay behind VITE_ONLINE");
-  check(boardSrc.includes("screenFontPx(this.camera.scale, 14, 14)") && boardSrc.includes("screenFontPx(this.camera.scale, 14, 16)"), "dice-count and 不好 bubble stay at least 14px on screen");
+  check(boardSrc.includes("screenFontPx(this.camera.scale, 14, mapPx(18))") && boardSrc.includes("screenFontPx(this.camera.scale, 14, 16)"), "steps-left badge and 不好 bubble stay at least 14px on screen");
   check(css.includes(".layout-phone-landscape .score-strip") && css.includes("overflow: hidden"), "landscape turn banner stays inside the top bar");
   const distFlag = new URL("../dist/assets/", import.meta.url);
   const distApi = new URL("../dist/api/online-room", import.meta.url);
