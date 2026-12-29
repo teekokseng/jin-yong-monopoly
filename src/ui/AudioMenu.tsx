@@ -32,7 +32,35 @@ export function AudioMenu({
   }
 
   return (
-    <ScrollSheet title="江湖音律" open={open} onClose={onClose}>
+    <ScrollSheet
+      title="江湖音律"
+      open={open}
+      onClose={onClose}
+      footer={
+        <>
+          <SheetButton kind={mix.muted ? "lacquer" : "parchment"} onClick={() => change({ muted: !mix.muted })}>
+            {mix.muted ? "开音" : "静音"}
+          </SheetButton>
+          {onSpeed && speed ? (
+            ([1, 2, 3] as const).map((step) => (
+              <SheetButton key={step} kind={speed === step ? "lacquer" : "parchment"} onClick={() => onSpeed(step)}>
+                {step === 1 ? "常速" : step === 2 ? "加快" : "飞快"}
+              </SheetButton>
+            ))
+          ) : null}
+          {onOverview ? (
+            <SheetButton kind={overview ? "lacquer" : "parchment"} onClick={onOverview}>
+              {overview ? "跟随侠客" : "全景观镇"}
+            </SheetButton>
+          ) : null}
+          {onExit ? (
+            <SheetButton kind="parchment" onClick={onExit}>
+              退回江湖帖
+            </SheetButton>
+          ) : null}
+        </>
+      }
+    >
       <label className="mix-row">
         总音量
         <input type="range" min={0} max={100} value={Math.round(mix.master * 100)} onChange={(event) => change({ master: Number(event.target.value) / 100 })} />
@@ -45,28 +73,6 @@ export function AudioMenu({
         音效
         <input type="range" min={0} max={100} value={Math.round(mix.sfx * 100)} onChange={(event) => change({ sfx: Number(event.target.value) / 100 })} />
       </label>
-      <div className="sheet-actions">
-        <SheetButton kind={mix.muted ? "lacquer" : "parchment"} onClick={() => change({ muted: !mix.muted })}>
-          {mix.muted ? "开音" : "静音"}
-        </SheetButton>
-        {onSpeed && speed ? (
-          ([1, 2, 3] as const).map((step) => (
-            <SheetButton key={step} kind={speed === step ? "lacquer" : "parchment"} onClick={() => onSpeed(step)}>
-              {step === 1 ? "常速" : step === 2 ? "加快" : "飞快"}
-            </SheetButton>
-          ))
-        ) : null}
-        {onOverview ? (
-          <SheetButton kind={overview ? "lacquer" : "parchment"} onClick={onOverview}>
-            {overview ? "跟随侠客" : "全景观镇"}
-          </SheetButton>
-        ) : null}
-        {onExit ? (
-          <SheetButton kind="ink" onClick={onExit}>
-            退回江湖帖
-          </SheetButton>
-        ) : null}
-      </div>
     </ScrollSheet>
   );
 }

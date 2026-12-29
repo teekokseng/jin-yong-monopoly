@@ -3,6 +3,7 @@
 import type { GameEvent, GameState, TurnPhase } from "../engine/types.ts";
 
 export const STEP_HOP_MS = 350;
+export const PRESENTER_FAILSAFE_MS = 3000;
 
 export interface Presenter {
   presentedSeq: number;
@@ -36,9 +37,14 @@ export function makePresenter(seq = 0): Presenter {
   return { presentedSeq: seq, queue: [], eventSeq: seq, current: null, waitMs: 0 };
 }
 
-// Hold a walk tile for 350ms; every other event presents at once
-export function eventHoldMs(event: GameEvent): number {
-  return event.type === "step_hop" ? STEP_HOP_MS : 0;
+// Per-hop hold shrinks at 2× and 3× from the 350ms base
+export function stepHoldMs(speed = 1): number {
+  return STEP_HOP_MS / Math.max(1, speed);
+}
+
+// Hold a walk tile for the speed-scaled hop; every other event presents at once
+export function eventHoldMs(event: GameEvent, speed = 1): number {
+  return event.type === "step_hop" ? stepHoldMs(speed) : 0;
 }
 
 // True when this phase opens a player prompt
@@ -72,12 +78,26 @@ export function promptAllowed(presenter: Presenter, state: GameState): boolean {
   return presentationCaughtUp(presenter, eventSeqOf(state));
 }
 
+// Drop the backlog and catch the presenter up to the live eventSeq
+export function snapPresenter(presenter: Presenter, eventSeq: number): void {
+  presenter.presentedSeq = eventSeq;
+  presenter.eventSeq = eventSeq;
+  presenter.queue.length = 0;
+  presenter.current = null;
+  presenter.waitMs = 0;
+}
+
+// True when presentation has lagged behind the engine for longer than the failsafe
+export function shouldFailsafeSnap(behindMs: number, presentedSeq: number, eventSeq: number): boolean {
+  return presentedSeq < eventSeq && behindMs > PRESENTER_FAILSAFE_MS;
+}
+
 // Start the next queued event, finishing zero-hold beats immediately
-function startNext(presenter: Presenter, started: GameEvent[], finished: GameEvent[]): void {
+function startNext(presenter: Presenter, started: GameEvent[], finished: GameEvent[], speed: number): void {
   while (!presenter.current && presenter.queue.length > 0) {
     const next = presenter.queue.shift()!;
     started.push(next);
-    const hold = eventHoldMs(next);
+    const hold = eventHoldMs(next, speed);
     if (hold <= 0) {
       presenter.presentedSeq = next.seq;
       finished.push(next);
@@ -93,8 +113,8 @@ function startNext(presenter: Presenter, started: GameEvent[], finished: GameEve
 export function tickPresenter(presenter: Presenter, dtMs: number, speed = 1, hopBusy = false): PresentTick {
   const started: GameEvent[] = [];
   const finished: GameEvent[] = [];
-  let left = Math.max(0, dtMs) * Math.max(1, speed);
-  if (!presenter.current) startNext(presenter, started, finished);
+  let left = Math.max(0, dtMs);
+  if (!presenter.current) startNext(presenter, started, finished, speed);
   while (presenter.current) {
     if (presenter.waitMs > left) {
       presenter.waitMs -= left;
@@ -106,7 +126,7 @@ export function tickPresenter(presenter: Presenter, dtMs: number, speed = 1, hop
     presenter.presentedSeq = presenter.current.seq;
     finished.push(presenter.current);
     presenter.current = null;
-    startNext(presenter, started, finished);
+    startNext(presenter, started, finished, speed);
   }
   return { started, finished };
 }

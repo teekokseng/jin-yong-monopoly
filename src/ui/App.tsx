@@ -4,7 +4,7 @@ import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
 import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
-import { computeToll, propertyAt, upgradeCost } from "../engine/characters.ts";
+import { computeToll, netWorth, propertyAt, upgradeCost } from "../engine/characters.ts";
 import { nodeWorld } from "../world/tilemap.ts";
 import { applyCommand, chooseAiCommand, createGame, hopDistance, resolveMiniGame, startMatch } from "../engine/index.ts";
 import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
@@ -17,9 +17,14 @@ import {
   makePresenter,
   pendingHopNodes,
   presentationCaughtUp,
+  PRESENTER_FAILSAFE_MS,
+  shouldFailsafeSnap,
+  snapPresenter,
   tickPresenter,
 } from "./presenter.ts";
-import { chestClosedUrl, chestOpenUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets } from "../renderer/assetLoader.ts";
+import { chestAriaLabel, CHEST_LABELS, CHEST_OPEN_MS, CHEST_REVEAL_MS, chestOpenPrompt, makeChestPick, pickChest } from "./chestPick.ts";
+import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "./shopPick.ts";
+import { buildingUrl, chestClosedUrl, chestOpenUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
 import { ItemGlyph, Portrait } from "./portraits.tsx";
@@ -30,6 +35,14 @@ import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 import { useLayoutMode } from "./useLayoutMode.ts";
 import { getForkArrows, hitForkArrow, readForkViewport, readHudAvoidRects } from "./forkArrows.ts";
 import { loadUiKit } from "./kitLoader.ts";
+import { P12Icon, P12Medal } from "./p12Icon.tsx";
+
+interface OutcomeToast {
+  text: string;
+  amount?: number;
+  payerId?: number;
+  gain: boolean;
+}
 
 const UNLOCK_KEY = "jy_dongfang_unlocked";
 
@@ -158,7 +171,7 @@ function GameScreen({
   const [diceFace, setDiceFace] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [holding, setHolding] = useState(false);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<OutcomeToast | null>(null);
   const [shortShake, setShortShake] = useState("");
   const shortToastTimer = useRef(0);
   const [overview, setOverview] = useState(false);
@@ -167,12 +180,18 @@ function GameScreen({
   const diceTimer = useRef(0);
   const holdTimer = useRef(0);
   const toastLock = useRef(false);
-  const pendingToast = useRef("");
+  const pendingToast = useRef<OutcomeToast | null>(null);
   const [targetItem, setTargetItem] = useState<ItemId | null>(null);
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
   const [cutin, setCutin] = useState<{ heroId: HeroId; title: string } | null>(null);
-  const [chestPick, setChestPick] = useState<number | null>(null);
+  const [chestUi, setChestUi] = useState(makeChestPick());
+  const [chestReward, setChestReward] = useState("");
+  const chestTimer = useRef(0);
+  const [shopPick, setShopPick] = useState(makeShopPick());
+  const behindSince = useRef(0);
+  const failsafeWarned = useRef(false);
+  const lastPresented = useRef(state.seq);
   const [stamp, setStamp] = useState(false);
   const [demo, setDemo] = useState<"chest" | "mini" | null>(null);
   const [dicePick, setDicePick] = useState(false);
@@ -256,8 +275,21 @@ function GameScreen({
     enqueuePresentation(presenterRef.current, events, eventSeqOf(next));
     settledRef.current = false;
     setBusy(true);
-    const note = outcomeToast(next, events);
-    if (note) pendingToast.current = note;
+    const chest = events.find((event) => event.type === "chest_good" || event.type === "chest_curse");
+    if (chest) {
+      const who = next.players[chest.playerId ?? next.currentPlayer];
+      if (who && !who.isAI) {
+        setChestReward(chest.message);
+        window.clearTimeout(chestTimer.current);
+        chestTimer.current = window.setTimeout(() => {
+          setChestReward("");
+          setChestUi(makeChestPick());
+        }, CHEST_REVEAL_MS);
+      }
+    } else {
+      const note = outcomeToast(next, events);
+      if (note) pendingToast.current = note;
+    }
     pumpPresenter(0);
   }
 
@@ -401,14 +433,14 @@ function GameScreen({
         setShownSeat((prev) => (prev === seat ? prev : seat));
       }
       if (!animating && !rolling) {
-        if (pendingToast.current && !toastLock.current) {
+          if (pendingToast.current && !toastLock.current) {
           toastLock.current = true;
           setToast(pendingToast.current);
-          pendingToast.current = "";
+          pendingToast.current = null;
           const wait = 1300;
           holdFor(wait);
           window.setTimeout(() => {
-            setToast("");
+            setToast(null);
             toastLock.current = false;
           }, wait);
         }
@@ -416,6 +448,49 @@ function GameScreen({
     }, 80);
     return () => window.clearInterval(timer);
   }, [rolling, speed]);
+
+  useEffect(() => {
+    // Snap a hidden tab back to the live board, and snap if presentation stalls
+    const snapToLive = () => {
+      const live = stateRef.current;
+      pendingSync.current = null;
+      setRolling(false);
+      snapPresenter(presenterRef.current, eventSeqOf(live));
+      boardRef.current.settlePresentation(live);
+      presentedSeqRef.current = live.seq;
+      lastPresented.current = live.seq;
+      setPresentedSeq(live.seq);
+      settledRef.current = true;
+      setBusy(false);
+      behindSince.current = 0;
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") snapToLive();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    const failsafe = window.setInterval(() => {
+      const live = stateRef.current;
+      const presented = presenterRef.current.presentedSeq;
+      if (presented !== lastPresented.current) {
+        lastPresented.current = presented;
+        behindSince.current = performance.now();
+      }
+      if (presented < eventSeqOf(live)) {
+        if (!behindSince.current) behindSince.current = performance.now();
+        if (shouldFailsafeSnap(performance.now() - behindSince.current, presented, eventSeqOf(live))) {
+          if (!failsafeWarned.current) {
+            console.warn("presenter failsafe snap", presented, eventSeqOf(live));
+            failsafeWarned.current = true;
+          }
+          snapToLive();
+        }
+      } else behindSince.current = 0;
+    }, 250);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.clearInterval(failsafe);
+    };
+  }, []);
 
   useEffect(() => {
     if (state.phase === "GAME_OVER") return;
@@ -514,10 +589,10 @@ function GameScreen({
   // Shake the dead buy control and show a 1.3s shortfall toast
   function refuseShortfall(shortfall: number, shakeKey: string) {
     setShortShake(shakeKey);
-    setToast("银两不足 · 差" + shortfall + "两");
+    setToast({ text: "银两不足 · 差" + shortfall + "两", amount: -shortfall, payerId: state.currentPlayer, gain: false });
     window.clearTimeout(shortToastTimer.current);
     window.setTimeout(() => setShortShake(""), 280);
-    shortToastTimer.current = window.setTimeout(() => setToast(""), 1300);
+    shortToastTimer.current = window.setTimeout(() => setToast(null), 1300);
   }
 
   // Use a bag item, asking for a target when needed
@@ -529,7 +604,7 @@ function GameScreen({
   }
 
   return (
-    <div className={"game-stage layout-" + layout}>
+    <div className={"game-stage layout-" + layout + (state.phase === "GAME_OVER" ? " game-over" : "")}>
       <div className="world-canvas-wrap">
       <canvas
         ref={canvasRef}
@@ -602,6 +677,7 @@ function GameScreen({
         overview={overview}
         status={turnStatus(state, player, canRoll, rolling, diceFace, presenting)}
         layout={layout}
+        actingId={state.currentPlayer}
         onRoll={() => roll()}
         onToggleBag={() => setBagOpen((open) => !open)}
         onOpenMenu={() => setMenuOpen(true)}
@@ -618,7 +694,20 @@ function GameScreen({
         </div>
       ) : null}
 
-      {toast ? <div className="rent-toast">{toast}</div> : null}
+      {toast ? (
+        <div className="rent-toast p12-scroll">
+          <P12Medal seatId={toast.payerId ?? player.id} size={36}>
+            <img className="portrait" src={portraitUrl(state.players[toast.payerId ?? player.id]?.heroId ?? player.heroId)} alt="" />
+          </P12Medal>
+          <span>{toast.text}</span>
+          {toast.amount !== undefined ? (
+            <b className={toast.gain ? "gain" : "loss"}>
+              <i className="p12-coin" />
+              {(toast.amount > 0 ? "+" : "−") + Math.abs(toast.amount) + "两"}
+            </b>
+          ) : null}
+        </div>
+      ) : null}
 
       {(state.stepControl || dicePick) && humanTurn && state.phase === "PRE_ROLL" ? (
         <div className="step-strip">
@@ -645,89 +734,218 @@ function GameScreen({
         </div>
       ) : null}
 
-      <ScrollSheet title={nodeById(state.players[state.currentPlayer]!.nodeId).name} open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}>
-        <p>路过银库，可以存取银两，也可以继续赶路。</p>
-        <div className="sheet-actions">
-          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: 500 })}>存五百两</SheetButton>
-          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: Math.floor(player.cash / 2) })}>存一半</SheetButton>
-          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: player.cash })}>全存</SheetButton>
-          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: 500 })}>取五百两</SheetButton>
-          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: player.bank })}>全取</SheetButton>
-          <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>继续赶路</SheetButton>
+      <ScrollSheet
+        title="大宋钱庄"
+        subtitle={nodeById(state.players[state.currentPlayer]!.nodeId).name}
+        open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}
+        footer={
+          <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>
+            继续赶路
+          </SheetButton>
+        }
+      >
+        <div className="bank-balances">
+          <div className="p12-inset">
+            <i className="p12-coin" />
+            <span>随身现银</span>
+            <b className="p12-num">{player.cash.toLocaleString("zh-CN")} 两</b>
+          </div>
+          <div className="p12-inset">
+            <i className="p12-ingot" />
+            <span>钱庄存款</span>
+            <b className="p12-num">{player.bank.toLocaleString("zh-CN")} 两</b>
+          </div>
         </div>
-      </ScrollSheet>
-
-      <ScrollSheet title={nodeById(state.players[state.currentPlayer]!.nodeId).name} open={state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady} wide>
-        <p>点一件道具买下，或继续赶路。</p>
-        <div className="sheet-cards">
-          {state.pending?.kind === "shop"
-            ? state.pending.offers.map((itemId) => {
-                const buyer = state.players[state.currentPlayer]!;
-                const price = shopAskPrice(buyer, itemId);
-                const shortfall = Math.max(0, price - buyer.cash);
-                return (
-                  <button
-                    key={itemId}
-                    type="button"
-                    className={"shop-card" + (shortfall > 0 ? " is-short" : "") + (shortShake === itemId ? " short-shake" : "")}
-                    onClick={() => {
-                      if (shortfall > 0) refuseShortfall(shortfall, itemId);
-                      else dispatch({ type: "PASS_SHOP", action: "BUY", itemId });
-                    }}
-                  >
-                    <ItemGlyph id={itemId} />
-                    <b>{itemById(itemId).name}</b>
-                    <span>{shortfall > 0 ? "银两不足 · 差" + shortfall + "两" : price + "两"}</span>
-                    <small>{itemById(itemId).text}</small>
-                  </button>
-                );
-              })
-            : null}
+        <p className="p12-section">
+          <P12Icon name="deposit" /> 存入
+        </p>
+        <div className="bank-row deposit">
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: 500 })}>
+            存 500 两
+            <small>实际存入 {Math.min(500, player.cash)} 两</small>
+          </SheetButton>
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: Math.floor(player.cash / 2) })}>
+            存一半
+            <small>实际存入 {Math.floor(player.cash / 2)} 两</small>
+          </SheetButton>
+          <SheetButton onClick={() => dispatch({ type: "PASS_BANK", mode: "DEPOSIT", amount: player.cash })}>
+            全存
+            <small>实际存入 {player.cash} 两</small>
+          </SheetButton>
         </div>
-        <div className="sheet-actions">
-          {player.items[0] ? (
-            <SheetButton onClick={() => dispatch({ type: "PASS_SHOP", action: "SELL", itemId: player.items[0]! })}>卖出{itemById(player.items[0]).name}</SheetButton>
-          ) : null}
-          <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_SHOP", action: "SKIP" })}>继续赶路</SheetButton>
+        <p className="p12-section">
+          <P12Icon name="withdraw" /> 取出
+        </p>
+        <div className="bank-row withdraw">
+          <SheetButton kind="ink" onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: 500 })}>
+            取 500 两
+            <small>实际取出 {Math.min(500, player.bank)} 两</small>
+          </SheetButton>
+          <SheetButton kind="ink" onClick={() => dispatch({ type: "PASS_BANK", mode: "WITHDRAW", amount: player.bank })}>
+            全取
+            <small>实际取出 {player.bank} 两</small>
+          </SheetButton>
         </div>
       </ScrollSheet>
 
       <ScrollSheet
-        title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0").name}
-        open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}
+        title={nodeById(state.players[state.currentPlayer]!.nodeId).name}
+        subtitle="道具铺"
+        open={state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady}
+        wide
+        footer={
+          <>
+            {player.items[0] ? (
+              <SheetButton onClick={() => dispatch({ type: "PASS_SHOP", action: "SELL", itemId: player.items[0]! })}>卖出{itemById(player.items[0]).name}</SheetButton>
+            ) : null}
+            <SheetButton
+              kind="parchment"
+              onClick={() => {
+                setShopPick(makeShopPick());
+                dispatch({ type: "PASS_SHOP", action: "SKIP" });
+              }}
+            >
+              继续赶路
+            </SheetButton>
+          </>
+        }
       >
         {(() => {
+          const buyer = state.players[state.currentPlayer]!;
+          const slots = heroById(buyer.heroId).itemSlots;
+          const full = buyer.items.length >= slots;
+          return (
+            <>
+              <p className="shop-wallet">
+                <i className="p12-coin" /> 现银 {buyer.cash.toLocaleString("zh-CN")}两 · 行囊 {buyer.items.length}/{slots}
+                {full ? " · 行囊已满" : ""}
+              </p>
+              <div className="shop-rows">
+                {state.pending?.kind === "shop"
+                  ? state.pending.offers.map((itemId) => {
+                      const price = shopAskPrice(buyer, itemId);
+                      const shortfall = Math.max(0, price - buyer.cash);
+                      const selected = shopPick.selected === itemId;
+                      return (
+                        <div
+                          key={itemId}
+                          className={"shop-row p12-inset" + (selected ? " on" : "") + (shortfall > 0 ? " is-short" : "")}
+                          onClick={() => setShopPick(selectShopItem(shopPick, itemId))}
+                        >
+                          <ItemGlyph id={itemId} />
+                          <div>
+                            <b>{itemById(itemId).name}</b>
+                            <p>{itemById(itemId).text}</p>
+                          </div>
+                          <button
+                            type="button"
+                            className={"shop-price p12-btn " + (selected && shortfall === 0 && !full ? "vermilion" : "gold") + (shortfall > 0 || full ? " is-short" : "") + (shortShake === itemId ? " short-shake" : "")}
+                            disabled={full}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setShopPick(selectShopItem(shopPick, itemId));
+                              if (full) return;
+                              if (shortfall > 0) {
+                                refuseShortfall(shortfall, itemId);
+                                return;
+                              }
+                              if (selected) {
+                                const bought = confirmShopBuy(selectShopItem(shopPick, itemId));
+                                if (bought) {
+                                  dispatch({ type: "PASS_SHOP", action: "BUY", itemId: bought });
+                                  setShopPick(makeShopPick());
+                                }
+                              }
+                            }}
+                          >
+                            {full ? "行囊已满" : shopBuyLabel(price, shortfall, selected)}
+                          </button>
+                        </div>
+                      );
+                    })
+                  : null}
+              </div>
+            </>
+          );
+        })()}
+      </ScrollSheet>
+
+      <ScrollSheet
+        title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0").name}
+        subtitle={
+          state.pending?.kind === "buy"
+            ? "空地 · 可买"
+            : state.pending?.kind === "upgrade"
+              ? "你的产业 · " + state.pending.nextLevel + "级"
+              : undefined
+        }
+        open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}
+        footer={(() => {
           const buyer = state.players[state.currentPlayer]!;
           const offer = landOffer(state, buyer);
           return (
             <>
-              {state.pending?.kind === "buy" ? (
-                <p>地价 {state.pending.price} 两 · 空地过路费约 {Math.round((nodeById(state.pending.nodeId).basePrice ?? 0) * 0.2)} 两</p>
-              ) : (
-                <p>
-                  升级 {offer.cost} 两 · 升级后过路费{" "}
-                  {nextRent(state, state.pending?.kind === "upgrade" ? state.pending.nodeId : "M0", state.pending?.kind === "upgrade" ? state.pending.nextLevel : 1)} 两
-                </p>
-              )}
-              <div className="sheet-actions">
-                <SheetButton kind={offer.shortfall > 0 ? "lacquer" : "ink"} onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
-                  {state.pending?.kind === "buy" ? "放弃" : "暂不升级"}
-                </SheetButton>
-                <SheetButton
-                  kind={offer.shortfall > 0 ? "parchment" : "lacquer"}
-                  className={(offer.shortfall > 0 ? "is-short" : "") + (shortShake === "land" ? " short-shake" : "")}
-                  onClick={() => {
-                    if (offer.shortfall > 0) {
-                      refuseShortfall(offer.shortfall, "land");
-                      return;
-                    }
-                    setStamp(true);
-                    window.setTimeout(() => setStamp(false), 400);
-                    dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: offer.levels });
-                  }}
-                >
-                  {offer.shortfall > 0 ? "银两不足 · 差" + offer.shortfall + "两" : state.pending?.kind === "buy" ? "买下" : "升级地产"}
-                </SheetButton>
+              <SheetButton kind={offer.shortfall > 0 ? "lacquer" : "parchment"} onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
+                {state.pending?.kind === "buy" ? "放弃" : "暂不升级"}
+              </SheetButton>
+              <SheetButton
+                kind={offer.shortfall > 0 ? "parchment" : "lacquer"}
+                className={(offer.shortfall > 0 ? "is-short" : "") + (shortShake === "land" ? " short-shake" : "")}
+                onClick={() => {
+                  if (offer.shortfall > 0) {
+                    refuseShortfall(offer.shortfall, "land");
+                    return;
+                  }
+                  setStamp(true);
+                  window.setTimeout(() => setStamp(false), 400);
+                  dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: offer.levels });
+                }}
+              >
+                {offer.shortfall > 0 ? "银两不足 · 差" + offer.shortfall + "两" : state.pending?.kind === "buy" ? "买下" : "升级地产"}
+              </SheetButton>
+            </>
+          );
+        })()}
+      >
+        {(() => {
+          const buyer = state.players[state.currentPlayer]!;
+          const offer = landOffer(state, buyer);
+          const nodeId = state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0";
+          const prop = propertyAt(state, nodeId);
+          const level = prop?.level ?? 0;
+          const nextLevel = state.pending?.kind === "upgrade" ? state.pending.nextLevel : 1;
+          const rent = state.pending?.kind === "buy" ? Math.round((nodeById(nodeId).basePrice ?? 0) * 0.2) : nextRent(state, nodeId, nextLevel);
+          const after = buyer.cash - offer.cost;
+          const low = after < highestBoardRent(state);
+          return (
+            <>
+              <div className="land-art">
+                <div className="building-stand">
+                  <img src={level <= 0 ? "/assets/ui/badges/deed.webp" : buildingUrl(level)} alt="" />
+                  <i className="building-plinth" />
+                </div>
+                {state.pending?.kind === "upgrade" ? (
+                  <div className="building-stand next">
+                    <img src={buildingUrl(nextLevel)} alt="" />
+                    <i className="building-plinth" />
+                  </div>
+                ) : null}
+              </div>
+              <div className="value-tiles">
+                <div className="value-tile">
+                  <span>{state.pending?.kind === "buy" ? "地价" : "升级费"}</span>
+                  <b className="p12-num">{offer.cost}</b>
+                </div>
+                <div className="value-tile">
+                  <span>过路费</span>
+                  <b className="p12-num">{rent}</b>
+                  {state.pending?.kind === "upgrade" ? <small>现在 {prop ? computeToll(state, buyer, prop) : 0}</small> : null}
+                </div>
+                <div className={"value-tile" + (low ? " low" : "")}>
+                  <span>{state.pending?.kind === "buy" ? "买后现银" : "升级后现银"}</span>
+                  <b className="p12-num">{after}</b>
+                  {low ? <small>现银偏低</small> : null}
+                </div>
               </div>
             </>
           );
@@ -743,9 +961,10 @@ function GameScreen({
             onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
           />
           <ScrollSheet title="请选择前进方向" open scrim={false}>
-            <div className="sheet-actions">
+            <div className="fork-choices">
               {state.pending.choices.map((nodeId) => (
-                <SheetButton key={nodeId} kind="lacquer" onClick={() => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: nodeId })}>
+                <SheetButton key={nodeId} kind="parchment" onClick={() => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: nodeId })}>
+                  <img className="fork-glyph" src={inlineForkUrl("right")} alt="" />
                   前往{nodeById(nodeId).name}
                 </SheetButton>
               ))}
@@ -754,27 +973,58 @@ function GameScreen({
         </>
       ) : null}
 
-      <ScrollSheet title="奇遇宝箱" open={(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest"}>
-        <p>点一只箱子打开。</p>
-        <div className="chest-stage sheet-chests">
-          {[0, 1, 2].map((index) => (
-            <button
-              key={index}
-              type="button"
-              className={"chest-btn" + (chestPick === index ? " open" : "")}
-              onClick={() => {
-                setChestPick(index);
-                window.setTimeout(() => {
-                  if (demo === "chest") setDemo(null);
-                  else dispatch({ type: "PICK_CHEST", index: index as 0 | 1 | 2 });
-                  setChestPick(null);
-                }, 650);
-              }}
-            >
-              <img src={chestPick === index ? chestOpenUrl() : chestClosedUrl()} alt="宝箱" />
-            </button>
-          ))}
-        </div>
+      <ScrollSheet
+        title="奇遇宝箱"
+        subtitle="仙人圈"
+        open={(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" || !!chestReward}
+      >
+        {chestReward ? (
+          <button
+            type="button"
+            className="reward-scroll"
+            onClick={() => {
+              window.clearTimeout(chestTimer.current);
+              setChestReward("");
+              setChestUi(makeChestPick());
+              if (demo === "chest") setDemo(null);
+            }}
+          >
+            {chestReward}
+          </button>
+        ) : (
+          <>
+            <p>{chestUi.locked && chestUi.index !== null ? chestOpenPrompt(chestUi.index) : "选一口宝箱打开，福祸各安天命。"}</p>
+            <div className="chest-stage sheet-chests">
+              {([0, 1, 2] as const).map((index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className={"chest-btn" + (chestUi.index === index ? " picked" : "") + (chestUi.locked && chestUi.index !== index ? " dim" : "")}
+                  aria-label={chestAriaLabel(index)}
+                  onClick={() => {
+                    if (chestUi.locked) return;
+                    const next = pickChest(chestUi, index);
+                    setChestUi(next);
+                    window.setTimeout(() => {
+                      if (demo === "chest") {
+                        setChestReward("打开了「" + CHEST_LABELS[index] + "」宝箱。");
+                        window.setTimeout(() => {
+                          setChestReward("");
+                          setChestUi(makeChestPick());
+                          setDemo(null);
+                        }, CHEST_REVEAL_MS);
+                      } else dispatch({ type: "PICK_CHEST", index });
+                    }, CHEST_OPEN_MS);
+                  }}
+                >
+                  {chestUi.index === index ? <i className="chest-glow" /> : null}
+                  <img src={chestUi.index === index ? chestOpenUrl() : chestClosedUrl()} alt="" />
+                  <span className="p12-nameplate chest-label">{CHEST_LABELS[index]}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </ScrollSheet>
 
       <ScrollSheet title="选择目标" open={!!targetItem} onClose={() => setTargetItem(null)}>
@@ -794,7 +1044,7 @@ function GameScreen({
                     </SheetButton>
                   ))
               : null}
-          <SheetButton kind="ink" onClick={() => setTargetItem(null)}>作罢</SheetButton>
+          <SheetButton kind="parchment" onClick={() => setTargetItem(null)}>作罢</SheetButton>
         </div>
       </ScrollSheet>
 
@@ -816,12 +1066,7 @@ function GameScreen({
 
       {(state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI && actionReady) || demo === "mini" ? <canvas ref={miniRef} className="mini-canvas" /> : null}
 
-      <ScrollSheet title="一统江湖" open={state.phase === "GAME_OVER"}>
-        <p>{state.players.find((seat) => seat.id === state.winnerIds[0])?.name ?? "侠客"} 笑傲襄阳。</p>
-        <div className="sheet-actions">
-          <SheetButton kind="lacquer" onClick={onExit}>再入江湖</SheetButton>
-        </div>
-      </ScrollSheet>
+      {state.phase === "GAME_OVER" ? <VictoryScreen state={state} onExit={onExit} /> : null}
 
       <AudioMenu
         open={menuOpen}
@@ -833,7 +1078,17 @@ function GameScreen({
         onExit={onExit}
       />
 
-      <ScrollSheet title="侠客谱" open={profileSeat !== null} onClose={() => setProfileSeat(null)} wide>
+      <ScrollSheet
+        title="侠客谱"
+        open={profileSeat !== null}
+        onClose={() => setProfileSeat(null)}
+        wide
+        footer={
+          <SheetButton kind="parchment" onClick={() => setProfileSeat(null)}>
+            关闭
+          </SheetButton>
+        }
+      >
         {profileSeat !== null ? <ProfileBody state={state} seatId={profileSeat} /> : null}
       </ScrollSheet>
 
@@ -843,16 +1098,52 @@ function GameScreen({
             <button
               key={seat.id}
               type="button"
-              className={"score-seat" + (seat.id === player.id ? " on" : "") + (seat.alive ? "" : " out")}
+              className={"score-row" + (seat.id === player.id ? " on" : "") + (seat.alive ? "" : " out")}
               onClick={() => {
                 setScoreOpen(false);
                 setProfileSeat(seat.id);
               }}
             >
-              <Portrait heroId={seat.heroId} expression={seat.expression} size={36} />
+              <P12Medal seatId={seat.id} size={48}>
+                <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
+              </P12Medal>
               <b>{seat.name}</b>
               <span>{seat.cash.toLocaleString("zh-CN")}两</span>
               <em>地产 {state.properties.filter((prop) => prop.owner === seat.id).length}</em>
+            </button>
+          ))}
+        </div>
+      </ScrollSheet>
+
+      <ScrollSheet
+        title={"行囊 · " + player.items.length + " 件"}
+        open={bagOpen}
+        onClose={() => setBagOpen(false)}
+        footer={
+          <SheetButton kind="parchment" onClick={() => setBagOpen(false)}>
+            收起行囊
+          </SheetButton>
+        }
+      >
+        {player.items.length === 0 ? <p>行囊空空。走到牌坊或钱庄再买道具。</p> : null}
+        <div className="bag-rows">
+          {player.items.map((itemId, index) => (
+            <button
+              key={itemId + index}
+              type="button"
+              className="bag-row p12-inset"
+              onClick={() => {
+                if (!canRoll) return;
+                setBagOpen(false);
+                useBagItem(itemId);
+              }}
+            >
+              <ItemGlyph id={itemId} />
+              <div>
+                <b>{itemById(itemId).name}</b>
+                <p>{itemById(itemId).text}</p>
+              </div>
+              <span>使用 ›</span>
             </button>
           ))}
         </div>
@@ -874,34 +1165,93 @@ function ProfileBody({ state, seatId }: { state: GameState; seatId: number }) {
   return (
     <div className="profile-sheet">
       <div className="profile-head">
-        <Portrait heroId={seat.heroId} expression={seat.expression} size={72} />
+        <div className="profile-stand">
+          <img src={standeeUrl(seat.heroId)} alt="" />
+          <i className="building-plinth" />
+        </div>
         <div>
-          <b>{seat.name}</b>
-          <p>{hero.title}</p>
-          <p>现银 {seat.cash}两 · 钱庄 {seat.bank}两</p>
+          <P12Medal seatId={seat.id} size={40}>
+            <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
+          </P12Medal>
+          <div className="p12-nameplate">{seat.name}</div>
+          <em className="profile-title">{hero.title}</em>
         </div>
       </div>
-      <p>绝技 {hero.buffName}：{hero.buffText}</p>
-      <p>怪癖 {hero.debuffName}：{hero.debuffText}</p>
-      <b>所持秘籍</b>
-      <div className="sheet-cards">
+      <div className="bank-balances">
+        <div className="p12-inset">
+          <i className="p12-coin" />
+          <span>现银</span>
+          <b className="p12-num">{seat.cash.toLocaleString("zh-CN")}</b>
+        </div>
+        <div className="p12-inset">
+          <i className="p12-ingot" />
+          <span>钱庄</span>
+          <b className="p12-num">{seat.bank.toLocaleString("zh-CN")}</b>
+        </div>
+      </div>
+      <p className="p12-section">绝技 · {hero.buffName}</p>
+      <p>{hero.buffText}</p>
+      <p className="p12-section">怪癖 · {hero.debuffName}</p>
+      <p>{hero.debuffText}</p>
+      <p className="p12-section">所持秘籍（{seat.items.length}）</p>
+      <div className="profile-items">
         {seat.items.length === 0 ? <span>行囊空空</span> : null}
         {seat.items.map((itemId, index) => (
-          <span key={itemId + index} className="shop-card">
+          <span key={itemId + index} className="p12-inset">
             <ItemGlyph id={itemId} />
             <b>{itemById(itemId).name}</b>
           </span>
         ))}
       </div>
-      <b>名下地产</b>
-      <ul className="lot-list">
-        {lots.length === 0 ? <li>尚未置地</li> : null}
+      <p className="p12-section">名下地产（{lots.length}）</p>
+      <div className="profile-lots">
+        {lots.length === 0 ? <span>尚未置地</span> : null}
         {lots.map((prop) => (
-          <li key={prop.nodeId}>
-            {nodeById(prop.nodeId).name} · {BUILDING_NAMES[prop.level] ?? "空地基"}
-          </li>
+          <span key={prop.nodeId} className="p12-inset">
+            <img src={prop.level <= 0 ? "/assets/ui/badges/deed.webp" : buildingUrl(prop.level)} alt="" />
+            <b>{nodeById(prop.nodeId).name}</b>
+            <small>{BUILDING_NAMES[prop.level] ?? "空地基"}</small>
+          </span>
         ))}
-      </ul>
+      </div>
+    </div>
+  );
+}
+
+// Full-screen victory with rays, plinth, scroll, medals, and coin burst
+function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void }) {
+  const winner = state.players.find((seat) => seat.id === state.winnerIds[0]) ?? state.players[0]!;
+  const rest = state.players
+    .filter((seat) => seat.id !== winner.id)
+    .sort((a, b) => Number(b.alive) - Number(a.alive) || netWorth(state, b) - netWorth(state, a));
+  const rows = [winner, ...rest];
+  return (
+    <div className="victory-layer" role="dialog" aria-label="武林盟主">
+      <div className="victory-rays" />
+      <div className="victory-hero">
+        <img src={standeeUrl(winner.heroId)} alt={winner.name} />
+        <i className="victory-plinth" />
+      </div>
+      <div className="victory-scroll">武林盟主</div>
+      <div className="victory-standings">
+        {rows.map((seat, index) => (
+          <div key={seat.id} className={"victory-row p12-inset" + (index === 0 ? " first" : "")}>
+            <b>{index + 1}</b>
+            <P12Medal seatId={seat.id} size={36}>
+              <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
+            </P12Medal>
+            <span>{seat.name}</span>
+            <em>
+              <i className="p12-coin" />
+              {netWorth(state, seat).toLocaleString("zh-CN")} · 地产 {state.properties.filter((prop) => prop.owner === seat.id).length}
+            </em>
+          </div>
+        ))}
+      </div>
+      <i className="coin-burst" />
+      <button type="button" className="p12-btn vermilion victory-restart" onClick={onExit}>
+        再入江湖
+      </button>
     </div>
   );
 }
@@ -937,10 +1287,10 @@ function turnStatus(
   presenting: boolean,
 ): string {
   if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
-  if (presenting) return player.name + " 正在赶路…";
+  if (presenting) return (player.isAI ? "电脑·" : "") + player.name + " 正在赶路…";
   if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "请选择前进方向！";
   if (player.isAI) return "电脑·" + player.name + " 行动中";
-  if (canRoll) return "轮到" + player.name + "，点「掷骰子」出发";
+  if (canRoll) return player.id === 0 ? "轮到你 · " + player.name + "，点「掷骰子」" : "轮到" + player.name + "，点「掷骰子」出发";
   if (state.phase === "AWAITING_LAND_CHOICE") return "停在地产上：买下、升级，或先放弃。";
   if (state.phase === "AWAITING_PASS_BANK") return "大宋银库：存钱、取钱，或继续赶路。";
   if (state.phase === "AWAITING_PASS_SHOP") return "路过店铺：买一件道具，或继续赶路。";
@@ -955,40 +1305,44 @@ function silverDelta(amount: number | undefined): string {
 }
 
 // Clear outcome line for silver, property, chest, and rent beats
-function outcomeToast(state: GameState, events: GameEvent[]): string {
+function outcomeToast(state: GameState, events: GameEvent[]): OutcomeToast | null {
   const toll = events.find((event) => event.type === "pay_toll");
   if (toll) {
+    const payer = toll.playerId !== undefined ? state.players[toll.playerId] : state.players[state.currentPlayer];
     const owner = state.properties.find((prop) => prop.nodeId === toll.nodeId);
     const ownerName = owner && owner.owner !== null ? state.players[owner.owner]?.name ?? "对手" : "对手";
     const tile = toll.nodeId ? nodeById(toll.nodeId).name : "地产";
-    return "路过" + ownerName + "的「" + tile + "」，付过路费 " + silverDelta(toll.amount ?? 0);
+    return {
+      text: (payer?.name ?? "侠客") + " 路过 " + ownerName + " 的「" + tile + "」",
+      amount: toll.amount ?? 0,
+      payerId: payer?.id,
+      gain: (toll.amount ?? 0) > 0,
+    };
   }
   const reversed = events.find((event) => event.type === "reverse_rent");
   if (reversed) {
     const owner = state.properties.find((prop) => prop.nodeId === reversed.nodeId);
     const ownerName = owner && owner.owner !== null ? state.players[owner.owner]?.name ?? "对手" : "对手";
-    return "斗转星移！" + ownerName + "反付过路费 " + silverDelta(Math.abs(reversed.amount ?? 0));
+    return { text: "斗转星移！" + ownerName + "反付过路费", amount: Math.abs(reversed.amount ?? 0), payerId: reversed.playerId, gain: true };
   }
   const buy = events.find((event) => event.type === "buy_land" || event.type === "upgrade_build");
   if (buy) {
     const who = buy.playerId !== undefined ? state.players[buy.playerId]?.name ?? "侠客" : "侠客";
     const tile = buy.nodeId ? nodeById(buy.nodeId).name : "地产";
-    return who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」 " + silverDelta(buy.amount);
+    return { text: who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」", amount: buy.amount, payerId: buy.playerId, gain: (buy.amount ?? 0) > 0 };
   }
   const shopBuy = events.find((event) => event.type === "shop_buy");
   if (shopBuy) {
     const itemName = shopBuy.itemId ? itemById(shopBuy.itemId).name : "秘籍";
-    return "购得 " + itemName + " " + silverDelta(shopBuy.amount);
+    return { text: "购得 " + itemName, amount: shopBuy.amount, payerId: shopBuy.playerId, gain: (shopBuy.amount ?? 0) > 0 };
   }
   const equalized = events.find((event) => event.type === "equalize");
   if (equalized) {
     const seat = equalized.playerId !== undefined ? state.players[equalized.playerId] : state.players[state.currentPlayer];
     const cash = seat?.cash ?? equalized.amount ?? 0;
-    return "现银均分为 " + cash + " 两";
+    return { text: "现银均分为 " + cash + " 两", payerId: seat?.id, gain: true };
   }
   const noted = events.find((event) =>
-    event.type === "chest_good" ||
-    event.type === "chest_curse" ||
     event.type === "valley_fine" ||
     event.type === "valley_enter" ||
     event.type === "heaven_enter" ||
@@ -1007,12 +1361,22 @@ function outcomeToast(state: GameState, events: GameEvent[]): string {
     (event.type === "cheat_unlock" && event.amount !== undefined),
   );
   if (noted) {
-    if (noted.amount !== undefined && !noted.message.includes("两")) return noted.message + " " + silverDelta(noted.amount);
-    return noted.message;
+    return { text: noted.message, amount: noted.amount, payerId: noted.playerId, gain: (noted.amount ?? 0) > 0 };
   }
   const cash = events.find((event) => event.amount && event.type === "SILVER_TRANSFER");
-  if (cash) return cash.message + (cash.message.includes("两") ? "" : " " + silverDelta(cash.amount));
-  return "";
+  if (cash) return { text: cash.message, amount: cash.amount, payerId: cash.playerId, gain: (cash.amount ?? 0) > 0 };
+  return null;
+}
+
+// Highest rent currently posted on the board
+function highestBoardRent(state: GameState): number {
+  let max = 0;
+  for (const prop of state.properties) {
+    const node = nodeById(prop.nodeId);
+    if (prop.owner !== null && state.players[prop.owner]) max = Math.max(max, computeToll(state, state.players[prop.owner]!, prop));
+    else max = Math.max(max, Math.round((node.basePrice ?? 0) * 0.2));
+  }
+  return max;
 }
 
 // Pulsing fork arrows pinned over the road branches

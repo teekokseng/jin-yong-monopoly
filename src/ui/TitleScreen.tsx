@@ -6,8 +6,19 @@ import type { GameMode, HeroId } from "../engine/types.ts";
 import { normalizeCheat } from "../engine/index.ts";
 import { lockedStandeeUrl, portraitUrl, standeeUrl, titleBgUrl } from "../renderer/assetLoader.ts";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
+import { P12Icon } from "./p12Icon.tsx";
+import {
+  assignHero,
+  holderSeat,
+  mineSealLabel,
+  selectionSummary,
+  startGameLabel,
+  swapHero,
+  takenSealLabel,
+  type SeatPick,
+} from "./heroSelect.ts";
 
-export type SeatDraft = { heroId: HeroId; isAI: boolean };
+export type SeatDraft = SeatPick;
 
 const DEFAULT_HEROES: HeroId[] = ["guojing", "huangrong", "yangguo", "linghuchong"];
 
@@ -34,11 +45,15 @@ export function TitleScreen({
     DEFAULT_HEROES.map((heroId, index) => ({ heroId, isAI: index > 0 })),
   );
   const [cardIndex, setCardIndex] = useState(0);
+  const [swapHeroId, setSwapHeroId] = useState<HeroId | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
   const activeSeats = seats.slice(0, playerCount);
+  const seatIndex = Math.min(focusSeat, playerCount - 1);
+  const chosen = activeSeats[seatIndex]!;
   const humanCount = activeSeats.filter((seat) => !seat.isAI).length;
   const aiCount = activeSeats.length - humanCount;
   const setupSummary = playerCount + "人 · " + humanCount + "玩家 " + aiCount + "电脑 ▸";
+  const chosenHero = heroById(chosen.heroId);
 
   // Start the match from the seal, Enter, or Space
   function startMatchNow() {
@@ -47,16 +62,25 @@ export function TitleScreen({
     onStart(activeSeats, mode, Date.now() % 100000);
   }
 
-  // Assign the focused hero to the active seat when nobody else holds it
+  // Assign a free hero, or offer a swap when another seat holds it
   function pickHero(heroId: HeroId) {
     if (heroId === "dongfang" && !unlocked) return;
-    const seatIndex = Math.min(focusSeat, playerCount - 1);
-    setSeats((prev) => {
-      if (prev.slice(0, playerCount).some((seat, index) => index !== seatIndex && seat.heroId === heroId)) return prev;
-      return prev.map((seat, index) => (index === seatIndex ? { ...seat, heroId } : seat));
-    });
+    const takenBy = holderSeat(activeSeats, heroId, seatIndex);
+    if (takenBy >= 0) {
+      setSwapHeroId(heroId);
+      return;
+    }
+    setSwapHeroId(null);
+    setSeats((prev) => assignHero(prev, seatIndex, heroId));
     const nextIndex = HEROES.findIndex((entry) => entry.id === heroId);
     if (nextIndex >= 0) setCardIndex(nextIndex);
+  }
+
+  // Give the centred taken hero to this seat and move the old hero across
+  function confirmSwap() {
+    if (!swapHeroId) return;
+    setSeats((prev) => swapHero(prev.slice(0, playerCount), seatIndex, swapHeroId).concat(prev.slice(playerCount)));
+    setSwapHeroId(null);
   }
 
   // Scroll the chosen hero card into the centre of the carousel
@@ -68,7 +92,7 @@ export function TitleScreen({
   }
 
   useEffect(() => {
-    const selected = HEROES.findIndex((entry) => entry.id === activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId);
+    const selected = HEROES.findIndex((entry) => entry.id === chosen.heroId);
     if (selected >= 0) scrollToCard(selected);
   }, [focusSeat, playerCount, seats]);
 
@@ -107,7 +131,7 @@ export function TitleScreen({
     setCardIndex(centredCardIndex());
   }
 
-  // After a swipe settles, assign the centred unlocked hero
+  // After a swipe settles, assign a free hero or offer a swap
   function onCarouselSettle() {
     const best = centredCardIndex();
     setCardIndex(best);
@@ -133,16 +157,18 @@ export function TitleScreen({
     setFocusSeat((seat) => Math.min(seat, count - 1));
   }
 
+  const swapSeat = swapHeroId ? holderSeat(activeSeats, swapHeroId, seatIndex) : -1;
+
   return (
     <div className="title-stage" style={{ backgroundImage: "url(" + titleBgUrl() + ")" }}>
       <div className="title-top">
         <img className="title-logo" src="/assets/ui/brand/title-logo.webp" alt="金庸大富翁" width={722} height={283} />
         <div className="title-tools">
           <button type="button" className="title-icon-btn" onClick={onOpenMenu} aria-label="音律">
-            音
+            <P12Icon name="music" />
           </button>
           <button type="button" className="title-icon-btn" onClick={() => setCheatOpen((open) => !open)} aria-label="秘籍口令">
-            秘
+            <P12Icon name="scroll-secret" />
           </button>
         </div>
       </div>
@@ -160,19 +186,22 @@ export function TitleScreen({
         <div className="hero-carousel" role="list" ref={carouselRef} onScroll={onCarouselScroll} onPointerUp={onCarouselSettle} onTouchEnd={onCarouselSettle}>
           {HEROES.map((entry, index) => {
             const locked = Boolean(entry.hidden && !unlocked);
-            const taken = activeSeats.some((seat, seatIndex) => seatIndex !== Math.min(focusSeat, playerCount - 1) && seat.heroId === entry.id);
-            const selected = !locked && activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId === entry.id;
+            const takenBy = holderSeat(activeSeats, entry.id, seatIndex);
+            const taken = takenBy >= 0;
+            const selected = !locked && chosen.heroId === entry.id;
             return (
               <button
                 key={entry.id}
                 type="button"
                 role="listitem"
-                className={"hero-card" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "")}
+                className={"hero-card p12-dialog" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "")}
                 onClick={() => {
                   scrollToCard(index);
                   if (!locked) pickHero(entry.id);
                 }}
               >
+                {selected ? <span className="hero-seal mine">{mineSealLabel(seatIndex, !chosen.isAI)}</span> : null}
+                {taken ? <span className="hero-seal taken">{takenSealLabel(takenBy, activeSeats[takenBy]!.isAI)}</span> : null}
                 {locked ? (
                   <span className="hero-locked-art">
                     <img className="hero-card-art" src={lockedStandeeUrl(entry.id)} alt="" />
@@ -184,11 +213,18 @@ export function TitleScreen({
                 ) : (
                   <>
                     <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
+                    <img className="hero-card-plinth" src="/assets/ui/hero-plinth.webp" alt="" />
                     <span className="hero-info">
-                      <strong>{entry.name}</strong>
+                      <strong className="p12-nameplate">{entry.name}</strong>
                       <em>{entry.title}</em>
-                      <span className="hero-skill">🔥 绝技 {entry.buffName}</span>
-                      <span className="hero-quirk">😵 {entry.debuffName}</span>
+                      <span className="hero-skill">
+                        <P12Icon name="fire" />
+                        绝技 · {entry.buffName}
+                      </span>
+                      <span className="hero-quirk">
+                        <P12Icon name="dizzy" />
+                        怪癖 · {entry.debuffName}
+                      </span>
                     </span>
                   </>
                 )}
@@ -197,34 +233,52 @@ export function TitleScreen({
           })}
         </div>
         <div className="hero-dots" role="tablist" aria-label="侠客名册">
-          {HEROES.map((entry, index) => (
-            <button
-              key={entry.id}
-              type="button"
-              className={"hero-dot" + (cardIndex === index ? " on" : "")}
-              aria-label={entry.hidden && !unlocked ? "未解锁侠客" : entry.name}
-              onClick={() => scrollToCard(index)}
-            />
-          ))}
+          {HEROES.map((entry, index) => {
+            const chosenDot = entry.id === chosen.heroId;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                className={"hero-dot" + (chosenDot ? " on" : "") + (cardIndex === index ? " centre" : "")}
+                aria-label={entry.hidden && !unlocked ? "未解锁侠客" : entry.name}
+                onClick={() => scrollToCard(index)}
+              />
+            );
+          })}
         </div>
       </div>
 
       <div className="title-actions">
-        <button type="button" className="setup-open" onClick={() => setSetupOpen(true)}>
+        <div className="hero-summary p12-scroll">{selectionSummary(chosenHero.name, seatIndex)}</div>
+        {swapHeroId && swapSeat >= 0 ? (
+          <button type="button" className="setup-open p12-btn jade" onClick={confirmSwap}>
+            与{swapSeat + 1}席交换
+          </button>
+        ) : null}
+        <button type="button" className="setup-open p12-btn jade" onClick={() => setSetupOpen(true)}>
           {setupSummary}
         </button>
-        <button type="button" className="start-game" onClick={startMatchNow}>
-          开始游戏
+        <button type="button" className="start-game p12-btn vermilion" onClick={startMatchNow}>
+          {startGameLabel(chosenHero.name)}
         </button>
       </div>
 
-      <ScrollSheet title="对局设置" open={setupOpen} onClose={() => setSetupOpen(false)}>
+      <ScrollSheet
+        title="对局设置"
+        open={setupOpen}
+        onClose={() => setSetupOpen(false)}
+        footer={
+          <SheetButton kind="parchment" onClick={() => setSetupOpen(false)}>
+            完成
+          </SheetButton>
+        }
+      >
         <div className="count-row">
           {[1, 2, 3, 4].map((count) => (
             <button
               key={count}
               type="button"
-              className={"player-chip" + (playerCount === count ? " on" : "")}
+              className={"player-chip p12-btn" + (playerCount === count ? " on vermilion" : " jade")}
               onClick={() => setCount(count)}
             >
               {count}P
@@ -239,6 +293,7 @@ export function TitleScreen({
                 <b>
                   {index + 1}席 {heroById(seat.heroId).name}
                 </b>
+                {focusSeat === index ? <em className="seat-editing">选侠客中</em> : null}
               </button>
               <button
                 type="button"
@@ -250,6 +305,7 @@ export function TitleScreen({
             </div>
           ))}
         </div>
+        <p className="p12-section">胜负方式</p>
         <div className="mode-row">
           <SheetButton kind={mode === "bankruptcy" ? "lacquer" : "parchment"} onClick={() => setMode("bankruptcy")}>
             目标一万五千两

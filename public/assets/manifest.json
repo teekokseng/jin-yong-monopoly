@@ -1924,5 +1924,127 @@
     "landscape": "ui/minigame-stage.webp",
     "portrait": "ui/minigame-stage-portrait.webp",
     "lqip": "ui/minigame-stage-lqip.webp"
+  },
+  "pass12bArt": {
+    "btn-action-round-pressed": {
+      "path": "/assets/ui/pass12b/btn-action-round-pressed.webp",
+      "w": 160,
+      "h": 160
+    },
+    "btn-action-round": {
+      "path": "/assets/ui/pass12b/btn-action-round.webp",
+      "w": 160,
+      "h": 160
+    },
+    "btn-tap-zone": {
+      "path": "/assets/ui/pass12b/btn-tap-zone.webp",
+      "w": 320,
+      "h": 320
+    },
+    "building-plinth": {
+      "path": "/assets/ui/pass12b/building-plinth.webp",
+      "w": 280,
+      "h": 90
+    },
+    "burst-rays": {
+      "path": "/assets/ui/pass12b/burst-rays.webp",
+      "w": 512,
+      "h": 512
+    },
+    "chest-glow": {
+      "path": "/assets/ui/pass12b/chest-glow.webp",
+      "w": 256,
+      "h": 256
+    },
+    "coin-burst-sprite": {
+      "path": "/assets/ui/pass12b/coin-burst-sprite.webp",
+      "w": 768,
+      "h": 128,
+      "frames": 6,
+      "frameW": 128
+    },
+    "dpad-base": {
+      "path": "/assets/ui/pass12b/dpad-base.webp",
+      "w": 240,
+      "h": 240
+    },
+    "icon-close": {
+      "path": "/assets/ui/pass12b/icon-close.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-deposit": {
+      "path": "/assets/ui/pass12b/icon-deposit.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-dizzy": {
+      "path": "/assets/ui/pass12b/icon-dizzy.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-fire": {
+      "path": "/assets/ui/pass12b/icon-fire.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-music": {
+      "path": "/assets/ui/pass12b/icon-music.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-scoreboard": {
+      "path": "/assets/ui/pass12b/icon-scoreboard.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-scroll-secret": {
+      "path": "/assets/ui/pass12b/icon-scroll-secret.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-settings": {
+      "path": "/assets/ui/pass12b/icon-settings.webp",
+      "w": 128,
+      "h": 128
+    },
+    "icon-withdraw": {
+      "path": "/assets/ui/pass12b/icon-withdraw.webp",
+      "w": 128,
+      "h": 128
+    },
+    "reward-scroll": {
+      "path": "/assets/ui/pass12b/reward-scroll.webp",
+      "w": 560,
+      "h": 180,
+      "slice": "60 180 62 190 fill"
+    },
+    "seal-mine": {
+      "path": "/assets/ui/pass12b/seal-mine.webp",
+      "w": 160,
+      "h": 160
+    },
+    "seal-taken": {
+      "path": "/assets/ui/pass12b/seal-taken.webp",
+      "w": 160,
+      "h": 160
+    },
+    "value-tile": {
+      "path": "/assets/ui/pass12b/value-tile.webp",
+      "w": 160,
+      "h": 110,
+      "slice": "20 20 20 20 fill"
+    },
+    "victory-plinth": {
+      "path": "/assets/ui/pass12b/victory-plinth.webp",
+      "w": 512,
+      "h": 200
+    },
+    "victory-scroll": {
+      "path": "/assets/ui/pass12b/victory-scroll.webp",
+      "w": 720,
+      "h": 240,
+      "slice": "62 185 62 185 fill"
+    }
   }
 }

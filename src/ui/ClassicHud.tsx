@@ -1,28 +1,11 @@
-import { itemById } from "../data/items.ts";
 import type { GameState, ItemId, PlayerState } from "../engine/types.ts";
 import { diceCupUrl, portraitUrl } from "../renderer/assetLoader.ts";
 import type { WorldBoard } from "../renderer/worldBoard.ts";
 import type { LayoutMode } from "./layoutMode.ts";
-import { ItemGlyph, Portrait } from "./portraits.tsx";
-
-const MEDAL = [
-  "/assets/ui/kit/medal-p1-red.webp",
-  "/assets/ui/kit/medal-p2-blue.webp",
-  "/assets/ui/kit/medal-p3-green.webp",
-  "/assets/ui/kit/medal-p4-gold.webp",
-];
+import { Portrait } from "./portraits.tsx";
+import { P12Icon, P12Medal } from "./p12Icon.tsx";
 
 const RING = ["#E8453C", "#2E86DE", "#27AE60", "#F4B400"];
-
-// Circular portrait with the seat medal layered on top
-function HeroMedallion({ heroId, seatId }: { heroId: PlayerState["heroId"]; seatId: number }) {
-  return (
-    <span className="hero-medallion-face">
-      <img className="hero-medallion-portrait" src={portraitUrl(heroId)} alt="" />
-      <img className="hero-medallion-medal" src={MEDAL[seatId] ?? MEDAL[0]} alt="" />
-    </span>
-  );
-}
 
 // Pocket cash shown on the scoreboard and medallion
 function silverOf(player: PlayerState): number {
@@ -35,10 +18,10 @@ function lotsOf(state: GameState, playerId: number): number {
 }
 
 // One compact phone chip: owner ring, portrait, and cash
-function StripChip({ seat }: { seat: PlayerState }) {
+function StripChip({ seat, acting }: { seat: PlayerState; acting: boolean }) {
   return (
-    <span className={"strip-chip p" + seat.id} style={{ ["--ring" as string]: RING[seat.id] ?? RING[0] }}>
-      <Portrait heroId={seat.heroId} expression={seat.expression} size={22} />
+    <span className={"strip-chip p" + seat.id + (acting ? " acting" : "")} style={{ ["--ring" as string]: RING[seat.id] ?? RING[0] }}>
+      <Portrait heroId={seat.heroId} expression={seat.expression} size={26} />
       <small>{silverOf(seat).toLocaleString("zh-CN")}</small>
     </span>
   );
@@ -53,16 +36,15 @@ export function ClassicHud({
   canRoll,
   rolling,
   dicePick,
-  bagOpen,
   speed,
   overview,
   status,
   layout,
+  actingId,
   onRoll,
   onToggleBag,
   onOpenMenu,
   onOverview,
-  onUseItem,
   onOpenProfile,
   onOpenScoreboard,
 }: {
@@ -78,6 +60,7 @@ export function ClassicHud({
   overview: boolean;
   status: string;
   layout: LayoutMode;
+  actingId: number;
   onRoll: () => void;
   onToggleBag: () => void;
   onOpenMenu: () => void;
@@ -91,20 +74,26 @@ export function ClassicHud({
   const compact = layout !== "desktop";
   const leftSeats = state.players.slice(0, Math.ceil(state.players.length / 2));
   const rightSeats = state.players.slice(Math.ceil(state.players.length / 2));
+  void board;
+  void dicePick;
 
   return (
     <>
       {phone ? (
         <button type="button" className="score-strip" onClick={onOpenScoreboard} aria-label="打开战况">
+          <P12Icon name="scoreboard" className="score-strip-icon" />
           <span className="score-strip-side">
             {leftSeats.map((seat) => (
-              <StripChip key={seat.id} seat={seat} />
+              <StripChip key={seat.id} seat={seat} acting={seat.id === actingId} />
             ))}
           </span>
-          <span className="score-strip-banner">{status}</span>
+          <span className="score-strip-banner">
+            <i className={"seat-dot p" + actingId} />
+            {status}
+          </span>
           <span className="score-strip-side">
             {rightSeats.map((seat) => (
-              <StripChip key={seat.id} seat={seat} />
+              <StripChip key={seat.id} seat={seat} acting={seat.id === actingId} />
             ))}
           </span>
         </button>
@@ -147,56 +136,51 @@ export function ClassicHud({
         </div>
       )}
 
-      {bagOpen ? (
-        <div className="item-tray">
-          {player.items.length === 0 ? <span>行囊空空，走到牌坊或钱庄再买道具。</span> : null}
-          {player.items.map((itemId, index) => (
-            <button key={itemId + index} type="button" className="miji-card" onClick={() => canRoll && onUseItem(itemId)}>
-              <ItemGlyph id={itemId} />
-              <b>{itemById(itemId).name}</b>
-              <small>{itemById(itemId).text}</small>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       <div className="classic-dock">
         <div className="classic-left">
           <button
             type="button"
-            className={"dice-roll-btn" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
+            className={"dice-roll-btn p12-btn gold" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
             onClick={() => canRoll && onRoll()}
             disabled={!canRoll}
           >
             <img src={diceCupUrl()} alt="" />
             <span>{landscape ? "掷骰" : "掷骰子"}</span>
           </button>
-          <button type="button" className="item-btn" onClick={onToggleBag}>
+          <button type="button" className="item-btn p12-btn jade" onClick={onToggleBag}>
             道具
           </button>
           {compact ? (
-            <button type="button" className="item-btn" onClick={onOverview}>
+            <button type="button" className="item-btn p12-btn jade" onClick={onOverview}>
               {overview ? "跟随" : "全景"}
             </button>
           ) : null}
           {compact ? (
-            <button type="button" className="item-btn gear-btn" onClick={onOpenMenu} aria-label="设置">
-              ⚙
+            <button type="button" className="item-btn gear-btn p12-btn jade" onClick={onOpenMenu} aria-label="设置">
+              <P12Icon name="settings" />
             </button>
           ) : null}
         </div>
 
-        <div className="classic-right">
+        <div className={"classic-right" + (player.isAI ? " ai-acting" : "")}>
           <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
-            <HeroMedallion heroId={player.heroId} seatId={player.id} />
+            <P12Medal seatId={player.id} size={48}>
+              <img className="portrait" src={portraitUrl(player.heroId)} alt="" />
+            </P12Medal>
+            <span className={"actor-tag" + (player.isAI ? " ai" : " you")}>{player.isAI ? "电脑" : "你"}</span>
           </button>
-          <div className="hero-nameplate">{player.name}</div>
+          <div className="hero-nameplate p12-nameplate">{player.name}</div>
           <div className="cash-bar">
-            <span>现银 {silverOf(player).toLocaleString("zh-CN")}两</span>
-            <span>钱庄 {player.bank.toLocaleString("zh-CN")}两</span>
+            <span>
+              <i className="p12-coin" />
+              现银 {silverOf(player).toLocaleString("zh-CN")}
+            </span>
+            <span>
+              <i className="p12-ingot" />
+              钱庄 {player.bank.toLocaleString("zh-CN")}
+            </span>
           </div>
-          {dicePick ? <div className="dice-hint">点一个步数</div> : null}
-          {humanTurn ? null : <div className="dice-hint">电脑回合</div>}
+          {player.isAI ? <div className="ai-turn-line">电脑行动中</div> : null}
           {compact && !phone ? <div className="speed-read">速度 {speed === 1 ? "常速" : speed === 2 ? "加快" : "飞快"}</div> : null}
         </div>
       </div>

@@ -34,9 +34,17 @@ import {
   makePresenter,
   presentationCaughtUp,
   promptAllowed,
+  shouldFailsafeSnap,
+  snapPresenter,
+  stepHoldMs,
   tickPresenter,
   STEP_HOP_MS,
+  PRESENTER_FAILSAFE_MS,
 } from "../src/ui/presenter.ts";
+import { assignHero, holderSeat, mineSealLabel, startGameLabel, swapHero, takenSealLabel } from "../src/ui/heroSelect.ts";
+import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "../src/ui/shopPick.ts";
+import { chestAriaLabel, chestOpenPrompt, makeChestPick, pickChest } from "../src/ui/chestPick.ts";
+import { dpadHit, dpadToSide, TAP_ZONE_IDLE_OPACITY, TAP_ZONE_MAX_PX, TAP_ZONE_MIN_PX } from "../src/minigames/dpadHit.ts";
 import {
   applyArcadePointer,
   arcadeScore,
@@ -862,6 +870,74 @@ function humanCommand(state) {
   const timed = makeArcadeSim(seats, "flag_reflex", makeArcadeRng(6));
   tickArcade(timed, miniTimeoutSec("flag_reflex") + 0.1);
   check(timed.done && timed.rankings.length === timed.racers.length, "minigame timeout auto-resolves with rankings");
+}
+
+// --- Pass 12b selection, shop confirm, chest lock, presenter failsafe, art ---
+{
+  const seats = [
+    { heroId: "guojing", isAI: false },
+    { heroId: "huangrong", isAI: true },
+    { heroId: "yangguo", isAI: true },
+    { heroId: "linghuchong", isAI: true },
+  ];
+  check(holderSeat(seats, "huangrong", 0) === 1, "taken hero reports the holding seat");
+  const refused = assignHero(seats, 0, "huangrong");
+  check(refused[0].heroId === "guojing", "assigning a taken hero leaves the edited seat unchanged");
+  const swapped = swapHero(seats, 0, "huangrong");
+  check(swapped[0].heroId === "huangrong" && swapped[1].heroId === "guojing", "swap gives the taken hero to this seat");
+  check(startGameLabel("郭靖") === "开始游戏 · 郭靖", "start button names the real hero");
+  check(takenSealLabel(1, true) === "2席 电脑", "taken seal names the holding seat");
+  check(mineSealLabel(0, true) === "你的侠客", "mine seal marks the human seat");
+
+  let shop = makeShopPick();
+  check(confirmShopBuy(shop) === null, "shop confirm stays idle until a row is selected");
+  shop = selectShopItem(shop, "teleport");
+  check(confirmShopBuy(shop) === "teleport", "shop confirm buys the selected row");
+  check(shopBuyLabel(350, 0, true) === "买下 350两", "selected affordable row asks to buy");
+  check(shopBuyLabel(350, 40, false) === "差40两", "short shop row keeps the shortage label");
+
+  let chest = makeChestPick();
+  chest = pickChest(chest, 1);
+  check(chest.locked && chest.index === 1, "first chest tap locks the pick");
+  const again = pickChest(chest, 2);
+  check(again.index === 1 && again.locked, "second chest tap is ignored");
+  check(chestOpenPrompt(1) === "打开了「乙」宝箱…", "chest prompt names the picked lid");
+  check(chestAriaLabel(0) === "宝箱甲", "chest aria label uses 甲乙丙");
+
+  check(stepHoldMs(1) === STEP_HOP_MS, "1× hop hold stays 350ms");
+  check(stepHoldMs(2) === STEP_HOP_MS / 2, "2× hop hold halves to 175ms");
+  check(stepHoldMs(3) === STEP_HOP_MS / 3, "3× hop hold scales to about 117ms");
+  const fast = makePresenter(0);
+  enqueuePresentation(fast, [{ seq: 1, type: "step_hop", message: "hop", nodeId: "M1" }], 1);
+  tickPresenter(fast, 0, 2, false);
+  tickPresenter(fast, 174, 2, false);
+  check(fast.presentedSeq === 0 && fast.current?.type === "step_hop", "2× hop is still open at 174ms");
+  tickPresenter(fast, 2, 2, false);
+  check(fast.presentedSeq === 1, "2× hop finishes after 175ms");
+
+  check(!shouldFailsafeSnap(PRESENTER_FAILSAFE_MS, 1, 2), "failsafe waits a full 3s");
+  check(shouldFailsafeSnap(PRESENTER_FAILSAFE_MS + 1, 1, 2), "failsafe snaps after 3s behind");
+  const stuck = makePresenter(1);
+  enqueuePresentation(stuck, [{ seq: 2, type: "step_hop", message: "hop", nodeId: "M2" }], 2);
+  snapPresenter(stuck, 2);
+  check(presentationCaughtUp(stuck, 2) && stuck.presentedSeq === 2, "snap catches the presenter up to eventSeq");
+
+  check(dpadHit(80, 80, 160) === null, "d-pad centre 22% is a dead zone");
+  check(dpadHit(20, 80, 160) === "left", "d-pad left wedge maps left");
+  check(dpadToSide("up") === "left" && dpadToSide("down") === "right", "d-pad vertical wedges map onto left and right");
+  check(TAP_ZONE_MIN_PX >= 120 && TAP_ZONE_MAX_PX <= 160, "tap zones stay between 120px and 160px");
+  check(TAP_ZONE_IDLE_OPACITY === 0.85, "tap zones idle at 85% opacity");
+
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const loader = readFileSync(new URL("../src/ui/kitLoader.ts", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("../public/assets/manifest.json", import.meta.url), "utf8"));
+  check(Object.keys(manifest.pass12bArt).length === 23, "manifest registers 23 Pass 12b paintings");
+  check(css.includes("62 185 62 185 fill") && css.includes("60 180 62 190 fill") && css.includes("20 fill"), "victory, reward, and value tiles use the painted slices");
+  check(css.includes("width: 130%") && css.includes("opacity: 0.85"), "chest glow is 1.3× and tap zones idle at 85%");
+  check(loader.includes("i += 4") && loader.includes("pass12b"), "Pass 12b art loads four files at a time after the kit");
+  for (const name of Object.keys(manifest.pass12bArt)) {
+    check(existsSync(new URL("../public/assets/ui/pass12b/" + name + ".webp", import.meta.url)), "pass12b art file exists: " + name);
+  }
 }
 
 const ms = performance.now() - t0;
