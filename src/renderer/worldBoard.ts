@@ -20,10 +20,10 @@ import {
   YuanbaoShowerSystem,
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
-import { cameraSafeInsets, deadzonePx, mapPx, mapSpriteScale, stopClearsHud, stopScreenRect, TILE_SPAN } from "../ui/layoutMode.ts";
+import { cameraSafeInsets, deadzonePx, HERO_DRAW_PX, mapPx, mapSpriteScale, stopClearsHud, stopScreenRect, TILE_SPAN } from "../ui/layoutMode.ts";
 import { beginCameraFly, cartoonScale, clampCamera, heroFocusBox, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickBoxCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
 import { drawHero4DirSprite, drawNameFlag, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
-import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
+import { clampDt, easeOutBack, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
 import { wuxiaFont } from "./wuxiaFont.ts";
 
@@ -44,7 +44,8 @@ export type CameraState = FollowCamera & { zoom: number };
 export interface BoardFx {
   pops: Array<{ x: number; y: number; text: string; color: string; age: number }>;
   coins: Array<{ x: number; y: number; vx: number; vy: number; age: number; tx: number; ty: number; spin: number }>;
-  dust: Array<{ x: number; y: number; age: number }>;
+  dust: Array<{ x: number; y: number; age: number; size?: number }>;
+  rings: Array<{ x: number; y: number; age: number; color: string }>;
   builds: BuildFx[];
   trails: StepTrail[];
   bursts: Array<{ x: number; y: number; kind: "dragon" | "ink" | "gold"; age: number; facing: number }>;
@@ -59,7 +60,12 @@ interface ActorDraw {
   nodeId: string;
   faceDx: number;
   faceDy: number;
+  ribbon: Array<{ x: number; y: number; age: number }>;
+  ghosts: Array<{ rig: SpriteMotionState; faceDx: number; faceDy: number; age: number }>;
 }
+
+const RIBBON_SEC = 0.55;
+const GHOST_SEC = 0.3;
 
 type GuojingPose = "idle" | "happy" | "shocked" | "dizzy";
 
@@ -73,7 +79,7 @@ export function makeCamera(): CameraState {
 
 // Empty juice buffers
 export function makeFx(): BoardFx {
-  return { pops: [], coins: [], dust: [], bursts: [], builds: [], trails: [], shake: 0 };
+  return { pops: [], coins: [], dust: [], rings: [], bursts: [], builds: [], trails: [], shake: 0 };
 }
 
 // Living board renderer with hop queues and camera follow
@@ -95,6 +101,8 @@ export class WorldBoard {
   hopPreview: string[] = [];
   followSeat = 0;
   walkLeft = 0;
+  plateDips = new Map<string, number>();
+  shotBox = { jumpZ: 0 };
   showTurnMark = false;
   tilesAcross = 0;
   followLock = 0;
@@ -120,9 +128,15 @@ export class WorldBoard {
       y,
       heroHeight: heroId === "saodiseng" ? 64 : 78,
       assets: this.assets,
-      seed: id.length * 97 + nodeId.length,
+      seed: id.charCodeAt(0) * 97 + heroId.length * 31 + nodeId.length,
+      unit: mapSpriteScale(),
     });
-    return { id, heroId, rig: makeMotion(x, y), animator, nodeId, faceDx: -1, faceDy: 1 };
+    animator.onStep = (sx, sy) => this.fx.dust.push({ x: sx, y: sy, age: 0, size: 0.42 });
+    animator.onTouchdown = (sx, sy) => {
+      this.fx.dust.push({ x: sx, y: sy, age: 0, size: 1.05 });
+      this.fx.rings.push({ x: sx, y: sy, age: 0, color: id === "monk" ? "#FFE7A0" : roofColor(Number(id)) });
+    };
+    return { id, heroId, rig: makeMotion(x, y), animator, nodeId, faceDx: -1, faceDy: 1, ribbon: [], ghosts: [] };
   }
 
   // Copy animator pose onto the camera-facing rig
@@ -138,6 +152,13 @@ export class WorldBoard {
     actor.rig.flipScaleX = pose.flipScaleX;
     actor.rig.shadowScale = pose.shadowScale;
     actor.rig.alpha = pose.alpha;
+    actor.rig.gait = pose.gait;
+    actor.rig.bend = pose.bend;
+    actor.rig.phase = pose.phase;
+    if (actor.animator.walking) {
+      actor.faceDx = actor.animator.heading.x;
+      actor.faceDy = actor.animator.heading.y;
+    }
   }
 
   // Place new actors and, when idle, snap them to the opening tiles
@@ -175,24 +196,18 @@ export class WorldBoard {
     const from = nodeWorld(fromId);
     const path = [from, ...v4ViaPoints(fromId, nodeId), landAt];
     actor.animator.hopTo(from, landAt, {
-      next: nextId ? nodeWorld(nextId) : undefined,
+      next: nextId ? v4ViaPoints(nodeId, nextId)[0] ?? nodeWorld(nextId) : undefined,
       stepsRemaining: remaining,
       forkArrival,
       path,
       durationMs: hopDurationMs(pathLength(path)),
       onLand: () => {
         actor.nodeId = nodeId;
-        this.fx.dust.push({ x: landAt.x, y: landAt.y, age: 0 });
+        this.plateDips.set(nodeId, 0);
         if (playerId === this.followSeat) this.walkLeft = Math.max(0, remaining - 1);
       },
     });
     this.fx.trails.push({ x: from.x, y: from.y, age: 0 });
-    const hopDx = landAt.x - from.x;
-    const hopDy = landAt.y - from.y;
-    if (Math.abs(hopDx) > 1.5 || Math.abs(hopDy) > 1.5) {
-      actor.faceDx = hopDx;
-      actor.faceDy = hopDy;
-    }
     if (playerId === this.followSeat) this.walkLeft = remaining;
   }
 
@@ -346,6 +361,7 @@ export class WorldBoard {
 
   // Flash one hero's comic pose for live tile resolution
   flashHeroReaction(playerId: number, pose: GuojingPose, durationMs = 1500): void {
+    if (pose !== "idle" && this.heroPose.get(playerId) !== pose) this.actors.get(String(playerId))?.animator.react(pose);
     this.heroPose.set(playerId, pose);
     this.heroPoseMs.set(playerId, durationMs);
     this.heroBubble.set(playerId, pose === "happy" ? "痛快！" : pose === "shocked" ? "不好！" : pose === "dizzy" ? "晕乎乎…" : "");
@@ -405,12 +421,15 @@ export class WorldBoard {
     for (const player of state.players) {
       const actor = this.actors.get(String(player.id));
       if (!actor) continue;
+      actor.animator.unit = mapSpriteScale();
       actor.animator.update(dtMs, mult);
       const offset = stackOffset(state, player.id);
       actor.animator.crowd.x = offset.x;
       actor.animator.crowd.y = offset.y;
       this.syncRig(actor);
+      this.tickAfterglow(actor, dt);
     }
+    this.monk.animator.unit = mapSpriteScale();
     this.monk.animator.update(dtMs, mult);
     this.syncRig(this.monk);
     this.coins.update(dtMs, mult);
@@ -441,6 +460,29 @@ export class WorldBoard {
     return this.monk.animator.busy;
   }
 
+  // Leave a silk ribbon behind a run and faint after-images behind a leap
+  tickAfterglow(actor: ActorDraw, dt: number): void {
+    for (const point of actor.ribbon) point.age += dt;
+    actor.ribbon = actor.ribbon.filter((point) => point.age < RIBBON_SEC);
+    for (const ghost of actor.ghosts) ghost.age += dt;
+    actor.ghosts = actor.ghosts.filter((ghost) => ghost.age < GHOST_SEC);
+    if (!actor.animator.walking) return;
+    const x = actor.rig.x;
+    const y = actor.rig.y - actor.rig.jumpZ - mapPx(24);
+    const last = actor.ribbon[actor.ribbon.length - 1];
+    if (!last || Math.hypot(last.x - x, last.y - y) > 3) actor.ribbon.push({ x, y, age: 0 });
+    const lastGhost = actor.ghosts[actor.ghosts.length - 1];
+    if (actor.animator.leaping && (!lastGhost || lastGhost.age > 0.07)) {
+      actor.ghosts.push({ rig: { ...actor.rig }, faceDx: actor.faceDx, faceDy: actor.faceDy, age: 0 });
+    }
+  }
+
+  // True at the instant one tile of a longer run is done and the next has not begun
+  betweenTiles(): boolean {
+    for (const actor of this.actors.values()) if (actor.animator.flowing) return true;
+    return false;
+  }
+
   // Age pops, coins, dust, and screen shake
   tickFx(dt: number): void {
     for (const pop of this.fx.pops) pop.age += dt;
@@ -466,6 +508,12 @@ export class WorldBoard {
     this.fx.coins = this.fx.coins.filter((coin) => coin.age < 0.92);
     for (const puff of this.fx.dust) puff.age += dt;
     this.fx.dust = this.fx.dust.filter((puff) => puff.age < 0.4);
+    for (const ring of this.fx.rings) ring.age += dt;
+    this.fx.rings = this.fx.rings.filter((ring) => ring.age < 0.5);
+    for (const [nodeId, age] of this.plateDips) {
+      if (age + dt > 0.7) this.plateDips.delete(nodeId);
+      else this.plateDips.set(nodeId, age + dt);
+    }
     for (const trail of this.fx.trails) trail.age += dt;
     this.fx.trails = this.fx.trails.filter((trail) => trail.age < 0.4);
     for (const build of this.fx.builds) build.age += dt;
@@ -484,12 +532,12 @@ export class WorldBoard {
     clampCamera(this.camera, viewW, viewH);
   }
 
-  // Fly the camera onto a newly acting hero over 0.4s
+  // Glide the camera onto a newly acting hero
   flyToSeat(seat: number): void {
     if (this.followSeat === seat && this.followLock === seat) return;
     this.followSeat = seat;
     this.followLock = seat;
-    beginCameraFly(this.camera, 0.4);
+    beginCameraFly(this.camera, 0.55);
   }
 
   // Turn the acting hero toward a chosen fork and crouch before the hop
@@ -501,10 +549,6 @@ export class WorldBoard {
     actor.faceDx = to.x - from.x;
     actor.faceDy = to.y - from.y;
     actor.animator.hoverFork(to);
-    actor.rig.scaleX = 1.12;
-    actor.rig.scaleY = 0.86;
-    actor.animator.state.scaleX = 1.12;
-    actor.animator.state.scaleY = 0.86;
   }
 
   // Tile and world point each hero animation has currently reached
@@ -538,10 +582,13 @@ export class WorldBoard {
       for (const id of state.pending.choices) forks.push(nodeWorld(id));
     }
     if (this.hopPreview.length > 0) forks.push(nodeWorld(this.hopPreview[this.hopPreview.length - 1]!));
-    const bounce = actor ? Math.max(0, (actor.rig.scaleY - 1) * 1.1 * TILE_SPAN * mapSpriteScale()) : 0;
+    // Frame the whole leap up front, then ease back: following every bob would shake the town
+    const headroom = actor?.animator.walking ? mapPx(36) : actor?.rig.jumpZ ?? 0;
+    this.shotBox.jumpZ += (headroom - this.shotBox.jumpZ) * (1 - Math.exp(-dt / 0.18));
+    const bounce = actor ? mapPx(5) : 0;
     const box = heroFocusBox(actor?.rig.x ?? this.camera.x, actor?.rig.y ?? this.camera.y, forks, {
-      scaleY: actor?.rig.scaleY ?? 1,
-      jumpZ: actor?.rig.jumpZ ?? 0,
+      scaleY: 1,
+      jumpZ: this.shotBox.jumpZ,
       bounce,
     });
     tickBoxCamera(this.camera, box, viewW, viewH, insets, dt);
@@ -604,8 +651,9 @@ export class WorldBoard {
     ctx.fillStyle = "#7EC8A0";
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.save();
-    const shakeX = this.fx.shake > 0 ? (Math.random() - 0.5) * 8 : 0;
-    const shakeY = this.fx.shake > 0 ? (Math.random() - 0.5) * 8 : 0;
+    const jolt = Math.min(1, this.fx.shake / 0.14) * 5;
+    const shakeX = jolt * Math.sin(this.time * 71);
+    const shakeY = jolt * Math.sin(this.time * 97 + 1.3);
     ctx.translate(viewW / 2 + shakeX, viewH / 2 + shakeY);
     ctx.scale(this.camera.scale, this.camera.scale);
     ctx.translate(-this.camera.x, -this.camera.y);
@@ -616,8 +664,12 @@ export class WorldBoard {
       this.air.drawLanterns(ctx, this.time);
     }
     this.drawRoadItems(ctx, state);
+    this.drawTouchdownRings(ctx);
+    this.drawRibbons(ctx, state);
     this.drawSortedCast(ctx, state);
+    if (this.fps >= 45) this.air.drawCloudShadows(ctx, this.time);
     if (this.fps >= 45) this.air.drawPetals(ctx);
+    this.drawStepBadge(ctx, state);
     this.drawGuojingBubble(ctx, state);
     this.drawLandPopup(ctx, state);
     this.drawFx(ctx);
@@ -628,10 +680,13 @@ export class WorldBoard {
   drawTown(ctx: CanvasRenderingContext2D, state: GameState): void {
     const lqipUrl = xiangyangMapLqipUrl();
     const map = getWorldMap() ?? getImage(xiangyangMapUrl()) ?? (lqipUrl ? getImage(lqipUrl) : null);
+    // A soft oversized copy keeps the countryside going when the view slips past the painted edge
+    const haze = lqipUrl ? getImage(lqipUrl) : null;
+    if (haze) ctx.drawImage(haze, -WORLD_W * 0.3, -WORLD_H * 0.3, WORLD_W * 1.6, WORLD_H * 1.6);
     if (map) ctx.drawImage(map, 0, 0, WORLD_W, WORLD_H);
     drawPathRoads(ctx);
     const active = state.players[this.followSeat] ?? state.players[state.currentPlayer];
-    drawTilePlates(ctx, state, active?.nodeId ?? null, this.time);
+    drawTilePlates(ctx, state, this.hopPreview.length > 0 ? this.hopPreview[this.hopPreview.length - 1]! : null, this.time, this.plateDips);
     drawStepTrails(ctx, this.fx.trails);
     this.drawStepOverlays(ctx, state);
     if (state.roadblockNode) {
@@ -646,19 +701,10 @@ export class WorldBoard {
     const active = state.players[this.followSeat] ?? state.players[state.currentPlayer];
     if (!active) return;
     const actor = this.actors.get(String(active.id));
-    const pulse = 0.45 + 0.35 * Math.sin(this.time * 5);
     const land = actor ? { x: actor.rig.x, y: actor.rig.y } : nodeWorld(active.nodeId);
     const destId = this.hopPreview.length > 0 ? this.hopPreview[this.hopPreview.length - 1]! : null;
     drawTileHighlights(ctx, actor?.nodeId ?? active.nodeId, destId, roofColor(active.id), this.time);
     if (actor && !actor.animator.busy && this.hopPreview.length === 0) drawLandingGoldRing(ctx, active.nodeId, this.time);
-    ctx.save();
-    ctx.strokeStyle = roofColor(active.id);
-    ctx.globalAlpha = pulse;
-    ctx.lineWidth = mapPx(3);
-    ctx.beginPath();
-    ctx.ellipse(land.x, land.y + mapPx(2), mapPx(20), mapPx(11), 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
     if (this.showTurnMark && actor && !actor.animator.busy) {
       const bob = mapPx(6) * Math.sin(this.time * 6);
       ctx.save();
@@ -674,14 +720,33 @@ export class WorldBoard {
       ctx.stroke();
       ctx.restore();
     }
+    // A light running down the road ahead shows the route without hiding the tile names
+    this.hopPreview.slice(0, -1).forEach((nodeId, index) => {
+      const pos = nodeWorld(nodeId);
+      const wave = Math.max(0, Math.sin(this.time * 7 - index * 0.9));
+      ctx.save();
+      ctx.globalAlpha = 0.4 + 0.5 * wave;
+      ctx.strokeStyle = "#FFE28A";
+      ctx.lineWidth = mapPx(2 + wave);
+      ctx.beginPath();
+      ctx.ellipse(pos.x, pos.y + mapPx(2), mapPx(24 + wave * 2), mapPx(15 + wave * 1.4), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  // Remaining-step badge, riding beside the hero in front of every building
+  drawStepBadge(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const active = state.players[this.followSeat] ?? state.players[state.currentPlayer];
+    const actor = active ? this.actors.get(String(active.id)) : undefined;
     if (this.walkLeft > 0 && actor) {
       const label = "剩" + this.walkLeft;
       ctx.save();
       ctx.font = wuxiaFont(mapPx(18));
       ctx.textAlign = "center";
       const w = ctx.measureText(label).width + mapPx(18);
-      const y = actor.rig.y - actor.rig.jumpZ - mapPx(78);
-      const x = actor.rig.x + mapPx(28);
+      const y = actor.rig.y - actor.rig.jumpZ * 0.5 - mapPx(64);
+      const x = actor.rig.x + mapPx(46);
       ctx.fillStyle = "#2B1E17";
       ctx.strokeStyle = "#FFF4C2";
       ctx.lineWidth = mapPx(3);
@@ -693,81 +758,69 @@ export class WorldBoard {
       ctx.fillText(label, x, y + 1);
       ctx.restore();
     }
-    this.hopPreview.forEach((nodeId, index) => {
-      const pos = nodeWorld(nodeId);
-      ctx.save();
-      ctx.fillStyle = "rgba(255, 213, 79, 0.88)";
-      ctx.strokeStyle = "#7a4a12";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + 2, 14, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#2B1E17";
-      const hopPx = screenFontPx(this.camera.scale, 14, 14);
-      ctx.font = wuxiaFont(hopPx);
-      ctx.textAlign = "center";
-      ctx.fillText(String(index + 1), pos.x, pos.y - Math.max(10, hopPx * 0.7));
-      ctx.restore();
-    });
   }
 
-  // Layered qi ribbons beneath a hero while they leap between tiles
-  drawHopArc(ctx: CanvasRenderingContext2D, actor: ActorDraw): void {
-    const x = actor.rig.x;
-    const y = actor.rig.y;
-    const lift = Math.max(12, actor.rig.jumpZ + 10);
-    const pulse = 0.72 + Math.sin(this.time * 18) * 0.12;
-    ctx.save();
-    ctx.globalAlpha = pulse;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    // Warm outer aura gives the jump a readable silhouette against the map.
-    ctx.strokeStyle = "rgba(242, 184, 48, .34)";
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(x - 27, y + 2);
-    ctx.quadraticCurveTo(x, y - lift - 8, x + 27, y + 2);
-    ctx.stroke();
-
-    // Main flowing ribbon with a moving dash pattern.
-    ctx.strokeStyle = "rgba(255, 239, 177, .96)";
-    ctx.lineWidth = 3.2;
-    ctx.setLineDash([7, 5]);
-    ctx.lineDashOffset = -this.time * 28;
-    ctx.beginPath();
-    ctx.moveTo(x - 27, y + 2);
-    ctx.quadraticCurveTo(x, y - lift - 8, x + 27, y + 2);
-    ctx.stroke();
-
-    // Jade inner accent suggests wuxia qi rather than a generic jump marker.
-    ctx.setLineDash([]);
-    ctx.strokeStyle = "rgba(128, 205, 166, .8)";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(x - 17, y + 3);
-    ctx.quadraticCurveTo(x, y - lift + 2, x + 17, y + 3);
-    ctx.stroke();
-
-    // Two small travelling sparks make the motion feel continuous.
-    for (let i = 0; i < 2; i++) {
-      const t = (this.time * 1.7 + i * .5) % 1;
-      const px = x - 27 + 54 * t;
-      const py = y + 2 - Math.sin(t * Math.PI) * (lift + 8);
-      ctx.globalAlpha = pulse * (1 - Math.abs(t - .5) * .7);
-      ctx.fillStyle = i === 0 ? "#fff1bd" : "#9ee2c1";
-      ctx.beginPath();
-      ctx.arc(px, py, 2.2 + Math.sin(this.time * 12 + i) * .6, 0, Math.PI * 2);
-      ctx.fill();
+  // Tapered silk ribbon in the player's colour, thickest at the hero and gone at the tail
+  drawRibbons(ctx: CanvasRenderingContext2D, state: GameState): void {
+    for (const actor of this.actors.values()) {
+      const points = actor.ribbon;
+      const player = state.players[Number(actor.id)];
+      if (points.length < 3 || !player?.alive) continue;
+      const offset = stackOffset(state, player.id);
+      for (const layer of [{ width: 14, color: roofColor(player.id), alpha: 0.5 }, { width: 4.5, color: "#FFF6D0", alpha: 0.75 }]) {
+        const left: Array<{ x: number; y: number }> = [];
+        const right: Array<{ x: number; y: number }> = [];
+        points.forEach((point, i) => {
+          const a = points[Math.max(0, i - 1)]!;
+          const b = points[Math.min(points.length - 1, i + 1)]!;
+          const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const fresh = 1 - point.age / RIBBON_SEC;
+          const half = mapPx(layer.width) * 0.5 * fresh;
+          // Older silk drifts down and flutters
+          const drift = mapPx(5) * (1 - fresh) + Math.sin(this.time * 13 - i * 0.55) * mapPx(2.2) * (1 - fresh);
+          const nx = (-(b.y - a.y) / len) * half;
+          const ny = ((b.x - a.x) / len) * half;
+          left.push({ x: point.x + nx, y: point.y + ny + drift });
+          right.push({ x: point.x - nx, y: point.y - ny + drift });
+        });
+        ctx.save();
+        ctx.translate(offset.x, offset.y);
+        ctx.globalAlpha = layer.alpha;
+        ctx.fillStyle = layer.color;
+        ctx.beginPath();
+        left.forEach((point, i) => (i === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
+        right.reverse().forEach((point) => ctx.lineTo(point.x, point.y));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
-    ctx.restore();
+  }
+
+  // Ground shockwave where a leap touches down
+  drawTouchdownRings(ctx: CanvasRenderingContext2D): void {
+    for (const ring of this.fx.rings) {
+      const t = ring.age / 0.5;
+      const grow = 1 - Math.pow(1 - t, 3);
+      ctx.save();
+      ctx.globalAlpha = (1 - t) * 0.85;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = mapPx(5) * (1 - t) + 0.5;
+      ctx.beginPath();
+      ctx.ellipse(ring.x, ring.y + mapPx(2), mapPx(16 + 30 * grow), mapPx(9 + 17 * grow), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#FFF6D0";
+      ctx.lineWidth = mapPx(2) * (1 - t) + 0.3;
+      ctx.beginPath();
+      ctx.ellipse(ring.x, ring.y + mapPx(2), mapPx(12 + 22 * grow), mapPx(7 + 12 * grow), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Depth-sort buildings and tokens together by anchor y
   drawSortedCast(ctx: CanvasRenderingContext2D, state: GameState): void {
-    this.drawMonk(ctx);
-    const draws: Array<{ y: number; paint: () => void }> = [];
+    const draws: Array<{ y: number; paint: () => void }> = [{ y: this.monk.rig.y, paint: () => this.drawMonk(ctx) }];
     for (const lot of propertyLots(state)) {
       const fx = this.fx.builds.find((entry) => entry.nodeId === lot.nodeId);
       draws.push({
@@ -780,7 +833,8 @@ export class WorldBoard {
       const actor = this.actors.get(String(player.id));
       if (!actor) continue;
       draws.push({
-        y: actor.rig.y,
+        // A runner leaving a crowded tile passes in front of the others
+        y: actor.rig.y + (actor.animator.walking ? mapPx(20) : 0),
         paint: () => {
           this.drawActor(ctx, actor, state, false);
           if (player.cloneTurns > 0) this.drawClone(ctx, actor);
@@ -795,8 +849,16 @@ export class WorldBoard {
   drawMonk(ctx: CanvasRenderingContext2D): void {
     const img = getSaodiseng();
     const rig = this.monk.rig;
-    drawTileShadow(ctx, rig.x, rig.y, 1);
-    if (img) ctx.drawImage(img, rig.x - mapPx(20), rig.y - mapPx(52), mapPx(40), mapPx(52));
+    drawTileShadow(ctx, rig.x, rig.y, rig.shadowScale);
+    if (!img) return;
+    // Slow sweeping sway at rest, a rolling shuffle on the move
+    const roll = this.monk.animator.walking ? 0.09 * Math.sin((rig.gait * Math.PI) / 2) : 0.035 * Math.sin(this.time * 1.9);
+    ctx.save();
+    ctx.translate(rig.x, rig.y - rig.jumpZ);
+    ctx.rotate(roll);
+    ctx.scale(rig.scaleX, rig.scaleY);
+    ctx.drawImage(img, -mapPx(20), -mapPx(52), mapPx(40), mapPx(52));
+    ctx.restore();
   }
 
   // Bobbing road 秘籍 and silver pouches
@@ -825,17 +887,24 @@ export class WorldBoard {
     const player = state.players[Number(actor.id)];
     if (!player) return;
     const offset = stackOffset(state, player.id);
-    const walking = actor.animator.busy;
+    const walking = actor.animator.walking;
     const active = player.id === state.currentPlayer;
     let pose: Expression = player.expression;
     if ((this.heroPoseMs.get(player.id) ?? 0) > 0) pose = this.heroPose.get(player.id) ?? pose;
     else if (player.sleepTurns > 0 || player.jailTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
-    if (actor.rig.jumpZ > 2) this.drawHopArc(ctx, actor);
     const ring = roofColor(player.id);
-    if (!drawHero4DirSprite(ctx, player.heroId, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active, ring)) {
-      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time, ring);
+    for (const ghost of actor.ghosts) {
+      ctx.save();
+      ctx.globalAlpha = 0.3 * (1 - ghost.age / GHOST_SEC);
+      if (!drawHero4DirSprite(ctx, player.heroId, ghost.rig, ghost.faceDx, ghost.faceDy, true, pose, this.time, offset, false, ring, true)) {
+        drawStandeeSprite(ctx, player.heroId, ghost.rig, ghost.faceDx, offset, false, this.time, ring, true, true);
+      }
+      ctx.restore();
     }
-    drawNameFlag(ctx, actor.rig.x + offset.x, actor.rig.y + offset.y, player.name, ring);
+    if (!drawHero4DirSprite(ctx, player.heroId, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active, ring)) {
+      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time, ring, walking);
+    }
+    if (active || (offset.x === 0 && offset.y === 0)) drawNameFlag(ctx, actor.rig.x + offset.x, actor.rig.y + offset.y, player.name, ring);
     this.drawStatus(ctx, player, { ...actor.rig, x: actor.rig.x + offset.x, y: actor.rig.y + offset.y });
   }
 
@@ -874,8 +943,14 @@ export class WorldBoard {
     const actor = this.actors.get(String(state.currentPlayer));
     if (!actor) return;
     const x = actor.rig.x;
-    const y = actor.rig.y - actor.rig.jumpZ - 118;
+    const y = actor.rig.y - this.shotBox.jumpZ - mapPx(HERO_DRAW_PX) - 12;
+    const age = (900 - this.landPopupMs) / 1000;
+    const pop = age < 0.2 ? easeOutBack(age / 0.2) : 1;
     ctx.save();
+    ctx.globalAlpha = Math.min(1, age / 0.08, this.landPopupMs / 180);
+    ctx.translate(x, y);
+    ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
+    ctx.translate(-x, -y);
     ctx.font = wuxiaFont(18);
     ctx.textAlign = "center";
     const w = Math.max(88, ctx.measureText(this.landPopup).width + 24);
@@ -957,7 +1032,11 @@ export class WorldBoard {
     for (const puff of this.fx.dust) {
       if (dust) {
         const frame = Math.min(5, Math.floor(puff.age * 20));
-        ctx.drawImage(dust, frame * 64, 0, 64, 64, puff.x - 28, puff.y - 32, 56, 56);
+        const size = mapPx(56) * (puff.size ?? 1);
+        ctx.save();
+        ctx.globalAlpha = (puff.size ?? 1) < 1 ? 0.7 : 1;
+        ctx.drawImage(dust, frame * 64, 0, 64, 64, puff.x - size / 2, puff.y - size * 0.68, size, size);
+        ctx.restore();
       } else {
         ctx.save();
         ctx.globalAlpha = 1 - puff.age / 0.4;

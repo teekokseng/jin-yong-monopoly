@@ -620,6 +620,8 @@ function GameScreen({
       board.setHudAvoid(readHudAvoidRects(), { left: box.left, top: box.top, right: box.right, bottom: box.bottom });
       pumpPresenter(dt * 1000);
       board.tick(stateRef.current, dt, viewW, viewH);
+      // A run that just crossed a tile picks up the next one in this same frame
+      if (board.betweenTiles()) pumpPresenter(0);
       board.draw(ctx, stateRef.current, viewW, viewH);
       if (new URLSearchParams(window.location.search).get("debug") === "1") {
         const host = window as Window & { __jy?: Record<string, unknown> };
@@ -989,8 +991,8 @@ function GameScreen({
 
       {diceFace !== null && (rolling || busy) ? (
         <div className="dice-callout">
-          <img src={inlineDiceUrl(diceFace)} alt={"骰子" + diceFace} />
-          <span>掷出 {diceFace} 点！</span>
+          <DiceCube face={diceFace} ms={Math.round(600 / speed)} />
+          <span className={rolling ? "dice-result" : "dice-result shown"}>掷出 {diceFace} 点！</span>
         </div>
       ) : null}
 
@@ -1716,6 +1718,25 @@ function TileBody({ state, nodeId }: { state: GameState; nodeId: string }) {
       ) : (
         <p>此处不是民宅，路过自有际遇。</p>
       )}
+    </div>
+  );
+}
+
+// Rotation that turns each face of the cube toward the player
+const DICE_TURN: Record<number, [number, number]> = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+
+// Tumbling 3D die that settles on the rolled face
+function DiceCube({ face, ms }: { face: number; ms: number }) {
+  const [rx, ry] = DICE_TURN[face] ?? [0, 0];
+  const style = { "--rx": rx + "deg", "--ry": ry + "deg", animationDuration: ms + "ms" } as React.CSSProperties;
+  return (
+    <div className="dice-stage" role="img" aria-label={"骰子" + face}>
+      <div className="dice-throw" style={{ animationDuration: ms + "ms" }}>
+        <div className="dice-cube" style={style}>
+          {[1, 2, 3, 4, 5, 6].map((pip) => <img key={pip} className={"dice-side side-" + pip} src={inlineDiceUrl(pip)} alt="" />)}
+        </div>
+      </div>
+      <i className="dice-shade" style={{ animationDuration: ms + "ms" }} />
     </div>
   );
 }

@@ -11,6 +11,9 @@ export interface SpriteMotionState {
   flipScaleX: number;
   shadowScale: number;
   alpha: number;
+  gait: number;
+  bend: number;
+  phase: number;
 }
 
 export interface HopJob {
@@ -28,7 +31,7 @@ export interface HopJob {
 
 // Fresh foot-anchored rig at a world point
 export function makeMotion(x: number, y: number): SpriteMotionState {
-  return { x, y, jumpZ: 0, scaleX: 1, scaleY: 1, rotation: 0, facing: 1, flipScaleX: 1, shadowScale: 1, alpha: 1 };
+  return { x, y, jumpZ: 0, scaleX: 1, scaleY: 1, rotation: 0, facing: 1, flipScaleX: 1, shadowScale: 1, alpha: 1, gait: 0, bend: 0, phase: 0 };
 }
 
 // Clamp animation dt so a hitch never skips impact beats

@@ -55,7 +55,7 @@ export function makeFollowCamera(targetX: number, targetY: number): FollowCamera
   };
 }
 
-// Start a 0.4s fly from the current camera onto the next hero
+// Start a fly from the current camera onto the next hero
 export function beginCameraFly(camera: FollowCamera, duration = 0.4): void {
   camera.flyFromX = camera.x;
   camera.flyFromY = camera.y;
@@ -144,7 +144,7 @@ export function tickFollowCamera(
   const step = Math.min(dt, 0.05);
   recenterPeek(camera, step);
   const wantScale = cartoonScale(viewW, viewH, camera.overview, camera.tilesAcross, camera.zoomMul);
-  const scaleAlpha = 1 - Math.exp(-step / 0.12);
+  const scaleAlpha = 1 - Math.exp(-step / 0.2);
   camera.scale += (wantScale - camera.scale) * scaleAlpha;
 
   const focusX = targetX + camera.dragX;
@@ -172,7 +172,7 @@ export function tickBoxCamera(
   const wantScale = camera.overview
     ? cartoonScale(viewW, viewH, true, camera.tilesAcross, camera.zoomMul)
     : fitScaleForBox(box, viewW, viewH, insets, play);
-  const scaleAlpha = 1 - Math.exp(-step / 0.12);
+  const scaleAlpha = 1 - Math.exp(-step / 0.2);
   camera.scale += (wantScale - camera.scale) * scaleAlpha;
 
   const cx = (box.minX + box.maxX) / 2 + camera.dragX;
