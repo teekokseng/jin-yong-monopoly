@@ -1352,7 +1352,7 @@ function assertPromptGate(beforeSeq, result, label) {
   check(!audioSrc.includes("board=v4") && !audioSrc.includes("boardId"), "board music does not depend on the v4 flag");
   const appAudio = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
   check(appAudio.includes('from "../audio/wuxiaAudioV5.ts"'), "every board uses the v5 audio engine");
-  check(boardFromSearch("") === "v4", "default board is the 44-stop v4 town");
+  check(boardFromSearch("") === "v4", "default board is the v4 town");
   check(boardFromSearch("?board=v3") === "v3", "board=v3 is an explicit flag");
   check(boardFromSearch("?board=v4") === "v4", "board=v4 opens the v4 board");
   check(boardFromSearch("?debug=1&board=v4") === "v4", "debug=1 and board=v4 still opens v4");
@@ -1384,7 +1384,7 @@ function assertPromptGate(beforeSeq, result, label) {
   const v4PlayCover = Math.max(v4PlayW / 1560, v4PlayH / 1080);
   check(v4PlayScale + 1e-9 >= v4PlayCover, "v4 portrait play canvas covers the painted board");
   const v4PortraitSpacing = neighborStopGapPx(v4PlayScale);
-  check(v4PortraitSpacing >= PORTRAIT_STOP_GAP_MIN && v4PortraitSpacing <= PORTRAIT_STOP_GAP_MAX, "v4 portrait stop spacing stays 70-95px");
+  check(v4PortraitSpacing >= 75 && v4PortraitSpacing <= 95, "v4 portrait stop spacing stays 75-95px");
   const v4LandscapeScale = playCameraScale(932, 430, 8.5);
   check(v4LandscapeScale + 1e-9 >= Math.max(932 / 1560, 430 / 1080), "v4 landscape scale covers the painted board");
   check(neighborStopGapPx(v4LandscapeScale) + 1e-6 >= 90, "v4 landscape camera stays close on 932x430");
@@ -1433,6 +1433,26 @@ function assertPromptGate(beforeSeq, result, label) {
   const jsonIds = new Set(stops.map((stop) => v4NodeId(stop.id)));
   check(MAP_V2.filter((node) => node.zone === "main").every((node) => jsonIds.has(node.id)), "v4 graph ids all come from the nodes JSON");
   check(stops.every((stop) => jsonIds.has(v4NodeId(stop.id)) && MAP_V2.some((node) => node.id === v4NodeId(stop.id))), "every JSON stop is on the v4 graph");
+  const trap304 = stops.find((stop) => stop.id === 304);
+  check(Boolean(trap304) && trap304.type === "trap" && nodeById("V304").type === "trap", "stop 304 is the trap tile from the nodes JSON");
+  check(nodeById("V302").neighbors.includes("V304") && nodeById("V304").neighbors.includes("V303"), "断桥 lane runs 302 to 304 to 303");
+  check(HANDLED_TILE_TYPES.includes("trap"), "trap tiles stay on the existing trap handler");
+  {
+    let trapState = createGame({
+      seed: 304,
+      mode: "quick",
+      boardId: "v4",
+      players: [
+        { heroId: "guojing", isAI: false, name: "郭靖" },
+        { heroId: "huangrong", isAI: true, name: "黄蓉" },
+      ],
+    });
+    trapState = place(trapState, "V302");
+    trapState.players[0].lastNodeId = "V301";
+    trapState = must(trapState, { type: "ROLL_DICE", cheatSteps: 1 }, "land V304");
+    trapState = settle(trapState);
+    check(trapState.players[0].zone === "unlucky" || trapState.players[0].nodeId === "E0" || trapState.players[0].nodeId === startNodeId(), "V304 trap warps through the existing trap logic");
+  }
   const jailStop = stops.find((stop) => stop.type === "jail");
   check(Boolean(jailStop) && nodeById(v4NodeId(jailStop.id)).type === "jail", "v4 jail tile comes from the nodes JSON");
   const shrineStop = stops.find((stop) => stop.type === "shrine" && stop.label === "仙人坛");
@@ -1448,11 +1468,14 @@ function assertPromptGate(beforeSeq, result, label) {
     check(fork.choices.every((choice) => node.neighbors.includes(v4NodeId(choice))), "fork " + fork.node + " offers the JSON choices");
     const branch = Array.isArray(v4json[fork.branch]) ? v4json[fork.branch] : [];
     check(branch.length > 0 && fork.choices.includes(branch[0].id), "fork " + fork.node + " opens its JSON branch");
-    for (let i = 0; i < branch.length - 1; i++) {
-      check(nodeById(v4NodeId(branch[i].id)).neighbors.includes(v4NodeId(branch[i + 1].id)), "branch " + fork.branch + " runs " + branch[i].id + " to " + branch[i + 1].id);
+    const branchIds = new Set(branch.map((stop) => stop.id));
+    for (const stop of branch) {
+      for (const next of stop.next || []) {
+        if (!branchIds.has(next) && next !== fork.rejoins) continue;
+        check(nodeById(v4NodeId(stop.id)).neighbors.includes(v4NodeId(next)), "branch " + fork.branch + " runs " + stop.id + " to " + next);
+      }
     }
-    const last = branch[branch.length - 1];
-    check(Boolean(last) && nodeById(v4NodeId(last.id)).neighbors.includes(v4NodeId(fork.rejoins)), "fork " + fork.node + " rejoins at " + fork.rejoins);
+    check(branch.some((stop) => nodeById(v4NodeId(stop.id)).neighbors.includes(v4NodeId(fork.rejoins))), "fork " + fork.node + " rejoins at " + fork.rejoins);
   }
   const byNum = new Map(stops.map((stop) => [stop.id, stop]));
   for (const edge of v4json.edges) {
@@ -1462,6 +1485,8 @@ function assertPromptGate(beforeSeq, result, label) {
     check(Boolean(a && b), "v4 edge " + ends.from + "-" + ends.to + " points at real nodes");
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
     check(dist >= 100 && dist <= 160, "neighbour spacing " + ends.from + "-" + ends.to + " is " + dist.toFixed(1));
+    const screenGap = dist * v4PlayScale;
+    check(screenGap >= 75 && screenGap <= 95, "portrait neighbour " + ends.from + "-" + ends.to + " is " + screenGap.toFixed(1) + "px on screen");
     if (!Array.isArray(edge) && edge.via) {
       check(edge.via.every((point) => point && typeof point.x === "number" && typeof point.y === "number"), "edge " + ends.from + "->" + ends.to + " via is [{x,y}]");
       const walked = v4ViaPoints("V" + ends.from, "V" + ends.to);

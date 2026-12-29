@@ -258,6 +258,8 @@ function GameScreen({
   const chestPickSent = useRef(false);
   const dispatchRef = useRef<(cmd: GameCommand) => boolean>(() => false);
   const [shopPick, setShopPick] = useState(makeShopPick());
+  const [shopOpen, setShopOpen] = useState<ItemId | null>(null);
+  const [bagOpenItem, setBagOpenItem] = useState<string | null>(null);
   const behindSince = useRef(0);
   const failsafeWarned = useRef(false);
   const lastPresented = useRef(state.seq);
@@ -972,6 +974,7 @@ function GameScreen({
         title="大宋钱庄"
         subtitle={nodeById(state.players[state.currentPlayer]!.nodeId).name}
         open={state.phase === "AWAITING_PASS_BANK" && humanTurn && actionReady}
+        sheetClass="bank-sheet"
         anchor={heroAnchor}
         footer={
           <SheetButton kind="lacquer" onClick={() => dispatch({ type: "PASS_BANK", mode: "SKIP" })}>
@@ -1063,39 +1066,45 @@ function GameScreen({
                       const shortfall = Math.max(0, price - buyer.cash);
                       const selected = shopPick.selected === itemId;
                       return (
-                        <div
-                          key={itemId}
-                          className={"shop-row p12-inset" + (selected ? " on" : "") + (shortfall > 0 ? " is-short" : "")}
-                          onClick={() => setShopPick(selectShopItem(shopPick, itemId))}
-                        >
-                          <ItemGlyph id={itemId} />
-                          <div>
-                            <b>{itemById(itemId).name}</b>
-                            <p>{itemById(itemId).text}</p>
-                          </div>
-                          <button
-                            type="button"
-                            className={"shop-price p12-btn " + (selected && shortfall === 0 && !full ? "vermilion" : "gold") + (shortfall > 0 || full ? " is-short" : "") + (shortShake === itemId ? " short-shake" : "")}
-                            disabled={full}
-                            onClick={(event) => {
-                              event.stopPropagation();
+                        <div key={itemId} className="shop-item-block">
+                          <div
+                            className={"shop-row p12-inset" + (selected ? " on" : "") + (shortfall > 0 ? " is-short" : "")}
+                            onClick={() => {
                               setShopPick(selectShopItem(shopPick, itemId));
-                              if (full) return;
-                              if (shortfall > 0) {
-                                refuseShortfall(shortfall, itemId);
-                                return;
-                              }
-                              if (selected) {
-                                const bought = confirmShopBuy(selectShopItem(shopPick, itemId));
-                                if (bought) {
-                                  dispatch({ type: "PASS_SHOP", action: "BUY", itemId: bought });
-                                  setShopPick(makeShopPick());
-                                }
-                              }
+                              setShopOpen((current) => (current === itemId ? null : itemId));
                             }}
                           >
-                            {full ? "行囊已满" : shopBuyLabel(price, shortfall, selected)}
-                          </button>
+                            <ItemGlyph id={itemId} />
+                            <div>
+                              <b>{itemById(itemId).name}</b>
+                              <p>{itemById(itemId).text}</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={"shop-price p12-btn " + (selected && shortfall === 0 && !full ? "vermilion" : "gold") + (shortfall > 0 || full ? " is-short" : "") + (shortShake === itemId ? " short-shake" : "")}
+                              disabled={full}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setShopPick(selectShopItem(shopPick, itemId));
+                                if (full) return;
+                                if (shortfall > 0) {
+                                  refuseShortfall(shortfall, itemId);
+                                  return;
+                                }
+                                if (selected) {
+                                  const bought = confirmShopBuy(selectShopItem(shopPick, itemId));
+                                  if (bought) {
+                                    dispatch({ type: "PASS_SHOP", action: "BUY", itemId: bought });
+                                    setShopPick(makeShopPick());
+                                    setShopOpen(null);
+                                  }
+                                }
+                              }}
+                            >
+                              {full ? "行囊已满" : shopBuyLabel(price, shortfall, selected)}
+                            </button>
+                          </div>
+                          {shopOpen === itemId ? <p className="item-full reward-scroll">{itemById(itemId).text}</p> : null}
                         </div>
                       );
                     })
@@ -1391,34 +1400,59 @@ function GameScreen({
       <ScrollSheet
         title={"行囊 · " + player.items.length + " 件"}
         open={bagOpen}
-        onClose={() => setBagOpen(false)}
+        onClose={() => {
+          setBagOpen(false);
+          setBagOpenItem(null);
+        }}
         footer={
-          <SheetButton kind="parchment" onClick={() => setBagOpen(false)}>
+          <SheetButton
+            kind="parchment"
+            onClick={() => {
+              setBagOpen(false);
+              setBagOpenItem(null);
+            }}
+          >
             收起行囊
           </SheetButton>
         }
       >
         {player.items.length === 0 ? <p>行囊空空。走到牌坊或钱庄再买道具。</p> : null}
         <div className="bag-rows">
-          {player.items.map((itemId, index) => (
-            <button
-              key={itemId + index}
-              type="button"
-              className="bag-row p12-inset"
-              onClick={() => {
-                if (!canRoll) return;
-                setBagOpen(false);
-                useBagItem(itemId);
-              }}
-            >
-              <ItemGlyph id={itemId} />
-              <div>
-                <b>{itemById(itemId).name}</b>
-                <p>{itemById(itemId).text}</p>
+          {player.items.map((itemId, index) => {
+            const key = itemId + index;
+            const item = itemById(itemId);
+            return (
+              <div key={key} className="bag-item-block">
+                <div className="bag-row p12-inset">
+                  <button
+                    type="button"
+                    className="bag-row-main"
+                    onClick={() => setBagOpenItem((current) => (current === key ? null : key))}
+                  >
+                    <ItemGlyph id={itemId} />
+                    <div>
+                      <b>{item.name}</b>
+                      <p>{item.text}</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className="bag-use"
+                    disabled={!canRoll}
+                    onClick={() => {
+                      if (!canRoll) return;
+                      setBagOpen(false);
+                      setBagOpenItem(null);
+                      useBagItem(itemId);
+                    }}
+                  >
+                    使用 ›
+                  </button>
+                </div>
+                {bagOpenItem === key ? <p className="item-full reward-scroll">{item.text}</p> : null}
               </div>
-              <span>使用 ›</span>
-            </button>
-          ))}
+            );
+          })}
         </div>
       </ScrollSheet>
 

@@ -1442,6 +1442,8 @@ button { cursor: pointer; }
   font-weight: 800;
 }
 .count-row, .seat-setup { display: grid; gap: 8px; margin-bottom: 12px; }
+.setup-sheet .seat-setup-row { min-height: 48px; }
+.setup-sheet .sheet-body { overflow: hidden; }
 .count-row { grid-template-columns: repeat(4, 1fr); }
 .player-chip {
   min-width: 48px;
@@ -1897,18 +1899,20 @@ button { cursor: pointer; }
 
 .shop-wallet { font-size: 16px; display: flex; align-items: center; gap: 6px; }
 .shop-rows { display: grid; gap: 8px; }
+.shop-item-block, .bag-item-block { display: grid; gap: 4px; }
 .shop-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 96px;
+  grid-template-columns: 44px minmax(0, 1fr) 96px;
   gap: 8px;
   align-items: center;
-  min-height: 88px;
+  min-height: 64px;
   cursor: pointer;
 }
+.shop-row .item-glyph { width: 44px; height: 44px; }
 .shop-row.on { outline: 3px solid #e6c27a; transform: translateY(-2px); }
-.shop-row b { font-size: 18px; font-weight: 700; }
-.shop-row p { margin: 0; font-size: 15px; line-height: 1.4; }
-.shop-price { min-width: 84px; min-height: 52px; }
+.shop-row b { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-row p { margin: 0; font-size: 15px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-price { min-width: 84px; min-height: 48px; }
 
 .chest-btn { position: relative; background: transparent; border: 0; box-shadow: none; }
 .chest-btn.picked { outline: none; box-shadow: none; }
@@ -2005,7 +2009,7 @@ button { cursor: pointer; }
   min-height: 64px;
   font-size: 17px;
 }
-.bank-row small { font-size: 14px; font-weight: 400; white-space: nowrap; }
+.bank-row small { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .p12-section .p12-icon-deposit,
 .p12-section .p12-icon-withdraw { background-color: transparent; }
 
@@ -2024,22 +2028,58 @@ button { cursor: pointer; }
   .bank-balances b { font-size: 22px; }
   .p12-section { margin: 4px 0; }
   .p12-footer { padding-top: 6px; }
+  .bank-sheet .p12-header { margin-bottom: 4px; }
+  .bank-sheet .p12-title { font-size: 18px; min-height: 40px; }
+  .kit-ready .bank-sheet .p12-nameplate { border-width: 6px 12px; min-height: 40px; }
+  .bank-sheet .bank-balances { gap: 6px; }
+  .bank-sheet .bank-balances .p12-inset { min-height: 44px; padding: 2px 6px; gap: 0; }
+  .bank-sheet .bank-balances span { font-size: 14px; }
+  .bank-sheet .bank-balances b { font-size: 18px; }
+  .bank-sheet .p12-section { margin: 2px 0; }
+  .bank-sheet .bank-row { gap: 6px; }
+  .bank-sheet .bank-row .sheet-btn { min-height: 48px; padding: 2px 6px; gap: 1px; font-size: 15px; }
+  .bank-sheet .sheet-body { overflow: auto; }
+  .bank-sheet .p12-footer { padding-top: 4px; }
+  .setup-sheet .seat-setup { grid-template-columns: 1fr 1fr; }
+  .setup-sheet .seat-setup-row,
+  .setup-sheet .seat-setup .player-chip { min-height: 48px; }
+  .setup-sheet .seat-setup-row.on { padding: 0; }
 }
 
 .bag-rows { display: grid; gap: 8px; }
 .bag-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(0, 1fr) 72px;
   gap: 8px;
   align-items: center;
-  min-height: 88px;
+  min-height: 64px;
+  padding: 0 8px;
   text-align: left;
   border: 0;
   background: rgba(255, 246, 223, 0.72);
 }
-.bag-row b { font-size: 18px; font-weight: 700; }
-.bag-row p { margin: 0; font-size: 15px; line-height: 1.4; }
-.bag-row span { font-size: 16px; font-weight: 700; color: #a8281c; }
+.bag-row-main {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+}
+.bag-row .item-glyph { width: 44px; height: 44px; }
+.bag-row b { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bag-row p { margin: 0; font-size: 15px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bag-row span, .bag-use { font-size: 16px; font-weight: 700; color: #a8281c; }
+.bag-use {
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
 
 .score-sheet { display: grid; gap: 8px; }
 .score-row {
@@ -2707,6 +2747,7 @@ button { cursor: pointer; }
 .profile-sheet .bag-row {
   width: 100%;
   min-height: 64px;
+  grid-template-columns: 44px minmax(0, 1fr);
   text-align: left;
   cursor: pointer;
 }
@@ -2865,7 +2906,8 @@ button { cursor: pointer; }
   grid-template-rows: auto;
   align-items: center;
 }
-.p12-header-slot { grid-column: 1; }
+.p12-header-slot:first-child { grid-column: 1; }
+.p12-header-slot:last-child { grid-column: 3; }
 .p12-title {
   grid-column: 2;
   width: auto;
@@ -2901,6 +2943,11 @@ button { cursor: pointer; }
   .scroll-sheet { max-height: 100dvh; }
 }
 @media (orientation: landscape) and (max-height: 390px) {
+  .bank-sheet .bank-balances .p12-inset { min-height: 32px; }
+  .bank-sheet .bank-balances b { font-size: 16px; }
+  .bank-sheet .p12-section { margin: 0; }
+  .bank-sheet .p12-footer { padding-top: 0; }
+  .bank-sheet .p12-footer .sheet-btn { min-height: 48px; }
   .title-stage { grid-template-columns: minmax(168px, 32%) minmax(0, 1fr); }
   .title-actions .setup-open,
   .title-actions .start-game,

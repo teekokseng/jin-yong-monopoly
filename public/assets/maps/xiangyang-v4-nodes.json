@@ -2,7 +2,7 @@
   "mapImage": "maps/xiangyang-map-v4.webp",
   "width": 1560,
   "height": 1080,
-  "note": "Traced coordinates in 1560x1080 space on xiangyang-map-v4. Image pixels are 2048x1418; scale coords by imageW/1560 when drawing on the image. Follows Designer draft ids, types, prices and next links, with two added land lots (206 and 406). via points lie in the same coordinate space. 2026-12-29 respace: removed 15, 19, 206 (hops <70px on screen); 14-18 and 18-22 evenly respaced along the lane; parade branch 204->205->28 (205 no longer overlaps 28).",
+  "note": "Traced coordinates in 1560x1080 space on xiangyang-map-v4. Image pixels are 2048x1418; scale coords by imageW/1560 when drawing on the image. Follows Designer draft ids, types, prices and next links, with two added land lots (206 and 406). via points lie in the same coordinate space. 2026-12-29 respace: removed 15, 19, 206 (hops <70px on screen); 14-18 and 18-22 evenly respaced along the lane; parade branch 204->205->28 (205 no longer overlaps 28). 2026-12-29 P17: added 304 断桥落石 (trap) on the 断桥 lane so its 5 hops are ~104u; 205 moved to midpoint of 204-28.",
   "camera": {
     "zoom": 1.45,
     "overviewZoom": 1.0,
@@ -513,16 +513,16 @@
   "riskyShortcutBranch": [
     {
       "id": 301,
-      "x": 217,
-      "y": 464,
+      "x": 193,
+      "y": 466,
       "label": "断桥西",
       "type": "property",
       "district": "C",
       "price": 360,
       "toll": 90,
       "plotAnchor": [
-        215,
-        520
+        191,
+        522
       ],
       "next": [
         302
@@ -530,30 +530,41 @@
     },
     {
       "id": 302,
-      "x": 345,
-      "y": 448,
+      "x": 296,
+      "y": 454,
       "label": "险桥黑店",
       "type": "trap",
       "district": "C",
       "next": [
-        303
+        304
       ]
     },
     {
       "id": 303,
-      "x": 474,
-      "y": 444,
+      "x": 503,
+      "y": 440,
       "label": "断桥东",
       "type": "property",
       "district": "C",
       "price": 360,
       "toll": 90,
       "plotAnchor": [
-        505,
-        475
+        534,
+        471
       ],
       "next": [
         14
+      ]
+    },
+    {
+      "id": 304,
+      "x": 400,
+      "y": 446,
+      "label": "断桥落石",
+      "type": "trap",
+      "district": "C",
+      "next": [
+        303
       ]
     }
   ],
@@ -709,8 +720,8 @@
     },
     {
       "id": 205,
-      "x": 1285,
-      "y": 745,
+      "x": 1267,
+      "y": 748,
       "label": "练兵场",
       "type": "property",
       "district": "F",
@@ -930,11 +941,13 @@
     },
     {
       "from": 301,
-      "to": 302
-    },
-    {
-      "from": 302,
-      "to": 303
+      "to": 302,
+      "via": [
+        {
+          "x": 217,
+          "y": 464
+        }
+      ]
     },
     {
       "from": 303,
@@ -1055,6 +1068,26 @@
     {
       "from": 205,
       "to": 28
+    },
+    {
+      "from": 302,
+      "to": 304,
+      "via": [
+        {
+          "x": 345,
+          "y": 448
+        }
+      ]
+    },
+    {
+      "from": 304,
+      "to": 303,
+      "via": [
+        {
+          "x": 474,
+          "y": 444
+        }
+      ]
     }
   ],
   "forks": [
@@ -1145,16 +1178,6 @@
         "y": 823
       }
     ],
-    "303->14": [
-      {
-        "x": 539,
-        "y": 434
-      },
-      {
-        "x": 569,
-        "y": 417
-      }
-    ],
     "18->401": [
       {
         "x": 775,
@@ -1233,6 +1256,34 @@
       {
         "x": 997,
         "y": 407
+      }
+    ],
+    "301->302": [
+      {
+        "x": 217,
+        "y": 464
+      }
+    ],
+    "302->304": [
+      {
+        "x": 345,
+        "y": 448
+      }
+    ],
+    "304->303": [
+      {
+        "x": 474,
+        "y": 444
+      }
+    ],
+    "303->14": [
+      {
+        "x": 539,
+        "y": 434
+      },
+      {
+        "x": 569,
+        "y": 417
       }
     ]
   }

@@ -286,6 +286,7 @@ export function TitleScreen({
 
       <ScrollSheet
         title="对局设置"
+        sheetClass="setup-sheet"
         open={setupOpen}
         onClose={() => setSetupOpen(false)}
         footer={
