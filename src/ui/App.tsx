@@ -1116,6 +1116,7 @@ function GameScreen({
       </ScrollSheet>
 
       <ScrollSheet
+        sheetClass="land-choice-sheet"
         title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : startNodeId()).name}
         subtitle={
           state.pending?.kind === "buy"
