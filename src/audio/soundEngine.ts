@@ -8,6 +8,7 @@ type SfxName =
   | "step_hop"
   | "buy_land"
   | "upgrade_build"
+  | "upgrade_land"
   | "pay_toll"
   | "collect_gold"
   | "item_cast"
@@ -80,7 +81,7 @@ export class SoundEngine {
     if (this.muted || wuxiaAudio.muted) return;
     if (name === "dice_roll") wuxiaAudio.playDiceRoll();
     else if (name === "step_hop") wuxiaAudio.playStep();
-    else if (name === "buy_land" || name === "upgrade_build") wuxiaAudio.playBuy();
+    else if (name === "buy_land" || name === "upgrade_build" || name === "upgrade_land") wuxiaAudio.playBuy();
     else if (name === "pay_toll") wuxiaAudio.playRent();
     else if (name === "collect_gold") wuxiaAudio.playCoin();
     else if (name === "shrine_open") wuxiaAudio.playChest();
@@ -96,6 +97,7 @@ export class SoundEngine {
       dice_roll: "dice_roll",
       buy_land: "buy_land",
       upgrade_build: "upgrade_build",
+      upgrade_land: "upgrade_land",
       pay_toll: "pay_toll",
       pass_start: "collect_gold",
       collect_gold: "collect_gold",

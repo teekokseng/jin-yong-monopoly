@@ -1,5 +1,6 @@
 import type { HeroId, ItemId } from "../engine/types.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
+import { playerBuildingUrl as propertyBuildingUrl, propertyArtUrls } from "./buildingManifest.ts";
 
 const HERO_IDS: HeroId[] = ["guojing", "huangrong", "yangguo", "linghuchong", "weixiaobao", "zhangwuji", "dongfang"];
 const ITEM_IDS: ItemId[] = [
@@ -393,13 +394,34 @@ export function preloadAssets(): Promise<void> {
 // Read plot anchors after the board opens, without a background image burst
 export function preloadSecondaryAssets(): Promise<void> {
   if (secondaryPromise) return secondaryPromise;
-  secondaryPromise = loadBoardManifest();
+  secondaryPromise = (async () => {
+    await loadBoardManifest();
+    await loadPass13Art();
+  })();
   return secondaryPromise;
+}
+
+// Load property art, FX, and tile plates four at a time after the board is up
+async function loadPass13Art(): Promise<void> {
+  for (const url of propertyArtUrls()) void loadOne(url);
+}
+
+// Sprite URL for one owner's deed or L1–L4 building
+export function playerBuildingUrl(owner: number, visualLevel: number): string {
+  return propertyBuildingUrl(owner, visualLevel);
 }
 
 // Queue one decode and resolve with the image, or null after the retry fails
 export function queueDecodedImage(url: string): Promise<HTMLImageElement | null> {
   return loadOne(url).then(() => images.get(url) ?? null);
+}
+
+// Return a decoded image without starting a new download
+export function peekImage(url: string): HTMLImageElement | null {
+  if (failed.has(url)) return null;
+  const img = images.get(url);
+  if (!img || !img.complete || img.naturalWidth === 0) return null;
+  return img;
 }
 
 // Return a decoded image, or null when it failed or is still loading

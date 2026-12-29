@@ -18,8 +18,10 @@ import {
   propertyAt,
   startMatch,
   stateIsFinite,
+  upgradeCost,
 } from "../src/engine/index.ts";
-import { deadzonePx, layoutModeOf, tilesAcross } from "../src/ui/layoutMode.ts";
+import { CAMERA_PAD_PX, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroFocusBox, layoutModeOf, MIN_TILE_PX, minPlayScale, PLAY_TILE_PX, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { buildingDrawWidth, playerBuildingUrl, propertyArtUrls, visualBuildingLevel } from "../src/renderer/buildingManifest.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
 import { existsSync } from "node:fs";
 import { audioExtFromCanPlay, fallbackAudioExt } from "../src/audio/audioFormat.ts";
@@ -383,10 +385,10 @@ function settleUntil(state, phase) {
   let state = match(81, ["guojing", "huangrong", "yangguo", "zhangwuji"]);
   const prop = propertyAt(state, "M1");
   prop.owner = 1;
-  prop.level = 5;
+  prop.level = 4;
   prop.invested = 800;
   const toll = computeToll(state, state.players[0], prop);
-  check(toll > 0, "lv5 toll");
+  check(toll > 0, "manor toll");
   for (const id of ["M1", "M2", "M4", "M5"]) {
     const p = propertyAt(state, id);
     p.owner = 1;
@@ -395,6 +397,45 @@ function settleUntil(state, phase) {
   const districtToll = computeToll(state, state.players[0], propertyAt(state, "M1"));
   check(districtToll > computeToll({ ...state, properties: state.properties.map((p) => (p.nodeId === "M2" ? { ...p, owner: 0 } : p)) }, state.players[0], propertyAt(state, "M1")), "district +50%");
   check(buyCost(state.players[0], 220) === Math.round(220 * 0.8), "guojing buy discount");
+}
+{
+  let state = match(82, ["yangguo", "huangrong", "weixiaobao", "zhangwuji"]);
+  const price = buyCost(state.players[0], 220);
+  state = place(state, "M1");
+  state.players[0].cash = 8000;
+  state.phase = "AWAITING_LAND_CHOICE";
+  state.pending = { kind: "buy", nodeId: "M1", price };
+  state = must(state, { type: "BUY_OR_UPGRADE", accept: true }, "buy M1");
+  const bought = propertyAt(state, "M1");
+  check(bought.owner === 0 && bought.level === 1, "buy sets a level-1 hut");
+  const rents = [];
+  const baseRent = Math.round(220 * 0.2);
+  const mult = [0, 1, 2, 4, 7];
+  for (let level = 0; level <= 4; level++) {
+    rents.push(computeToll(state, state.players[1], { ...bought, owner: 0, level }));
+    check(rents[level] === Math.round(220 * 0.2 * mult[level]), "rent multiplier " + mult[level] + " at level " + level);
+  }
+  check(rents[1] === baseRent, "level-1 rent is the base rent");
+  for (let next = 2; next <= 4; next++) {
+    state.currentPlayer = 0;
+    state = place(state, "M1");
+    state.players[0].cash = 8000;
+    const cost = upgradeCost(state.players[0], 220, next);
+    const before = state.players[0].cash;
+    state.phase = "AWAITING_LAND_CHOICE";
+    state.pending = { kind: "upgrade", nodeId: "M1", cost, nextLevel: next, maxLevels: 1 };
+    const upgraded = applyCommand(state, { type: "BUY_OR_UPGRADE", accept: true, levels: 1 });
+    check(!upgraded.events.some((event) => event.type === "reject"), "upgrade to " + next);
+    check(upgraded.events.some((event) => event.type === "upgrade_land"), "upgrade emits upgrade_land");
+    state = upgraded.state;
+    const lot = propertyAt(state, "M1");
+    check(lot.level === next, "upgrade reaches level " + next);
+    check(state.players[0].cash === before - cost, "upgrade charges " + cost);
+    check(computeToll(state, state.players[1], lot) === rents[next], "upgraded rent matches level " + next);
+  }
+  state.currentPlayer = 0;
+  state = place(state, "M1");
+  check(propertyAt(state, "M1").level === 4, "manor stays at the top level");
 }
 
 // --- 12 items ---
@@ -424,7 +465,7 @@ function settleUntil(state, phase) {
   check(state.players[0].reverseTurns === 2, "reverse 2 turns");
   const prop = propertyAt(state, "M2");
   prop.owner = 1;
-  prop.level = 5;
+  prop.level = 4;
   prop.invested = 900;
   state.players[0].lastNodeId = "M1";
   state.players[1].cash = 50;
@@ -537,6 +578,42 @@ function settleUntil(state, phase) {
   state = must(state, { type: "SUBMIT_CHEAT", code: "DEBUGWIN" }, "debugwin");
   check(state.phase === "GAME_OVER" && state.winnerIds[0] === 0, "debug win");
 }
+{
+  let blocked = match(122, ["guojing", "huangrong"]);
+  const cashBefore = blocked.players[0].cash;
+  const denied = applyCommand(blocked, { type: "SUBMIT_CHEAT", code: "CASH:777" });
+  check(denied.events.some((event) => event.type === "reject"), "CASH cheat stays blocked without debug");
+  check(denied.state.players[0].cash === cashBefore, "blocked CASH leaves cash unchanged");
+  const deniedDice = applyCommand(blocked, { type: "SUBMIT_CHEAT", code: "DICE:3" });
+  check(deniedDice.events.some((event) => event.type === "reject"), "DICE cheat stays blocked without debug");
+  let debug = startMatch(createGame({
+    seed: 123,
+    mode: "quick",
+    debugCheats: true,
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "CASH:777" }, "debug cash");
+  check(debug.players[0].cash === 777, "CASH:n sets cash in debug");
+  debug = must(debug, { type: "SUBMIT_CHEAT", code: "DICE:3" }, "debug dice");
+  debug = must(debug, { type: "ROLL_DICE" }, "forced roll");
+  check(debug.lastSteps === 3, "DICE:n sets the next roll");
+  let online = startMatch(createGame({
+    seed: 124,
+    mode: "quick",
+    debugCheats: true,
+    onlineRoom: true,
+    players: [
+      { heroId: "guojing", isAI: false },
+      { heroId: "huangrong", isAI: true },
+    ],
+  })).state;
+  const onlineCash = applyCommand(online, { type: "SUBMIT_CHEAT", code: "CASH:50" });
+  check(onlineCash.events.some((event) => event.type === "reject"), "online rooms block CASH");
+  check(normalizeCheat("DICE:4") === "DICE:4" && normalizeCheat("CASH:90") === "CASH:90", "debug cheats keep their amounts");
+}
 
 // --- Secret hero GO2DONGFANG ---
 {
@@ -610,8 +687,20 @@ for (let i = 0; i < 50; i++) {
   check(layoutModeOf(390, 844) === "phone-portrait", "small phone portrait");
   check(layoutModeOf(844, 390) === "phone-landscape", "small phone landscape");
   check(layoutModeOf(1280, 720) === "desktop", "desktop layout");
-  check(tilesAcross("phone-portrait", 430, 932) === 6, "portrait shows six tiles");
-  check(tilesAcross("phone-landscape", 932, 430) === 9, "landscape shows nine tiles");
+  const portraitTiles = tilesAcross("phone-portrait", 430, 932);
+  const landscapeTiles = tilesAcross("phone-landscape", 932, 430);
+  check(portraitTiles >= 5 && portraitTiles <= 6, "portrait shows 5 to 6 tiles");
+  check(landscapeTiles >= 8 && landscapeTiles <= 9, "landscape shows 8 to 9 tiles");
+  check(430 / (portraitTiles * TILE_SPAN) * TILE_SPAN >= MIN_TILE_PX, "portrait tiles stay at least 44px");
+  check(PLAY_TILE_PX === 72 && CAMERA_PAD_PX === 16, "play tiles target 72px with 16px camera pad");
+  check(dockFits(96, 96) && !dockFits(97, 96), "dock fit assertion uses scrollHeight <= clientHeight");
+  const heroBox = heroFocusBox(200, 300, [{ x: 80, y: 300 }]);
+  check(heroBox.minY <= 300 - 1.2 * HERO_DRAW_PX + 0.01, "camera box includes the hero head");
+  check(heroBox.minX <= 80 - 28 && heroBox.maxX >= 200, "camera box includes fork destination tiles");
+  const wideFit = fitScaleForBox(heroBox, 430, 796, { left: 0, top: 0, right: 0, bottom: 0 }, 1.24);
+  check(wideFit <= 1.24 && wideFit >= minPlayScale(430, 796) - 0.001, "camera zooms out only as far as the min tile size");
+  check(heroBox.maxY >= 300, "camera box includes the hero feet");
+  check(HERO_DRAW_PX >= TILE_SPAN, "hero token is at least one tile tall");
   check(deadzonePx(430, 932) >= 28, "portrait deadzone");
   const memory = {
     data: new Map(),
@@ -932,6 +1021,25 @@ function humanCommand(state) {
   const loader = readFileSync(new URL("../src/ui/kitLoader.ts", import.meta.url), "utf8");
   const manifest = JSON.parse(readFileSync(new URL("../public/assets/manifest.json", import.meta.url), "utf8"));
   check(Object.keys(manifest.pass12bArt).length === 23, "manifest registers 23 Pass 12b paintings");
+  check(manifest.propertyArt && manifest.propertyArt.buildings && manifest.propertyArt.fx && manifest.propertyArt.tiles, "manifest.propertyArt is registered");
+  check(!manifest.buildings, "placeholder manifest.buildings is gone");
+  for (const url of propertyArtUrls()) {
+    check(existsSync(new URL("../public" + url, import.meta.url)), "property art file exists: " + url);
+  }
+  check(playerBuildingUrl(0, 1).includes("hut-p1") && playerBuildingUrl(3, 4).includes("manor-p4"), "pre-coloured tier sprites");
+  check(buildingDrawWidth(0) === 1.4 * 48 && buildingDrawWidth(4) === 1.4 * 100, "lots draw at 1.4x tier width");
+  check(visualBuildingLevel(0) === 0 && visualBuildingLevel(4) === 4 && visualBuildingLevel(5) === 4, "visual levels map deed to manor");
+  check(!css.includes("font-size: 12px") && !css.includes("font-size: 13px"), "no text under 14px");
+  check(css.includes("max-height: calc(96px + env(safe-area-inset-bottom))"), "portrait dock capped at 96px");
+  const dockRule = css.slice(css.lastIndexOf(".layout-phone-portrait .classic-dock"));
+  check(!dockRule.slice(0, 500).includes("overflow: hidden"), "portrait dock does not clip with overflow hidden");
+  check(css.includes("white-space: nowrap"), "labels stay on one line");
+  check(css.includes("存500两") === false, "bank labels live in the sheet markup");
+  check(css.includes("min-height: 64px") && css.includes("gap: 6px") && css.includes("font-size: 17px"), "bank buttons use 17px labels, 64px height, and 6px gap");
+  check(css.includes("calc(16px + env(safe-area-inset-top))"), "victory stack clears the safe area");
+  check(css.includes(".game-over .sheet-layer"), "victory hides leftover sheets");
+  check(css.includes("background-color: transparent"), "bank deposit icons sit on a transparent pill");
+  check(css.includes("steps(6) 1 forwards") && css.includes("0.5s"), "victory coin burst plays once at 12fps");
   check(css.includes("62 185 62 185 fill") && css.includes("60 180 62 190 fill") && css.includes("20 fill"), "victory, reward, and value tiles use the painted slices");
   check(css.includes("width: 130%") && css.includes("opacity: 0.85"), "chest glow is 1.3× and tap zones idle at 85%");
   check(loader.includes("i += 4") && loader.includes("pass12b"), "Pass 12b art loads four files at a time after the kit");

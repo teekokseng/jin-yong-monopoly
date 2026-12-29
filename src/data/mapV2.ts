@@ -35,7 +35,7 @@ export const DISTRICT_NAMES: Record<DistrictId, string> = {
   D: "光明绝巅",
 };
 
-export const BUILDING_NAMES = ["空地基", "客栈", "武馆", "钱庄分号", "宗师总舵", "英雄金像"] as const;
+export const BUILDING_NAMES = ["地契", "茅屋", "瓦房", "酒楼", "宝塔庄园"] as const;
 
 export const DISTRICT_COLOR: Record<DistrictId, string> = {
   A: "#3FA37A",

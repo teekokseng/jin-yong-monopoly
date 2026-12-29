@@ -114,7 +114,7 @@ export function nodeWorld(nodeId: string): { x: number; y: number } {
   return paintedPoint(nodeId);
 }
 
-// Building banner anchor from the painted map, or a spot beside the tile
+// Building banner anchor from the painted map, or a verge lot beside the tile
 export function plotAnchorWorld(nodeId: string): { x: number; y: number } {
   const tile = MAIN_TILE[nodeId];
   if (tile !== undefined) {
@@ -122,7 +122,20 @@ export function plotAnchorWorld(nodeId: string): { x: number; y: number } {
     if (node.plotAnchor) return { x: node.plotAnchor[0]!, y: node.plotAnchor[1]! };
   }
   const pos = paintedPoint(nodeId);
-  return { x: pos.x + 28, y: pos.y - 18 };
+  let nearest: PaintedNode | null = null;
+  let nearestDist = 14;
+  for (const node of ALL_TILES) {
+    if (!node.plotAnchor) continue;
+    const dist = Math.hypot(node.x - pos.x, node.y - pos.y);
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest = node;
+    }
+  }
+  if (nearest?.plotAnchor) return { x: nearest.plotAnchor[0]!, y: nearest.plotAnchor[1]! };
+  const dx = pos.x < WORLD_W / 2 ? 40 : -40;
+  const dy = pos.y < WORLD_H / 2 ? 28 : -28;
+  return { x: pos.x + dx, y: pos.y + dy };
 }
 
 // True when this node is an inner street stone rather than a painted loop tile

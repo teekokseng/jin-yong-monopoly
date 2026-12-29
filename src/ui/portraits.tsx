@@ -108,7 +108,7 @@ function ComicIcon({ kind }: { kind: Exclude<DebuffMark, null> | "spark" }) {
     return (
       <svg viewBox="0 0 32 32">
         <path d="M16 4 C10 14 8 18 8 22 a8 8 0 0 0 16 0 C24 18 22 14 16 4Z" fill="#7EC8F0" stroke="#2B1E17" strokeWidth="2" />
-        <text x="22" y="12" fontSize="12" fontWeight="700" fill="#D94436">?</text>
+        <text x="22" y="12" fontSize="14" fontWeight="700" fill="#D94436">?</text>
       </svg>
     );
   }

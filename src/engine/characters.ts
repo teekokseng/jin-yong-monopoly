@@ -2,7 +2,8 @@ import { districtNodes, nodeById } from "../data/mapV2.ts";
 import { silver } from "./events.ts";
 import type { GameState, PlayerState, PropertyState } from "./types.ts";
 
-const TOLL_RATE = [0.2, 0.45, 0.9, 1.5, 2.3, 3.4];
+const BASE_RENT = 0.2;
+const RENT_MULT = [0, 1, 2, 4, 7];
 const UPGRADE_RATE = [0, 0.4, 0.6, 0.85, 1.1, 1.5];
 
 // Property record for a node, if the node is buyable
@@ -64,7 +65,7 @@ export function computeToll(state: GameState, lander: PlayerState, prop: Propert
   const base = node.basePrice ?? 0;
   const owner = state.players[prop.owner ?? -1];
   if (!owner) return 0;
-  let toll = base * (TOLL_RATE[prop.level] ?? 0.2);
+  let toll = base * BASE_RENT * (RENT_MULT[prop.level] ?? 0);
   if (ownsDistrict(state, owner.id, prop.nodeId)) toll *= 1.5;
   if (owner.heroId === "huangrong") toll *= 1.25;
   if (owner.heroId === "dongfang" && prop.level >= 4) toll *= 1.35;

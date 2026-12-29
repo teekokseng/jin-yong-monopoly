@@ -1,5 +1,6 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
-import { getHeroSheet, getStandee, hasHeroSheet } from "./assetLoader.ts";
+import { HERO_DRAW_PX } from "../ui/layoutMode.ts";
+import { getHeroSheet, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
 export const HERO_4DIR_SHEET = {
@@ -26,21 +27,23 @@ export function guojingWalkFacing(dx: number, dy: number): { row: number; flip: 
   return heroWalkFacing(dx, dy);
 }
 
-const IDLE_FAN = [
-  { x: -22, y: -14 },
-  { x: 22, y: -14 },
-  { x: 22, y: 10 },
+const SHARE_SLOTS = [
+  { x: -18, y: -10 },
+  { x: 18, y: -10 },
+  { x: -18, y: 12 },
+  { x: 18, y: 12 },
 ];
 
-// Fan idle co-occupants aside so the active walker stays on the tile center
+// Offset every hero who shares a tile so none of the tokens is hidden
 export function stackOffset(state: GameState, playerId: number): { x: number; y: number } {
   const player = state.players[playerId];
-  if (!player || player.id === state.currentPlayer) return { x: 0, y: 0 };
-  const idle = state.players.filter(
-    (other) => other.alive && other.id !== state.currentPlayer && other.nodeId === player.nodeId && other.zone === player.zone,
+  if (!player) return { x: 0, y: 0 };
+  const mates = state.players.filter(
+    (other) => other.alive && other.nodeId === player.nodeId && other.zone === player.zone,
   );
-  const index = Math.max(0, idle.findIndex((other) => other.id === player.id));
-  return IDLE_FAN[index] ?? { x: 0, y: 0 };
+  if (mates.length <= 1) return { x: 0, y: 0 };
+  const index = Math.max(0, mates.findIndex((other) => other.id === player.id));
+  return SHARE_SLOTS[index] ?? { x: 0, y: 0 };
 }
 
 // Soft elliptical contact shadow cast down-right by the warm daylight
@@ -53,20 +56,45 @@ export function drawTileShadow(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.restore();
 }
 
-// Crisp pulsing 淡金光圈 under the active hero's feet
-export function drawFootRing(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
-  const pulse = 0.55 + 0.35 * Math.sin(time * 5.2);
+// Player-colour ring under a hero: pulsing for the active seat, small for the rest
+export function drawFootRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  time: number,
+  color = "#FFE7A0",
+  active = true,
+): void {
+  const pulse = active ? 0.55 + 0.35 * Math.sin(time * 5.2) : 0.9;
+  const ring = peekImage("/assets/props/token-ring.webp");
   ctx.save();
-  ctx.strokeStyle = "rgba(255, 236, 170, " + pulse + ")";
-  ctx.lineWidth = 2.4;
+  ctx.globalAlpha = pulse;
+  if (ring) ctx.drawImage(ring, x - 24, y - 10, 48, 20);
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = pulse;
+  ctx.lineWidth = active ? 3 : 2;
   ctx.beginPath();
-  ctx.ellipse(x, y + 2, 15, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 2, active ? 18 : 13, active ? 9 : 6, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = "rgba(255, 248, 214, " + (pulse * 0.55) + ")";
-  ctx.lineWidth = 1.2;
+  ctx.restore();
+}
+
+// Small name flag planted beside a hero token
+export function drawNameFlag(ctx: CanvasRenderingContext2D, x: number, y: number, name: string, color: string): void {
+  ctx.save();
+  ctx.font = "700 14px sans-serif";
+  const w = Math.max(28, ctx.measureText(name).width + 10);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = "#2B1E17";
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.ellipse(x, y + 2, 19, 9, 0, 0, Math.PI * 2);
+  ctx.roundRect(x + 10, y - 28, w, 16, 4);
+  ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = "#FFF8D6";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(name, x + 14, y - 20);
   ctx.restore();
 }
 
@@ -82,6 +110,7 @@ export function drawHero4DirSprite(
   time: number,
   offset: { x: number; y: number },
   active = false,
+  ringColor = "#FFE7A0",
 ): boolean {
   if (!hasHeroSheet(heroId)) return false;
   const sheet = getHeroSheet(heroId);
@@ -89,12 +118,12 @@ export function drawHero4DirSprite(
   const facing = heroWalkFacing(faceDx, faceDy);
   const col = walking ? Math.floor(time * HERO_4DIR_SHEET.walkFps) % 4 : HERO_4DIR_SHEET.reactionCol[pose];
   const row = walking ? facing.row : HERO_4DIR_SHEET.reactionRow;
-  const size = 64;
+  const size = HERO_DRAW_PX;
   const flip = walking && facing.flip ? -1 : 1;
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
   drawTileShadow(ctx, x, y, rig.shadowScale);
-  if (active) drawFootRing(ctx, x, y, time);
+  drawFootRing(ctx, x, y, time, ringColor, active);
   ctx.save();
   ctx.translate(x, y - rig.jumpZ);
   ctx.rotate(rig.rotation);
@@ -139,14 +168,15 @@ export function drawStandeeSprite(
   offset: { x: number; y: number },
   active = false,
   time = 0,
+  ringColor = "#FFE7A0",
 ): void {
   const img = getStandee(heroId);
   const x = rig.x + offset.x;
   const y = rig.y + offset.y;
   drawTileShadow(ctx, x, y, rig.shadowScale);
-  if (active) drawFootRing(ctx, x, y, time);
+  drawFootRing(ctx, x, y, time, ringColor, active);
   if (!img) return;
-  const h = 62;
+  const h = HERO_DRAW_PX;
   const w = h * (img.width / Math.max(1, img.height));
   const flip = faceDx > 0 ? -1 : 1;
   ctx.save();

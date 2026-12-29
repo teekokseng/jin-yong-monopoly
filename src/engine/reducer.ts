@@ -15,7 +15,7 @@ import {
   earlyValleyFine,
   upgradeCost,
 } from "./characters.ts";
-import { normalizeCheat } from "./cheats.ts";
+import { cheatAmount, normalizeCheat } from "./cheats.ts";
 import { cloneState, emit, silver } from "./events.ts";
 import { forwardNeighbors, hopDistance, knockbackNode, rivalsOnNode } from "./graph.ts";
 import { pickMiniGame, resolveMiniGame, scaledPayout } from "./minigames.ts";
@@ -127,7 +127,7 @@ function applyHeavenTile(state: GameState, events: GameEvent[], player: PlayerSt
     creditPlayer(player, 900);
     emit(state, events, "heaven_reward", player.name + "打开侠客宝库，得九百两。", { playerId: player.id, nodeId: "H2", amount: 900 });
   } else if (player.nodeId === "H3") {
-    const owned = state.properties.filter((prop) => prop.owner === player.id && prop.level < 5);
+    const owned = state.properties.filter((prop) => prop.owner === player.id && prop.level < 4);
     if (owned.length > 0) {
       const prop = pickOne(state, owned);
       prop.level += 1;
@@ -169,7 +169,7 @@ function applyChest(state: GameState, events: GameEvent[], kind: ChestKind): voi
     emit(state, events, "chest_good", player.name + "开出八百两宝藏。", { playerId: player.id, amount: 800 });
   } else if (kind === "upgrade_all") {
     for (const prop of state.properties) {
-      if (prop.owner === player.id && prop.level < 5) prop.level += 1;
+      if (prop.owner === player.id && prop.level < 4) prop.level += 1;
     }
     emit(state, events, "chest_good", player.name + "所有地产免费升一级。", { playerId: player.id });
   } else if (kind === "three_items") {
@@ -423,11 +423,11 @@ function resolveLanding(state: GameState, events: GameEvent[]): void {
       return;
     }
     if (prop.owner === player.id) {
-      if (prop.level >= 5) {
+      if (prop.level >= 4) {
         finishTurn(state, events);
         return;
       }
-      const maxLevels = player.cloneTurns > 0 && prop.level <= 3 ? 2 : 1;
+      const maxLevels = player.cloneTurns > 0 && prop.level <= 2 ? 2 : 1;
       const cost = upgradeCost(player, node.basePrice ?? 0, prop.level + 1);
       state.phase = "AWAITING_LAND_CHOICE";
       state.pending = { kind: "upgrade", nodeId: node.id, cost, nextLevel: prop.level + 1, maxLevels };
@@ -764,6 +764,7 @@ function useItem(state: GameState, events: GameEvent[], cmd: Extract<GameCommand
       player.cash -= price;
       creditPlayer(owner, price);
       prop.owner = player.id;
+      if (prop.level < 1) prop.level = 1;
       emit(state, events, "item_cast", player.name + "半价强买" + nodeById(player.nodeId).name + "。", { playerId: player.id, itemId: cmd.itemId });
       return { state, events };
     }
@@ -771,7 +772,7 @@ function useItem(state: GameState, events: GameEvent[], cmd: Extract<GameCommand
     const prop = state.properties.find((entry) => entry.owner === target.id && entry.level > 0);
     if (!prop) return reject(state, events, "对方没有可拆的建筑。");
     takeItem(player, cmd.itemId);
-    prop.level = Math.max(0, prop.level - 2);
+    prop.level = Math.max(1, prop.level - 2);
     emit(state, events, "item_cast", player.name + "东方令箭拆了" + target.name + "的" + nodeById(prop.nodeId).name + "。", { playerId: player.id, itemId: cmd.itemId });
     return { state, events };
   }
@@ -783,6 +784,19 @@ function applyCheat(state: GameState, events: GameEvent[], code: string): Comman
   const key = normalizeCheat(code);
   if (!key) return reject(state, events, "没有这句秘籍。");
   const player = actor(state);
+  if (key.startsWith("DICE:") || key.startsWith("CASH:")) {
+    if (!state.debugCheats || state.onlineRoom) return reject(state, events, "这句秘籍现在不能用。");
+    const amount = cheatAmount(key);
+    if (amount === null) return reject(state, events, "没有这句秘籍。");
+    if (key.startsWith("DICE:")) {
+      state.debugRoll = amount;
+      emit(state, events, "cheat_unlock", "下一掷定为" + amount + "点。");
+    } else {
+      player.cash = amount;
+      emit(state, events, "cheat_unlock", player.name + "现银定为" + amount + "两。", { playerId: player.id, amount });
+    }
+    return { state, events };
+  }
   if (key === "GO2DOCTOR2") {
     state.stepControl = true;
     emit(state, events, "cheat_unlock", "神行步法开启，可自选步数。");
@@ -836,6 +850,10 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
     const player = actor(state);
     const span = diceSpan(player);
     let steps = player.controlSteps;
+    if (steps === null && state.debugCheats && !state.onlineRoom && state.debugRoll !== null) {
+      steps = state.debugRoll;
+      state.debugRoll = null;
+    }
     if (steps === null && (state.stepControl || cmd.cheatSteps !== undefined) && cmd.cheatSteps !== undefined) {
       steps = cmd.cheatSteps;
     }
@@ -931,7 +949,7 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
       if (player.cash < state.pending.price) return reject(state, events, "银两不够买地。");
       player.cash -= state.pending.price;
       prop.owner = player.id;
-      prop.level = 0;
+      prop.level = 1;
       prop.invested = state.pending.price;
       player.tilesBought += 1;
       emit(state, events, "buy_land", player.name + "买下" + nodeById(prop.nodeId).name + "。", { playerId: player.id, nodeId: prop.nodeId, amount: -state.pending.price });
@@ -940,14 +958,16 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
     }
     if (state.pending.kind === "upgrade") {
       const prop = propertyAt(state, state.pending.nodeId)!;
-      const levels = cmd.levels === 2 && state.pending.maxLevels >= 2 ? 2 : 1;
+      const room = Math.max(0, 4 - prop.level);
+      const levels = Math.min(room, cmd.levels === 2 && state.pending.maxLevels >= 2 ? 2 : 1);
+      if (levels < 1) return reject(state, events, "这座产业已经升到顶了。");
       let cost = 0;
       for (let i = 1; i <= levels; i++) cost += upgradeCost(player, nodeById(prop.nodeId).basePrice ?? 0, prop.level + i);
       if (player.cash < cost) return reject(state, events, "银两不够升级。");
       player.cash -= cost;
       prop.level += levels;
       prop.invested += cost;
-      emit(state, events, "upgrade_build", player.name + "把" + nodeById(prop.nodeId).name + "升到" + prop.level + "级。", { playerId: player.id, nodeId: prop.nodeId, amount: -cost });
+      emit(state, events, "upgrade_land", player.name + "把" + nodeById(prop.nodeId).name + "升到" + prop.level + "级。", { playerId: player.id, nodeId: prop.nodeId, amount: -cost });
       finishTurn(state, events);
       return { state, events };
     }

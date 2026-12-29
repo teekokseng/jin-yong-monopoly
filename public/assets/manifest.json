@@ -2046,5 +2046,312 @@
       "h": 240,
       "slice": "62 185 62 185 fill"
     }
+  },
+  "propertyArt": {
+    "tiers": [
+      "deed",
+      "hut",
+      "house",
+      "restaurant",
+      "manor"
+    ],
+    "players": {
+      "p1": "#c8302a",
+      "p2": "#2f5fb3",
+      "p3": "#2f8a4a",
+      "p4": "#d4a017"
+    },
+    "anchor": "bottom-center",
+    "buildings": {
+      "deed-p1": {
+        "path": "/assets/props/deed-p1.webp",
+        "w": 128,
+        "h": 128,
+        "anchorY": 0.984,
+        "bytes": 6148
+      },
+      "deed-p2": {
+        "path": "/assets/props/deed-p2.webp",
+        "w": 128,
+        "h": 128,
+        "anchorY": 0.984,
+        "bytes": 6078
+      },
+      "deed-p3": {
+        "path": "/assets/props/deed-p3.webp",
+        "w": 128,
+        "h": 128,
+        "anchorY": 0.984,
+        "bytes": 6086
+      },
+      "deed-p4": {
+        "path": "/assets/props/deed-p4.webp",
+        "w": 128,
+        "h": 128,
+        "anchorY": 0.984,
+        "bytes": 6166
+      },
+      "deed-neutral": {
+        "path": "/assets/props/deed-neutral.webp",
+        "w": 128,
+        "h": 128,
+        "anchorY": 0.984,
+        "bytes": 6218
+      },
+      "deed-mask": {
+        "path": "/assets/props/deed-mask.webp",
+        "w": 128,
+        "h": 128,
+        "anchorY": 0.555,
+        "bytes": 710
+      },
+      "hut-p1": {
+        "path": "/assets/props/hut-p1.webp",
+        "w": 160,
+        "h": 160,
+        "anchorY": 0.988,
+        "bytes": 9740
+      },
+      "hut-p2": {
+        "path": "/assets/props/hut-p2.webp",
+        "w": 160,
+        "h": 160,
+        "anchorY": 0.988,
+        "bytes": 9772
+      },
+      "hut-p3": {
+        "path": "/assets/props/hut-p3.webp",
+        "w": 160,
+        "h": 160,
+        "anchorY": 0.988,
+        "bytes": 9654
+      },
+      "hut-p4": {
+        "path": "/assets/props/hut-p4.webp",
+        "w": 160,
+        "h": 160,
+        "anchorY": 0.988,
+        "bytes": 10574
+      },
+      "hut-neutral": {
+        "path": "/assets/props/hut-neutral.webp",
+        "w": 160,
+        "h": 160,
+        "anchorY": 0.988,
+        "bytes": 10686
+      },
+      "hut-mask": {
+        "path": "/assets/props/hut-mask.webp",
+        "w": 160,
+        "h": 160,
+        "anchorY": 0.7,
+        "bytes": 4750
+      },
+      "house-p1": {
+        "path": "/assets/props/house-p1.webp",
+        "w": 192,
+        "h": 192,
+        "anchorY": 0.99,
+        "bytes": 12418
+      },
+      "house-p2": {
+        "path": "/assets/props/house-p2.webp",
+        "w": 192,
+        "h": 192,
+        "anchorY": 0.99,
+        "bytes": 12374
+      },
+      "house-p3": {
+        "path": "/assets/props/house-p3.webp",
+        "w": 192,
+        "h": 192,
+        "anchorY": 0.99,
+        "bytes": 12184
+      },
+      "house-p4": {
+        "path": "/assets/props/house-p4.webp",
+        "w": 192,
+        "h": 192,
+        "anchorY": 0.99,
+        "bytes": 12800
+      },
+      "house-neutral": {
+        "path": "/assets/props/house-neutral.webp",
+        "w": 192,
+        "h": 192,
+        "anchorY": 0.99,
+        "bytes": 13320
+      },
+      "house-mask": {
+        "path": "/assets/props/house-mask.webp",
+        "w": 192,
+        "h": 192,
+        "anchorY": 0.604,
+        "bytes": 2264
+      },
+      "restaurant-p1": {
+        "path": "/assets/props/restaurant-p1.webp",
+        "w": 224,
+        "h": 224,
+        "anchorY": 0.991,
+        "bytes": 18540
+      },
+      "restaurant-p2": {
+        "path": "/assets/props/restaurant-p2.webp",
+        "w": 224,
+        "h": 224,
+        "anchorY": 0.991,
+        "bytes": 18364
+      },
+      "restaurant-p3": {
+        "path": "/assets/props/restaurant-p3.webp",
+        "w": 224,
+        "h": 224,
+        "anchorY": 0.991,
+        "bytes": 18122
+      },
+      "restaurant-p4": {
+        "path": "/assets/props/restaurant-p4.webp",
+        "w": 224,
+        "h": 224,
+        "anchorY": 0.991,
+        "bytes": 19058
+      },
+      "restaurant-neutral": {
+        "path": "/assets/props/restaurant-neutral.webp",
+        "w": 224,
+        "h": 224,
+        "anchorY": 0.991,
+        "bytes": 19492
+      },
+      "restaurant-mask": {
+        "path": "/assets/props/restaurant-mask.webp",
+        "w": 224,
+        "h": 224,
+        "anchorY": 0.754,
+        "bytes": 4560
+      },
+      "manor-p1": {
+        "path": "/assets/props/manor-p1.webp",
+        "w": 256,
+        "h": 256,
+        "anchorY": 0.992,
+        "bytes": 22624
+      },
+      "manor-p2": {
+        "path": "/assets/props/manor-p2.webp",
+        "w": 256,
+        "h": 256,
+        "anchorY": 0.992,
+        "bytes": 22626
+      },
+      "manor-p3": {
+        "path": "/assets/props/manor-p3.webp",
+        "w": 256,
+        "h": 256,
+        "anchorY": 0.992,
+        "bytes": 22222
+      },
+      "manor-p4": {
+        "path": "/assets/props/manor-p4.webp",
+        "w": 256,
+        "h": 256,
+        "anchorY": 0.992,
+        "bytes": 23222
+      },
+      "manor-neutral": {
+        "path": "/assets/props/manor-neutral.webp",
+        "w": 256,
+        "h": 256,
+        "anchorY": 0.992,
+        "bytes": 23428
+      },
+      "manor-mask": {
+        "path": "/assets/props/manor-mask.webp",
+        "w": 256,
+        "h": 256,
+        "anchorY": 0.848,
+        "bytes": 7948
+      }
+    },
+    "fx": {
+      "fx-build-dust": {
+        "path": "/assets/props/fx-build-dust.webp",
+        "frames": 8,
+        "frameW": 128,
+        "fps": 12,
+        "w": 1024,
+        "h": 128,
+        "bytes": 35254
+      },
+      "fx-upgrade-burst": {
+        "path": "/assets/props/fx-upgrade-burst.webp",
+        "frames": 8,
+        "frameW": 128,
+        "fps": 14,
+        "w": 1024,
+        "h": 128,
+        "bytes": 63676
+      },
+      "fx-flag-wave": {
+        "path": "/assets/props/fx-flag-wave.webp",
+        "frames": 6,
+        "frameW": 128,
+        "fps": 8,
+        "w": 768,
+        "h": 128,
+        "bytes": 21304
+      },
+      "fx-deed-stamp": {
+        "path": "/assets/props/fx-deed-stamp.webp",
+        "frames": 6,
+        "frameW": 128,
+        "fps": 10,
+        "w": 768,
+        "h": 128,
+        "bytes": 24188
+      },
+      "fx-coin-fly": {
+        "path": "/assets/props/fx-coin-fly.webp",
+        "frames": 1,
+        "frameW": 64,
+        "fps": 1,
+        "w": 64,
+        "h": 64,
+        "bytes": 2978
+      }
+    },
+    "tiles": {
+      "tile-plate": {
+        "path": "/assets/props/tile-plate.webp",
+        "w": 96,
+        "h": 64,
+        "bytes": 2708
+      },
+      "tile-plate-active": {
+        "path": "/assets/props/tile-plate-active.webp",
+        "w": 120,
+        "h": 84,
+        "bytes": 5366
+      },
+      "step-trail": {
+        "path": "/assets/props/step-trail.webp",
+        "w": 48,
+        "h": 44,
+        "bytes": 2144
+      },
+      "landing-marker": {
+        "path": "/assets/props/landing-marker.webp",
+        "w": 72,
+        "h": 96,
+        "bytes": 2694
+      },
+      "token-ring": {
+        "path": "/assets/props/token-ring.webp",
+        "w": 96,
+        "h": 40,
+        "bytes": 2242
+      }
+    }
   }
 }

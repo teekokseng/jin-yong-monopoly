@@ -1,6 +1,6 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
-import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, ownerFlagUrl, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
+import { WORLD_H, WORLD_W, nodeWorld, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
   getImage,
@@ -10,6 +10,7 @@ import {
   getWorldMap,
   yuanbaoStripUrl,
 } from "./assetLoader.ts";
+import { drawOwnedBuilding, drawPathRoads, drawStepTrails, drawTileHighlights, drawTilePlates, propertyLots, type BuildFx, type StepTrail } from "./boardMarks.ts";
 import {
   AnimationAssets,
   CharacterAnimator,
@@ -17,13 +18,18 @@ import {
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
 import { deadzonePx } from "../ui/layoutMode.ts";
-import { cartoonScale, clampCamera, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickFollowCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
-import { drawHero4DirSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
+import { beginCameraFly, cartoonScale, clampCamera, heroFocusBox, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickBoxCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
+import { drawHero4DirSprite, drawNameFlag, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
 import { wuxiaFont } from "./wuxiaFont.ts";
 
 export { WORLD_H, WORLD_W, nodeWorld };
+
+// Plot anchor used when rent coins fly to a building
+function plotAnchorOf(nodeId: string): { x: number; y: number } {
+  return plotAnchorWorld(nodeId);
+}
 
 export type CameraState = FollowCamera & { zoom: number };
 
@@ -31,6 +37,8 @@ export interface BoardFx {
   pops: Array<{ x: number; y: number; text: string; color: string; age: number }>;
   coins: Array<{ x: number; y: number; vx: number; vy: number; age: number; tx: number; ty: number; spin: number }>;
   dust: Array<{ x: number; y: number; age: number }>;
+  builds: BuildFx[];
+  trails: StepTrail[];
   bursts: Array<{ x: number; y: number; kind: "dragon" | "ink" | "gold"; age: number; facing: number }>;
   shake: number;
 }
@@ -57,7 +65,7 @@ export function makeCamera(): CameraState {
 
 // Empty juice buffers
 export function makeFx(): BoardFx {
-  return { pops: [], coins: [], dust: [], bursts: [], shake: 0 };
+  return { pops: [], coins: [], dust: [], bursts: [], builds: [], trails: [], shake: 0 };
 }
 
 // Living board renderer with hop queues and camera follow
@@ -81,6 +89,7 @@ export class WorldBoard {
   walkLeft = 0;
   showTurnMark = false;
   tilesAcross = 0;
+  followLock = 0;
   fps = 60;
   hudAvoid: HudAvoidRect[] = [];
   canvasRect: HudAvoidRect = { left: 0, top: 0, right: 1, bottom: 1 };
@@ -96,7 +105,7 @@ export class WorldBoard {
       heroId: heroId as AnimHeroId,
       x,
       y,
-      heroHeight: heroId === "saodiseng" ? 64 : 88,
+      heroHeight: heroId === "saodiseng" ? 64 : 78,
       assets: this.assets,
       seed: id.length * 97 + nodeId.length,
     });
@@ -160,8 +169,10 @@ export class WorldBoard {
         if (playerId === this.followSeat) this.walkLeft = Math.max(0, remaining - 1);
       },
     });
-    const hopDx = landAt.x - nodeWorld(fromId).x;
-    const hopDy = landAt.y - nodeWorld(fromId).y;
+    const from = nodeWorld(fromId);
+    this.fx.trails.push({ x: from.x, y: from.y, age: 0 });
+    const hopDx = landAt.x - from.x;
+    const hopDy = landAt.y - from.y;
     if (Math.abs(hopDx) > 1.5 || Math.abs(hopDy) > 1.5) {
       actor.faceDx = hopDx;
       actor.faceDy = hopDy;
@@ -237,12 +248,14 @@ export class WorldBoard {
       const player = event.playerId !== undefined ? state.players[event.playerId] : undefined;
       const drawn = player ? this.actors.get(String(player.id)) : undefined;
       const pos = drawn ? { x: drawn.rig.x, y: drawn.rig.y } : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
-      if (event.amount && (event.type === "SILVER_TRANSFER" || event.type === "pay_toll" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "wine" || event.type === "heaven_reward" || event.type === "valley_fine" || event.type === "buy_land" || event.type === "upgrade_build")) {
+      if (event.amount && (event.type === "SILVER_TRANSFER" || event.type === "pay_toll" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "wine" || event.type === "heaven_reward" || event.type === "valley_fine" || event.type === "buy_land" || event.type === "upgrade_land")) {
         const gain = event.amount > 0;
         this.fx.pops.push({ x: pos.x, y: pos.y - 36, text: (gain ? "+" : "") + event.amount + "两", color: gain ? "#FFE7A0" : "#FF8A7A", age: 0 });
         if (gain) this.spawnCoins(pos.x, pos.y, event.amount, player?.id ?? 0, (gain ? "+" : "") + event.amount + "两");
       }
       this.noteBurst(state, event, pos);
+      this.noteBuild(state, event);
+      this.noteRentCoins(state, event, pos);
       if (event.type === "wine") {
         this.fx.pops.push({ x: pos.x, y: pos.y - 48, text: "-20两 🍶", color: "#ff595e", age: 0 });
       }
@@ -255,12 +268,53 @@ export class WorldBoard {
     }
   }
 
+  // Fly rent coins from the payer to the owner's building
+  noteRentCoins(state: GameState, event: GameEvent, pos: { x: number; y: number }): void {
+    if (event.type !== "pay_toll" || !event.nodeId) return;
+    const prop = state.properties.find((entry) => entry.nodeId === event.nodeId);
+    if (!prop || prop.owner === null) return;
+    const dest = plotAnchorOf(event.nodeId);
+    const tx = dest.x;
+    const ty = dest.y;
+    for (let i = 0; i < 5; i++) {
+      this.fx.coins.push({
+        x: pos.x,
+        y: pos.y - 12,
+        vx: (Math.random() - 0.5) * 80,
+        vy: -180 - Math.random() * 80,
+        age: 0,
+        tx,
+        ty: ty - 18,
+        spin: i,
+      });
+    }
+  }
+
+  // Start the buy pop or upgrade scaffold on the lot that just changed
+  noteBuild(state: GameState, event: GameEvent): void {
+    if ((event.type !== "buy_land" && event.type !== "upgrade_land") || !event.nodeId || event.playerId === undefined) return;
+    const prop = state.properties.find((entry) => entry.nodeId === event.nodeId);
+    const toLevel = prop?.level ?? 1;
+    const fromLevel = event.type === "buy_land" ? 0 : Math.max(1, toLevel - 1);
+    this.fx.builds = this.fx.builds.filter((entry) => entry.nodeId !== event.nodeId);
+    this.fx.builds.push({
+      nodeId: event.nodeId,
+      owner: event.playerId,
+      kind: event.type === "buy_land" ? "buy" : "upgrade",
+      fromLevel,
+      toLevel,
+      age: 0,
+    });
+    const anchor = nodeWorld(event.nodeId);
+    this.fx.dust.push({ x: anchor.x, y: anchor.y, age: 0 });
+  }
+
   // Punchy ink or golden burst for skills, items, rolls, buys, and rent
   noteBurst(state: GameState, event: GameEvent, pos: { x: number; y: number }): void {
     const player = event.playerId !== undefined ? state.players[event.playerId] : state.players[state.currentPlayer];
     const facing = player ? (this.actors.get(String(player.id))?.faceDx ?? -1) : -1;
     const dragon = player?.heroId === "guojing" && (event.type === "SKILL_CUTIN" || event.type === "item_cast" || event.type === "dice_roll" || event.type === "buy_land" || event.type === "pay_toll");
-    if (event.type === "SKILL_CUTIN" || event.type === "item_cast" || event.type === "dice_roll" || event.type === "buy_land" || event.type === "upgrade_build" || event.type === "pay_toll") {
+    if (event.type === "SKILL_CUTIN" || event.type === "item_cast" || event.type === "dice_roll" || event.type === "buy_land" || event.type === "upgrade_land" || event.type === "pay_toll") {
       this.fx.bursts.push({
         x: pos.x,
         y: pos.y - 18,
@@ -295,7 +349,7 @@ export class WorldBoard {
     const actorId = event.playerId ?? state.currentPlayer;
     const hero = state.players[actorId];
     if (!hero) return;
-    if (event.type === "buy_land" || event.type === "upgrade_build" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "heaven_reward" || event.type === "chest_good" || event.type === "heaven_enter" || event.type === "reverse_rent" || event.type === "shop_sell" || event.type === "bank_withdraw" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) > 0)) {
+    if (event.type === "buy_land" || event.type === "upgrade_land" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "heaven_reward" || event.type === "chest_good" || event.type === "heaven_enter" || event.type === "reverse_rent" || event.type === "shop_sell" || event.type === "bank_withdraw" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) > 0)) {
       this.flashHeroReaction(hero.id, "happy");
     }
     if (event.type === "pay_toll" || event.type === "WARP_TRAP" || event.type === "valley_fine" || event.type === "valley_enter" || event.type === "wine" || event.type === "chest_curse" || event.type === "bomb_boom" || (event.type === "SILVER_TRANSFER" && (event.amount ?? 0) < 0)) {
@@ -385,7 +439,11 @@ export class WorldBoard {
     }
     this.fx.coins = this.fx.coins.filter((coin) => coin.age < 0.92);
     for (const puff of this.fx.dust) puff.age += dt;
-    this.fx.dust = this.fx.dust.filter((puff) => puff.age < 0.28);
+    this.fx.dust = this.fx.dust.filter((puff) => puff.age < 0.4);
+    for (const trail of this.fx.trails) trail.age += dt;
+    this.fx.trails = this.fx.trails.filter((trail) => trail.age < 0.4);
+    for (const build of this.fx.builds) build.age += dt;
+    this.fx.builds = this.fx.builds.filter((build) => build.age < 1.15);
     if (this.fx.shake > 0) this.fx.shake = Math.max(0, this.fx.shake - dt);
     for (const burst of this.fx.bursts) burst.age += dt;
     this.fx.bursts = this.fx.bursts.filter((burst) => burst.age < 0.42);
@@ -400,19 +458,28 @@ export class WorldBoard {
     clampCamera(this.camera, viewW, viewH);
   }
 
-  // Follow the active hero's drawn sprite and clamp the window to the town
+  // Fly the camera onto a newly acting hero over 0.4s
+  flyToSeat(seat: number): void {
+    if (this.followSeat === seat && this.followLock === seat) return;
+    this.followSeat = seat;
+    this.followLock = seat;
+    beginCameraFly(this.camera, 0.4);
+  }
+
+  // Fit the camera to the hero sprite, head, and current fork destinations
   tickCamera(state: GameState, dt: number, viewW: number, viewH: number): void {
     const actor = this.actors.get(String(this.followSeat)) ?? this.actors.get(String(state.currentPlayer));
-    const tx = this.camera.overview ? WORLD_W / 2 : (actor?.rig.x ?? this.camera.x);
-    const ty = this.camera.overview ? WORLD_H / 2 : (actor?.rig.y ?? this.camera.y);
     this.camera.tilesAcross = this.tilesAcross;
     this.camera.deadzone = deadzonePx(viewW, viewH);
     this.camera.locked = this.isAnimating();
     const insets = this.camera.overview ? { left: 0, top: 0, right: 0, bottom: 0 } : hudInsetsFromRects(this.canvasRect, this.hudAvoid);
-    const scale = Math.max(0.4, this.camera.scale);
-    const followX = tx - (insets.left - insets.right) / 2 / scale;
-    const followY = ty - (insets.top - insets.bottom) / 2 / scale;
-    tickFollowCamera(this.camera, followX, followY, viewW, viewH, dt);
+    const forks: Array<{ x: number; y: number }> = [];
+    if (state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
+      for (const id of state.pending.choices) forks.push(nodeWorld(id));
+    }
+    if (this.hopPreview.length > 0) forks.push(nodeWorld(this.hopPreview[this.hopPreview.length - 1]!));
+    const box = heroFocusBox(actor?.rig.x ?? this.camera.x, actor?.rig.y ?? this.camera.y, forks);
+    tickBoxCamera(this.camera, box, viewW, viewH, insets, dt);
     this.camera.zoom = this.camera.scale;
   }
 
@@ -462,33 +529,15 @@ export class WorldBoard {
   drawTown(ctx: CanvasRenderingContext2D, state: GameState): void {
     const map = getWorldMap() ?? getImage(xiangyangMapUrl());
     if (map) ctx.drawImage(map, 0, 0, WORLD_W, WORLD_H);
-    this.drawStreetPads(ctx);
+    drawPathRoads(ctx);
+    const active = state.players[this.followSeat] ?? state.players[state.currentPlayer];
+    drawTilePlates(ctx, state, active?.nodeId ?? null, this.time);
+    drawStepTrails(ctx, this.fx.trails);
     this.drawStepOverlays(ctx, state);
-    for (const prop of state.properties) {
-      if (prop.owner === null) continue;
-      this.drawOwnerBanner(ctx, prop.nodeId, prop.owner, prop.level);
-    }
     if (state.roadblockNode) {
       const pos = nodeWorld(state.roadblockNode);
       const block = getImage("/assets/board/pickup-roadblock.webp");
       if (block) ctx.drawImage(block, pos.x - 14, pos.y - 22, 28, 28);
-    }
-  }
-
-  // Golden pads on inner street stones so shortcut tiles stay visible
-  drawStreetPads(ctx: CanvasRenderingContext2D): void {
-    for (const node of MAP_V2) {
-      if (!isInnerStreet(node.id)) continue;
-      const pos = nodeWorld(node.id);
-      ctx.save();
-      ctx.fillStyle = "rgba(255, 214, 96, 0.92)";
-      ctx.strokeStyle = "#8a5a12";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + 1, 13, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
     }
   }
 
@@ -499,11 +548,14 @@ export class WorldBoard {
     const actor = this.actors.get(String(active.id));
     const pulse = 0.45 + 0.35 * Math.sin(this.time * 5);
     const land = actor ? { x: actor.rig.x, y: actor.rig.y } : nodeWorld(active.nodeId);
+    const destId = this.hopPreview.length > 0 ? this.hopPreview[this.hopPreview.length - 1]! : null;
+    drawTileHighlights(ctx, actor?.nodeId ?? active.nodeId, destId, roofColor(active.id), this.time);
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 213, 79, " + pulse + ")";
+    ctx.strokeStyle = roofColor(active.id);
+    ctx.globalAlpha = pulse;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(land.x, land.y + 2, 18, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(land.x, land.y + 2, 20, 11, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
     if (this.showTurnMark && actor && !actor.animator.busy) {
@@ -522,7 +574,7 @@ export class WorldBoard {
       ctx.restore();
     }
     if (this.walkLeft > 0 && actor) {
-      const label = "剩 " + this.walkLeft;
+      const label = "剩" + this.walkLeft;
       ctx.save();
       ctx.font = wuxiaFont(18);
       ctx.textAlign = "center";
@@ -558,57 +610,46 @@ export class WorldBoard {
     });
   }
 
-  // Owner clan flag and level stars at the painted building anchor
-  drawOwnerBanner(ctx: CanvasRenderingContext2D, nodeId: string, ownerId: number, level: number): void {
-    const anchor = plotAnchorWorld(nodeId);
-    const color = roofColor(ownerId);
-    const flag = getImage(ownerFlagUrl(ownerId));
+  // Visible hop arc under a hero who is mid-jump
+  drawHopArc(ctx: CanvasRenderingContext2D, actor: ActorDraw): void {
+    const x = actor.rig.x;
+    const y = actor.rig.y;
     ctx.save();
-    if (flag) {
-      ctx.drawImage(flag, anchor.x - 6, anchor.y - 36, 28, 36);
-    } else {
-      ctx.strokeStyle = "#2B1E17";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(anchor.x, anchor.y);
-      ctx.lineTo(anchor.x, anchor.y - 22);
-      ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(anchor.x, anchor.y - 22);
-      ctx.lineTo(anchor.x + 16, anchor.y - 16);
-      ctx.lineTo(anchor.x, anchor.y - 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (level > 0) {
-      ctx.fillStyle = "#FFF8D6";
-      ctx.font = wuxiaFont(11);
-      ctx.textAlign = "left";
-      ctx.fillText("★".repeat(Math.max(1, Math.min(5, level))), anchor.x + 2, anchor.y + 12);
-    }
+    ctx.strokeStyle = "rgba(255, 244, 194, 0.95)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x - 22, y);
+    ctx.quadraticCurveTo(x, y - actor.rig.jumpZ - 10, x + 22, y);
+    ctx.stroke();
     ctx.restore();
   }
 
-  // Y-sort houses' neighbors with heroes, then draw the active walker last
+  // Depth-sort buildings and tokens together by anchor y
   drawSortedCast(ctx: CanvasRenderingContext2D, state: GameState): void {
     this.drawMonk(ctx);
-    const living = state.players.filter((player) => player.alive && player.id !== state.currentPlayer);
-    living.sort((a, b) => {
-      const ay = this.actors.get(String(a.id))?.rig.y ?? 0;
-      const by = this.actors.get(String(b.id))?.rig.y ?? 0;
-      return ay - by;
-    });
-    for (const player of living) {
-      const actor = this.actors.get(String(player.id));
-      if (actor) this.drawActor(ctx, actor, state, false);
-      if (player.cloneTurns > 0 && actor) this.drawClone(ctx, actor);
+    const draws: Array<{ y: number; paint: () => void }> = [];
+    for (const lot of propertyLots(state)) {
+      const fx = this.fx.builds.find((entry) => entry.nodeId === lot.nodeId);
+      draws.push({
+        y: lot.y,
+        paint: () => drawOwnedBuilding(ctx, lot.nodeId, lot.owner, lot.level, this.time, fx),
+      });
     }
-    const active = state.players[state.currentPlayer];
-    const actor = active ? this.actors.get(String(active.id)) : undefined;
-    if (active && actor) this.drawActor(ctx, actor, state, false);
-    if (active && active.cloneTurns > 0 && actor) this.drawClone(ctx, actor);
+    for (const player of state.players) {
+      if (!player.alive) continue;
+      const actor = this.actors.get(String(player.id));
+      if (!actor) continue;
+      draws.push({
+        y: actor.rig.y,
+        paint: () => {
+          this.drawActor(ctx, actor, state, false);
+          if (player.cloneTurns > 0) this.drawClone(ctx, actor);
+        },
+      });
+    }
+    draws.sort((a, b) => a.y - b.y);
+    for (const item of draws) item.paint();
   }
 
   // Draw 扫地僧 on the town tiles
@@ -650,9 +691,12 @@ export class WorldBoard {
     let pose: Expression = player.expression;
     if ((this.heroPoseMs.get(player.id) ?? 0) > 0) pose = this.heroPose.get(player.id) ?? pose;
     else if (player.sleepTurns > 0 || actor.animator.isDizzy) pose = "dizzy";
-    if (!drawHero4DirSprite(ctx, player.heroId, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active)) {
-      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time);
+    if (actor.rig.jumpZ > 2) this.drawHopArc(ctx, actor);
+    const ring = roofColor(player.id);
+    if (!drawHero4DirSprite(ctx, player.heroId, actor.rig, actor.faceDx, actor.faceDy, walking, pose, this.time, offset, active, ring)) {
+      drawStandeeSprite(ctx, player.heroId, actor.rig, actor.faceDx, offset, active, this.time, ring);
     }
+    drawNameFlag(ctx, actor.rig.x + offset.x, actor.rig.y + offset.y, player.name, ring);
     this.drawStatus(ctx, player, { ...actor.rig, x: actor.rig.x + offset.x, y: actor.rig.y + offset.y });
   }
 
@@ -734,7 +778,7 @@ export class WorldBoard {
       ctx.arc(x + 18, y, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#fff";
-      ctx.font = wuxiaFont(11);
+      ctx.font = wuxiaFont(14);
       ctx.fillText(String(player.bombTurns), x + 18, y + 4);
     }
     if (player.reverseTurns > 0) {
@@ -755,18 +799,30 @@ export class WorldBoard {
     for (const puff of this.fx.dust) {
       if (dust) {
         const frame = Math.min(5, Math.floor(puff.age * 20));
-        ctx.drawImage(dust, frame * 64, 0, 64, 64, puff.x - 24, puff.y - 28, 48, 48);
+        ctx.drawImage(dust, frame * 64, 0, 64, 64, puff.x - 28, puff.y - 32, 56, 56);
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 1 - puff.age / 0.4;
+        ctx.fillStyle = "rgba(214, 186, 132, 0.85)";
+        ctx.beginPath();
+        ctx.ellipse(puff.x, puff.y - 4, 16 + puff.age * 20, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
     this.drawBursts(ctx);
     this.coins.draw(ctx);
-    const yuanbao = getImage(yuanbaoStripUrl());
+    const yuanbao = getImage("/assets/props/fx-coin-fly.webp") ?? getImage(yuanbaoStripUrl());
     for (const coin of this.fx.coins) {
       ctx.save();
       ctx.translate(coin.x, coin.y);
       if (yuanbao) {
-        const frame = Math.floor(coin.age * 16) % 8;
-        ctx.drawImage(yuanbao, frame * 64, 0, 64, 64, -16, -16, 32, 32);
+        if (yuanbao.width > 64) {
+          const frame = Math.floor(coin.age * 16) % 8;
+          ctx.drawImage(yuanbao, frame * 64, 0, 64, 64, -16, -16, 32, 32);
+        } else {
+          ctx.drawImage(yuanbao, -16, -16, 32, 32);
+        }
       }
       ctx.restore();
     }

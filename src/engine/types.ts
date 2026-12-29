@@ -160,6 +160,9 @@ export interface GameState {
   turnSerial: number;
   dongfangUnlocked: boolean;
   stepControl: boolean;
+  debugCheats: boolean;
+  onlineRoom: boolean;
+  debugRoll: number | null;
   saodisengNode: string;
   roadItems: RoadItem[];
   pouches: RoadPouch[];
@@ -218,6 +221,8 @@ export interface CreateGameOptions {
   mode: GameMode;
   players: PlayerSetup[];
   dongfangUnlocked?: boolean;
+  debugCheats?: boolean;
+  onlineRoom?: boolean;
 }
 
 export type { DistrictId, ZoneId };

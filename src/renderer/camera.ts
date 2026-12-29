@@ -1,6 +1,6 @@
 import { MAP_ZOOM, WORLD_H, WORLD_W, clamp } from "../world/tilemap.ts";
-import { TILE_SPAN } from "../ui/layoutMode.ts";
-import { hudInsetsFromRects, type HudAvoidRect } from "../ui/hudAvoid.ts";
+import { CAMERA_PAD_PX, fitScaleForBox, TILE_SPAN, type FocusBox } from "../ui/layoutMode.ts";
+import { hudInsetsFromRects, type HudAvoidRect, type HudInsets } from "../ui/hudAvoid.ts";
 
 export type { HudAvoidRect, HudInsets } from "../ui/hudAvoid.ts";
 export { hudInsetsFromRects } from "../ui/hudAvoid.ts";
@@ -18,7 +18,15 @@ export interface FollowCamera {
   idleSec: number;
   peeking: boolean;
   locked: boolean;
+  flyT: number;
+  flyDur: number;
+  flyFromX: number;
+  flyFromY: number;
+  flyFromScale: number;
 }
+
+export type { FocusBox } from "../ui/layoutMode.ts";
+export { fitScaleForBox, heroFocusBox, minPlayScale } from "../ui/layoutMode.ts";
 
 const DAMPING = 7;
 const MAX_PAN = 900;
@@ -39,7 +47,21 @@ export function makeFollowCamera(targetX: number, targetY: number): FollowCamera
     idleSec: 0,
     peeking: false,
     locked: false,
+    flyT: 0,
+    flyDur: 0,
+    flyFromX: targetX,
+    flyFromY: targetY,
+    flyFromScale: MAP_ZOOM,
   };
+}
+
+// Start a 0.4s fly from the current camera onto the next hero
+export function beginCameraFly(camera: FollowCamera, duration = 0.4): void {
+  camera.flyFromX = camera.x;
+  camera.flyFromY = camera.y;
+  camera.flyFromScale = camera.scale;
+  camera.flyDur = duration;
+  camera.flyT = duration;
 }
 
 // Cover scale that never shows a void around the painted town
@@ -132,6 +154,76 @@ export function tickFollowCamera(
   updateCamera(pan, { x: focusX, y: focusY }, WORLD_W, WORLD_H, viewW, viewH, step, deadzone);
   camera.x = pan.x;
   camera.y = pan.y;
+  clampCamera(camera, viewW, viewH);
+}
+
+// Fit the camera to a hero-and-fork box, zooming out only when the box would clip
+export function tickBoxCamera(
+  camera: FollowCamera,
+  box: FocusBox,
+  viewW: number,
+  viewH: number,
+  insets: HudInsets,
+  dt: number,
+): void {
+  const step = Math.min(dt, 0.05);
+  recenterPeek(camera, step);
+  const play = cartoonScale(viewW, viewH, false, camera.tilesAcross, camera.zoomMul);
+  const wantScale = camera.overview
+    ? cartoonScale(viewW, viewH, true, camera.tilesAcross, camera.zoomMul)
+    : fitScaleForBox(box, viewW, viewH, insets, play);
+  const scaleAlpha = 1 - Math.exp(-step / 0.12);
+  camera.scale += (wantScale - camera.scale) * scaleAlpha;
+
+  const cx = (box.minX + box.maxX) / 2 + camera.dragX;
+  const cy = (box.minY + box.maxY) / 2 + camera.dragY;
+  const shiftX = (insets.left - insets.right) / 2;
+  const shiftY = (insets.top - insets.bottom) / 2;
+  const targetX = camera.overview ? WORLD_W / 2 : cx - shiftX / Math.max(0.4, camera.scale);
+  const targetY = camera.overview ? WORLD_H / 2 : cy - shiftY / Math.max(0.4, camera.scale);
+  const pan = { x: camera.x, y: camera.y, zoom: camera.scale };
+  updateCamera(pan, { x: targetX, y: targetY }, WORLD_W, WORLD_H, viewW, viewH, step, 0);
+  camera.x = pan.x;
+  camera.y = pan.y;
+
+  if (camera.flyT > 0 && camera.flyDur > 0) {
+    camera.flyT = Math.max(0, camera.flyT - step);
+    const u = 1 - camera.flyT / camera.flyDur;
+    const e = u * u * (3 - 2 * u);
+    camera.x = camera.flyFromX + (camera.x - camera.flyFromX) * e;
+    camera.y = camera.flyFromY + (camera.y - camera.flyFromY) * e;
+    camera.scale = camera.flyFromScale + (camera.scale - camera.flyFromScale) * e;
+  }
+  clampCamera(camera, viewW, viewH);
+  if (!camera.overview && camera.flyT <= 0) keepBoxInView(camera, box, viewW, viewH, insets);
+}
+
+// Nudge the camera so the padded focus box stays inside the visible canvas
+export function keepBoxInView(
+  camera: FollowCamera,
+  box: FocusBox,
+  viewW: number,
+  viewH: number,
+  insets: HudInsets,
+): void {
+  const scale = Math.max(0.4, camera.scale);
+  const origin = cameraOrigin(camera, viewW, viewH);
+  const left = insets.left + CAMERA_PAD_PX;
+  const right = viewW - insets.right - CAMERA_PAD_PX;
+  const top = insets.top + CAMERA_PAD_PX;
+  const bottom = viewH - insets.bottom - CAMERA_PAD_PX;
+  const boxLeft = (box.minX - origin.x) * scale;
+  const boxRight = (box.maxX - origin.x) * scale;
+  const boxTop = (box.minY - origin.y) * scale;
+  const boxBottom = (box.maxY - origin.y) * scale;
+  if (boxRight - boxLeft <= right - left) {
+    if (boxLeft < left) camera.x += (boxLeft - left) / scale;
+    else if (boxRight > right) camera.x += (boxRight - right) / scale;
+  }
+  if (boxBottom - boxTop <= bottom - top) {
+    if (boxTop < top) camera.y += (boxTop - top) / scale;
+    else if (boxBottom > bottom) camera.y += (boxBottom - bottom) / scale;
+  }
   clampCamera(camera, viewW, viewH);
 }
 

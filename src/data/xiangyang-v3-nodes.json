@@ -1,324 +1,348 @@
 {
-  "mapImage": "maps/xiangyang-map-v3-concept.webp",
-  "width": 1280,
-  "height": 720,
-  "camera": {
-    "zoom": 1.45,
-    "overviewZoom": 1.0,
-    "clampToMapBounds": true,
-    "followActiveHero": true,
-    "deadzonePx": 72,
-    "dampingLambda": 7.0,
-    "maxPanSpeedPxPerSec": 900
+ "mapImage": "maps/xiangyang-map-v3-concept.webp",
+ "width": 1280,
+ "height": 720,
+ "camera": {
+  "zoom": 1.45,
+  "overviewZoom": 1.0,
+  "clampToMapBounds": true,
+  "followActiveHero": true,
+  "deadzonePx": 72,
+  "dampingLambda": 7.0,
+  "maxPanSpeedPxPerSec": 900
+ },
+ "mainLoop": [
+  {
+   "id": 0,
+   "x": 530,
+   "y": 442,
+   "label": "桥西十字口",
+   "type": "start"
   },
-  "mainLoop": [
-    {
-      "id": 0,
-      "x": 530,
-      "y": 442,
-      "label": "桥西十字口",
-      "type": "start"
-    },
-    {
-      "id": 1,
-      "x": 482,
-      "y": 402,
-      "label": "西街客栈",
-      "type": "property",
-      "price": 240,
-      "toll": 60,
-      "plotAnchor": [
-        405,
-        395
-      ]
-    },
-    {
-      "id": 2,
-      "x": 438,
-      "y": 368,
-      "label": "青石茶寮",
-      "type": "property",
-      "price": 260,
-      "toll": 65,
-      "plotAnchor": [
-        320,
-        355
-      ]
-    },
-    {
-      "id": 3,
-      "x": 395,
-      "y": 334,
-      "label": "绣楼酒肆",
-      "type": "property",
-      "price": 300,
-      "toll": 80,
-      "plotAnchor": [
-        210,
-        310
-      ]
-    },
-    {
-      "id": 4,
-      "x": 354,
-      "y": 300,
-      "label": "红灯长巷",
-      "type": "property",
-      "price": 280,
-      "toll": 70,
-      "plotAnchor": [
-        145,
-        255
-      ]
-    },
-    {
-      "id": 5,
-      "x": 318,
-      "y": 268,
-      "label": "襄阳牌坊",
-      "type": "event",
-      "plotAnchor": [
-        280,
-        155
-      ]
-    },
-    {
-      "id": 6,
-      "x": 402,
-      "y": 114,
-      "label": "北岸柳堤",
-      "type": "coin"
-    },
-    {
-      "id": 7,
-      "x": 454,
-      "y": 78,
-      "label": "荷塘北曲",
-      "type": "chest"
-    },
-    {
-      "id": 8,
-      "x": 510,
-      "y": 44,
-      "label": "城北石阶",
-      "type": "coin"
-    },
-    {
-      "id": 9,
-      "x": 562,
-      "y": 82,
-      "label": "北街蓝瓦",
-      "type": "property",
-      "price": 340,
-      "toll": 90,
-      "plotAnchor": [
-        625,
-        110
-      ]
-    },
-    {
-      "id": 10,
-      "x": 532,
-      "y": 134,
-      "label": "曲水茶摊",
-      "type": "property",
-      "price": 300,
-      "toll": 75,
-      "plotAnchor": [
-        605,
-        175
-      ]
-    },
-    {
-      "id": 11,
-      "x": 526,
-      "y": 180,
-      "label": "桃花小院",
-      "type": "event"
-    },
-    {
-      "id": 12,
-      "x": 570,
-      "y": 212,
-      "label": "东岸石街",
-      "type": "coin"
-    },
-    {
-      "id": 13,
-      "x": 620,
-      "y": 242,
-      "label": "武馆西门",
-      "type": "property",
-      "price": 380,
-      "toll": 100
-    },
-    {
-      "id": 14,
-      "x": 672,
-      "y": 272,
-      "label": "襄阳武馆",
-      "type": "dojo",
-      "price": 450,
-      "toll": 120,
-      "plotAnchor": [
-        800,
-        135
-      ]
-    },
-    {
-      "id": 15,
-      "x": 724,
-      "y": 302,
-      "label": "桃花林道",
-      "type": "chest"
-    },
-    {
-      "id": 16,
-      "x": 778,
-      "y": 332,
-      "label": "桥东十字口",
-      "type": "crossroads",
-      "forkBranch": "eastMarketBranch"
-    },
-    {
-      "id": 17,
-      "x": 728,
-      "y": 338,
-      "label": "石拱桥东",
-      "type": "coin"
-    },
-    {
-      "id": 18,
-      "x": 674,
-      "y": 344,
-      "label": "石拱桥顶",
-      "type": "event"
-    },
-    {
-      "id": 19,
-      "x": 624,
-      "y": 366,
-      "label": "石拱桥西",
-      "type": "property",
-      "price": 360,
-      "toll": 95
-    },
-    {
-      "id": 20,
-      "x": 578,
-      "y": 398,
-      "label": "桥西石阶",
-      "type": "bank",
-      "plotAnchor": [
-        540,
-        420
-      ]
-    }
-  ],
-  "eastMarketBranch": [
-    {
-      "id": 101,
-      "x": 844,
-      "y": 360,
-      "label": "银库西阶",
-      "type": "coin"
-    },
-    {
-      "id": 102,
-      "x": 902,
-      "y": 394,
-      "label": "大宋银库",
-      "type": "bank",
-      "plotAnchor": [
-        1055,
-        295
-      ]
-    },
-    {
-      "id": 103,
-      "x": 962,
-      "y": 428,
-      "label": "金瓦商街",
-      "type": "property",
-      "price": 420,
-      "toll": 110
-    },
-    {
-      "id": 104,
-      "x": 1024,
-      "y": 466,
-      "label": "东市十字口",
-      "type": "chest"
-    },
-    {
-      "id": 105,
-      "x": 1012,
-      "y": 516,
-      "label": "垂柳河畔",
-      "type": "coin"
-    },
-    {
-      "id": 106,
-      "x": 986,
-      "y": 562,
-      "label": "南市红楼",
-      "type": "property",
-      "price": 480,
-      "toll": 130,
-      "plotAnchor": [
-        1115,
-        625
-      ]
-    },
-    {
-      "id": 107,
-      "x": 954,
-      "y": 610,
-      "label": "东岸花街",
-      "type": "event"
-    },
-    {
-      "id": 108,
-      "x": 916,
-      "y": 656,
-      "label": "南门灯坊",
-      "type": "property",
-      "price": 440,
-      "toll": 115
-    }
-  ],
-  "westMarketBranch": [
-    {
-      "id": 201,
-      "x": 480,
-      "y": 476,
-      "label": "西市桥南",
-      "type": "coin"
-    },
-    {
-      "id": 202,
-      "x": 430,
-      "y": 508,
-      "label": "醉仙楼",
-      "type": "property",
-      "price": 320,
-      "toll": 85
-    },
-    {
-      "id": 203,
-      "x": 376,
-      "y": 542,
-      "label": "古玩铺",
-      "type": "chest"
-    },
-    {
-      "id": 204,
-      "x": 322,
-      "y": 574,
-      "label": "绸缎庄",
-      "type": "property",
-      "price": 360,
-      "toll": 95
-    }
-  ]
+  {
+   "id": 1,
+   "x": 482,
+   "y": 402,
+   "label": "西街客栈",
+   "type": "property",
+   "price": 240,
+   "toll": 60,
+   "plotAnchor": [
+    508,
+    381
+   ]
+  },
+  {
+   "id": 2,
+   "x": 438,
+   "y": 368,
+   "label": "青石茶寮",
+   "type": "property",
+   "price": 260,
+   "toll": 65,
+   "plotAnchor": [
+    458,
+    353
+   ]
+  },
+  {
+   "id": 3,
+   "x": 395,
+   "y": 334,
+   "label": "绣楼酒肆",
+   "type": "property",
+   "price": 300,
+   "toll": 80,
+   "plotAnchor": [
+    416,
+    319
+   ]
+  },
+  {
+   "id": 4,
+   "x": 354,
+   "y": 300,
+   "label": "红灯长巷",
+   "type": "property",
+   "price": 280,
+   "toll": 70,
+   "plotAnchor": [
+    376,
+    286
+   ]
+  },
+  {
+   "id": 5,
+   "x": 318,
+   "y": 268,
+   "label": "襄阳牌坊",
+   "type": "event",
+   "plotAnchor": [
+    280,
+    155
+   ]
+  },
+  {
+   "id": 6,
+   "x": 402,
+   "y": 114,
+   "label": "北岸柳堤",
+   "type": "coin"
+  },
+  {
+   "id": 7,
+   "x": 454,
+   "y": 78,
+   "label": "荷塘北曲",
+   "type": "chest"
+  },
+  {
+   "id": 8,
+   "x": 510,
+   "y": 44,
+   "label": "城北石阶",
+   "type": "coin"
+  },
+  {
+   "id": 9,
+   "x": 562,
+   "y": 82,
+   "label": "北街蓝瓦",
+   "type": "property",
+   "price": 340,
+   "toll": 90,
+   "plotAnchor": [
+    595,
+    85
+   ]
+  },
+  {
+   "id": 10,
+   "x": 532,
+   "y": 134,
+   "label": "曲水茶摊",
+   "type": "property",
+   "price": 300,
+   "toll": 75,
+   "plotAnchor": [
+    563,
+    157
+   ]
+  },
+  {
+   "id": 11,
+   "x": 526,
+   "y": 180,
+   "label": "桃花小院",
+   "type": "event"
+  },
+  {
+   "id": 12,
+   "x": 570,
+   "y": 212,
+   "label": "东岸石街",
+   "type": "coin"
+  },
+  {
+   "id": 13,
+   "x": 620,
+   "y": 242,
+   "label": "武馆西门",
+   "type": "property",
+   "price": 380,
+   "toll": 100,
+   "plotAnchor": [
+    602,
+    283
+   ]
+  },
+  {
+   "id": 14,
+   "x": 672,
+   "y": 272,
+   "label": "襄阳武馆",
+   "type": "dojo",
+   "price": 450,
+   "toll": 120,
+   "plotAnchor": [
+    800,
+    135
+   ]
+  },
+  {
+   "id": 15,
+   "x": 724,
+   "y": 302,
+   "label": "桃花林道",
+   "type": "chest"
+  },
+  {
+   "id": 16,
+   "x": 778,
+   "y": 332,
+   "label": "桥东十字口",
+   "type": "crossroads",
+   "forkBranch": "eastMarketBranch"
+  },
+  {
+   "id": 17,
+   "x": 728,
+   "y": 338,
+   "label": "石拱桥东",
+   "type": "coin"
+  },
+  {
+   "id": 18,
+   "x": 674,
+   "y": 344,
+   "label": "石拱桥顶",
+   "type": "event"
+  },
+  {
+   "id": 19,
+   "x": 624,
+   "y": 366,
+   "label": "石拱桥西",
+   "type": "property",
+   "price": 360,
+   "toll": 95,
+   "plotAnchor": [
+    640,
+    407
+   ]
+  },
+  {
+   "id": 20,
+   "x": 578,
+   "y": 398,
+   "label": "桥西石阶",
+   "type": "bank",
+   "plotAnchor": [
+    599,
+    436
+   ]
+  }
+ ],
+ "eastMarketBranch": [
+  {
+   "id": 101,
+   "x": 844,
+   "y": 360,
+   "label": "银库西阶",
+   "type": "coin"
+  },
+  {
+   "id": 102,
+   "x": 902,
+   "y": 394,
+   "label": "大宋银库",
+   "type": "bank",
+   "plotAnchor": [
+    1055,
+    295
+   ]
+  },
+  {
+   "id": 103,
+   "x": 962,
+   "y": 428,
+   "label": "金瓦商街",
+   "type": "property",
+   "price": 420,
+   "toll": 110,
+   "plotAnchor": [
+    944,
+    469
+   ]
+  },
+  {
+   "id": 104,
+   "x": 1024,
+   "y": 466,
+   "label": "东市十字口",
+   "type": "chest"
+  },
+  {
+   "id": 105,
+   "x": 1012,
+   "y": 516,
+   "label": "垂柳河畔",
+   "type": "coin"
+  },
+  {
+   "id": 106,
+   "x": 986,
+   "y": 562,
+   "label": "南市红楼",
+   "type": "property",
+   "price": 480,
+   "toll": 130,
+   "plotAnchor": [
+    957,
+    556
+   ]
+  },
+  {
+   "id": 107,
+   "x": 954,
+   "y": 610,
+   "label": "东岸花街",
+   "type": "event"
+  },
+  {
+   "id": 108,
+   "x": 916,
+   "y": 656,
+   "label": "南门灯坊",
+   "type": "property",
+   "price": 440,
+   "toll": 115,
+   "plotAnchor": [
+    947,
+    654
+   ]
+  }
+ ],
+ "westMarketBranch": [
+  {
+   "id": 201,
+   "x": 480,
+   "y": 476,
+   "label": "西市桥南",
+   "type": "coin"
+  },
+  {
+   "id": 202,
+   "x": 430,
+   "y": 508,
+   "label": "醉仙楼",
+   "type": "property",
+   "price": 320,
+   "toll": 85,
+   "plotAnchor": [
+    411,
+    491
+   ]
+  },
+  {
+   "id": 203,
+   "x": 376,
+   "y": 542,
+   "label": "古玩铺",
+   "type": "chest"
+  },
+  {
+   "id": 204,
+   "x": 322,
+   "y": 574,
+   "label": "绸缎庄",
+   "type": "property",
+   "price": 360,
+   "toll": 95,
+   "plotAnchor": [
+    340,
+    614
+   ]
+  }
+ ]
 }

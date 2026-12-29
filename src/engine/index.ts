@@ -3,7 +3,7 @@ export { createGame, makePlayer, makeProperties, scenario } from "./createGame.t
 export { applyCommand, beginTurn, playAiTurn, startMatch } from "./reducer.ts";
 export { chooseAiCommand } from "./ai.ts";
 export { hashState, stateIsFinite } from "./hash.ts";
-export { normalizeCheat } from "./cheats.ts";
+export { cheatAmount, normalizeCheat } from "./cheats.ts";
 export { computeToll, netWorth, buyCost, upgradeCost, interestRate, isLastPlace, propertyAt } from "./characters.ts";
 export { resolveMiniGame, scaledPayout, MINI_PAYOUTS } from "./minigames.ts";
 export { forwardNeighbors, hopDistance, mainGraphSymmetric, mainReachableFromStart } from "./graph.ts";
