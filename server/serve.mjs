@@ -5,6 +5,8 @@ import { handleOnlineRoom, isOnlineRoomUrl } from "./onlineRoomApi.ts";
 
 const root = resolve("dist");
 const port = Number(process.env.PORT || 4173);
+// Hosts such as Render reach the server from outside, so loopback alone is not enough
+const host = process.env.HOST || "0.0.0.0";
 const types = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -25,10 +27,16 @@ function distFile(urlPath) {
   return file;
 }
 
-// Serve the Grok build and the online-room API
-createServer((req, res) => {
+// Answer a request that cannot be parsed instead of crashing and losing every room
+function badRequest(res) {
+  if (!res.headersSent) res.statusCode = 400;
+  res.end();
+}
+
+// Serve the built game or the online-room API
+function handle(req, res) {
   if (isOnlineRoomUrl(req.url)) {
-    void handleOnlineRoom(req, res);
+    handleOnlineRoom(req, res).catch(() => badRequest(res));
     return;
   }
   const requested = distFile(req.url || "/");
@@ -37,5 +45,13 @@ createServer((req, res) => {
     : join(root, "index.html");
   res.statusCode = 200;
   res.setHeader("content-type", types[extname(file)] || "application/octet-stream");
-  createReadStream(file).pipe(res);
-}).listen(port, "127.0.0.1");
+  createReadStream(file).on("error", () => res.destroy()).pipe(res);
+}
+
+createServer((req, res) => {
+  try {
+    handle(req, res);
+  } catch {
+    badRequest(res);
+  }
+}).listen(port, host, () => console.log("listening on " + host + ":" + port));

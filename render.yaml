@@ -1,0 +1,13 @@
+# Render Blueprint: the game plus its online-room API on one free web service
+services:
+  - type: web
+    name: jin-yong-monopoly
+    runtime: node
+    plan: free
+    # Rooms live in memory, so this must stay a single instance
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/online-room
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
