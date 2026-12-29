@@ -20,7 +20,7 @@ import {
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
 import { deadzonePx } from "../ui/layoutMode.ts";
-import { makeFollowCamera, panCamera, pinchCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
+import { cartoonScale, clampCamera, makeFollowCamera, panCamera, pinchCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
 import { drawHero4DirSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
@@ -352,6 +352,15 @@ export class WorldBoard {
     if (this.fx.shake > 0) this.fx.shake = Math.max(0, this.fx.shake - dt);
     for (const burst of this.fx.bursts) burst.age += dt;
     this.fx.bursts = this.fx.bursts.filter((burst) => burst.age < 0.42);
+  }
+
+  // Snap zoom and clamp after a canvas resize so the town does not jump
+  refitView(viewW: number, viewH: number): void {
+    this.camera.tilesAcross = this.tilesAcross;
+    this.camera.deadzone = deadzonePx(viewW, viewH);
+    this.camera.scale = cartoonScale(viewW, viewH, this.camera.overview, this.camera.tilesAcross, this.camera.zoomMul);
+    this.camera.zoom = this.camera.scale;
+    clampCamera(this.camera, viewW, viewH);
   }
 
   // Follow the active hero and clamp the window to the town

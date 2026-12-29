@@ -272,6 +272,7 @@ function GameScreen({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const wrap = canvas.parentElement;
     const board = boardRef.current;
     board.sync(stateRef.current, []);
     board.followSeat = stateRef.current.currentPlayer;
@@ -279,11 +280,10 @@ function GameScreen({
     let last = performance.now();
     let bufW = 0;
     let bufH = 0;
-    const loop = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
-      const viewW = canvas.clientWidth;
-      const viewH = canvas.clientHeight;
+    // Size the drawing buffer from the wrapper and refit the camera
+    const fitBuffer = () => {
+      const viewW = Math.max(1, wrap?.clientWidth || canvas.clientWidth);
+      const viewH = Math.max(1, wrap?.clientHeight || canvas.clientHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const nextW = Math.max(1, Math.floor(viewW * dpr));
       const nextH = Math.max(1, Math.floor(viewH * dpr));
@@ -292,7 +292,21 @@ function GameScreen({
         canvas.height = nextH;
         bufW = nextW;
         bufH = nextH;
+        board.refitView(viewW, viewH);
       }
+    };
+    fitBuffer();
+    const observer = typeof ResizeObserver !== "undefined" && wrap ? new ResizeObserver(() => fitBuffer()) : null;
+    observer?.observe(wrap!);
+    window.addEventListener("resize", fitBuffer);
+    window.addEventListener("orientationchange", fitBuffer);
+    const loop = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      fitBuffer();
+      const viewW = Math.max(1, canvas.clientWidth);
+      const viewH = Math.max(1, canvas.clientHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const ctx = canvas.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       board.tick(stateRef.current, dt, viewW, viewH);
@@ -300,7 +314,12 @@ function GameScreen({
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener("resize", fitBuffer);
+      window.removeEventListener("orientationchange", fitBuffer);
+    };
   }, []);
 
   useEffect(() => {
@@ -414,6 +433,7 @@ function GameScreen({
 
   return (
     <div className={"game-stage layout-" + layout}>
+      <div className="world-canvas-wrap">
       <canvas
         ref={canvasRef}
         className="world-canvas"
@@ -473,6 +493,7 @@ function GameScreen({
           boardRef.current.setPeeking(false);
         }}
       />
+      </div>
 
       <ClassicHud
         state={state}

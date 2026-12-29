@@ -9,3 +9,8 @@ export function pickAudioExt(): "ogg" | "m4a" {
   const probe = document.createElement("audio");
   return audioExtFromCanPlay(probe.canPlayType("audio/ogg"));
 }
+
+// Fallback container when the preferred ogg file cannot be decoded
+export function fallbackAudioExt(preferred: "ogg" | "m4a"): "m4a" | null {
+  return preferred === "ogg" ? "m4a" : null;
+}

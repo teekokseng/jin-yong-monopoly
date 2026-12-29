@@ -1,47 +1,25 @@
-import { useEffect, useState } from "react";
 import { itemById } from "../data/items.ts";
-import type { Expression, GameState, ItemId, PlayerState } from "../engine/types.ts";
-import { diceCupUrl, hasHeroSheet, heroSheetUrl } from "../renderer/assetLoader.ts";
-import { GUOJING_SHEET } from "../renderer/heroSprite.ts";
+import type { GameState, ItemId, PlayerState } from "../engine/types.ts";
+import { diceCupUrl, portraitUrl } from "../renderer/assetLoader.ts";
 import type { WorldBoard } from "../renderer/worldBoard.ts";
 import type { LayoutMode } from "./layoutMode.ts";
 import { ItemGlyph, Portrait } from "./portraits.tsx";
 
+const MEDAL = [
+  "/assets/ui/kit/medal-p1-red.webp",
+  "/assets/ui/kit/medal-p2-blue.webp",
+  "/assets/ui/kit/medal-p3-green.webp",
+  "/assets/ui/kit/medal-p4-gold.webp",
+];
+
 const RING = ["#E8453C", "#2E86DE", "#27AE60", "#F4B400"];
 
-// Live medallion expression, preferring the board reaction pose
-function useLivePose(board: WorldBoard, player: PlayerState): Expression {
-  const [pose, setPose] = useState<Expression>(player.expression);
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const next = board.liveExpression(player);
-      setPose((prev) => (prev === next ? prev : next));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [board, player]);
-  return pose;
-}
-
-// Circular active-hero face, sliced from the 4-direction reaction row when possible
-function HeroMedallion({ heroId, pose }: { heroId: PlayerState["heroId"]; pose: Expression }) {
-  if (hasHeroSheet(heroId)) {
-    const col = GUOJING_SHEET.reactionCol[pose];
-    return (
-      <span
-        className="hero-medallion-face sheet"
-        style={{
-          backgroundImage: "url(" + heroSheetUrl(heroId) + ")",
-          backgroundPosition: -(col * 120) + "px -240px",
-        }}
-      />
-    );
-  }
+// Circular portrait with the seat medal layered on top
+function HeroMedallion({ heroId, seatId }: { heroId: PlayerState["heroId"]; seatId: number }) {
   return (
     <span className="hero-medallion-face">
-      <Portrait heroId={heroId} expression={pose} size={104} />
+      <img className="hero-medallion-portrait" src={portraitUrl(heroId)} alt="" />
+      <img className="hero-medallion-medal" src={MEDAL[seatId] ?? MEDAL[0]} alt="" />
     </span>
   );
 }
@@ -108,7 +86,6 @@ export function ClassicHud({
   onOpenProfile: (seatId: number) => void;
   onOpenScoreboard: () => void;
 }) {
-  const pose = useLivePose(board, player);
   const phone = layout === "phone-portrait" || layout === "phone-landscape";
   const compact = layout !== "desktop";
   const leftSeats = state.players.slice(0, Math.ceil(state.players.length / 2));
@@ -209,7 +186,7 @@ export function ClassicHud({
 
       <div className="classic-right">
         <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
-          <HeroMedallion heroId={player.heroId} pose={pose} />
+          <HeroMedallion heroId={player.heroId} seatId={player.id} />
         </button>
         <div className="hero-nameplate">{player.name}</div>
         <div className="cash-bar">

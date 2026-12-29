@@ -1,3 +1,4 @@
+import { getSharedAudioContext } from "./audioContext.ts";
 import { wuxiaAudio } from "./wuxiaAudioV4.ts";
 
 // 100% Web Audio procedural wuxia-arcade BGM and SFX.
@@ -47,29 +48,14 @@ export class SoundEngine {
   sfxOn = true;
   mini = false;
 
-  // Create the audio graph after a user gesture
+  // Resume the shared context after a user gesture; music and effects share it
   unlock(): void {
     wuxiaAudio.unlock();
     this.muted = wuxiaAudio.muted;
     if (!wuxiaAudio.muted) wuxiaAudio.startBgm(wuxiaAudio.mood);
     this.bgmOn = false;
-    if (this.ctx) {
-      if (this.ctx.state === "suspended") void this.ctx.resume();
-      return;
-    }
-    const ctx = new AudioContext();
-    this.ctx = ctx;
-    this.master = ctx.createGain();
-    this.bgmGain = ctx.createGain();
-    this.sfxGain = ctx.createGain();
-    this.bgmGain.gain.value = 0.16;
-    this.sfxGain.gain.value = 0.28;
-    this.bgmGain.connect(this.master);
-    this.sfxGain.connect(this.master);
-    this.master.connect(ctx.destination);
-    this.applyMute();
-    this.nextNote = ctx.currentTime + 0.05;
-    this.timer = window.setInterval(() => this.pump(), 40);
+    this.ctx = getSharedAudioContext();
+    if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume();
   }
 
 

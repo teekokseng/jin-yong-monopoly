@@ -1,5 +1,6 @@
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings, type AudioSettings } from "../ui/settings.ts";
-import { pickAudioExt } from "./audioFormat.ts";
+import { getSharedAudioContext } from "./audioContext.ts";
+import { fallbackAudioExt, pickAudioExt } from "./audioFormat.ts";
 
 export type BgmMood = "title" | "board" | "danger" | "victory" | "tense";
 
@@ -39,9 +40,9 @@ export class WuxiaAudioV4 {
   // Create or resume the audio context after a user gesture
   unlock(): AudioContext | null {
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return null;
-      this.ctx = new AC();
+      const ctx = getSharedAudioContext();
+      if (!ctx) return null;
+      this.ctx = ctx;
       this.master = this.ctx.createGain();
       this.bgmGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
@@ -108,15 +109,31 @@ export class WuxiaAudioV4 {
     return "/assets/audio/" + stem + "." + pickAudioExt();
   }
 
-  // Decode one music file, reusing a buffer that already loaded
+  // Fetch and decode one audio URL, returning null when the file cannot play
+  private async decodeUrl(url: string): Promise<AudioBuffer | null> {
+    const ctx = this.unlock();
+    if (!ctx) return null;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      return await ctx.decodeAudioData((await response.arrayBuffer()).slice(0));
+    } catch {
+      return null;
+    }
+  }
+
+  // Decode one music file, retrying m4a when ogg fails, then giving up quietly
   private async loadStem(stem: string): Promise<AudioBuffer | null> {
     const hit = this.buffers.get(stem);
     if (hit) return hit;
-    const ctx = this.unlock();
-    if (!ctx) return null;
-    const response = await fetch(this.fileUrl(stem));
-    if (!response.ok) return null;
-    const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+    const preferred = pickAudioExt();
+    let buffer = await this.decodeUrl("/assets/audio/" + stem + "." + preferred);
+    const fallback = fallbackAudioExt(preferred);
+    if (!buffer && fallback) buffer = await this.decodeUrl("/assets/audio/" + stem + "." + fallback);
+    if (!buffer) {
+      console.warn("无法解码音轨 " + stem);
+      return null;
+    }
     this.buffers.set(stem, buffer);
     return buffer;
   }

@@ -36,7 +36,9 @@ export function TitleScreen({
   const [cardIndex, setCardIndex] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
   const activeSeats = seats.slice(0, playerCount);
-  const hero = heroById(activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId);
+  const humanCount = activeSeats.filter((seat) => !seat.isAI).length;
+  const aiCount = activeSeats.length - humanCount;
+  const setupSummary = playerCount + "人 · " + humanCount + "玩家 " + aiCount + "电脑 ▸";
 
   // Start the match from the seal, Enter, or Space
   function startMatchNow() {
@@ -66,9 +68,9 @@ export function TitleScreen({
   }
 
   useEffect(() => {
-    const selected = HEROES.findIndex((entry) => entry.id === hero.id);
+    const selected = HEROES.findIndex((entry) => entry.id === activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId);
     if (selected >= 0) scrollToCard(selected);
-  }, [hero.id]);
+  }, [focusSeat, playerCount, seats]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -136,11 +138,11 @@ export function TitleScreen({
       <div className="title-top">
         <img className="title-logo" src="/assets/ui/brand/title-logo.webp" alt="金庸大富翁" width={722} height={283} />
         <div className="title-tools">
-          <button type="button" className="scroll-btn" onClick={onOpenMenu}>
-            音律
+          <button type="button" className="title-icon-btn" onClick={onOpenMenu} aria-label="音律">
+            音
           </button>
-          <button type="button" className="scroll-btn" onClick={() => setCheatOpen((open) => !open)}>
-            秘籍口令
+          <button type="button" className="title-icon-btn" onClick={() => setCheatOpen((open) => !open)} aria-label="秘籍口令">
+            秘
           </button>
         </div>
       </div>
@@ -154,63 +156,67 @@ export function TitleScreen({
         </div>
       ) : null}
 
-      <div className="hero-carousel" role="list" ref={carouselRef} onScroll={onCarouselScroll} onPointerUp={onCarouselSettle} onTouchEnd={onCarouselSettle}>
-        {HEROES.map((entry, index) => {
-          const locked = Boolean(entry.hidden && !unlocked);
-          const taken = activeSeats.some((seat, seatIndex) => seatIndex !== Math.min(focusSeat, playerCount - 1) && seat.heroId === entry.id);
-          const selected = !locked && activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId === entry.id;
-          return (
+      <div className="title-right">
+        <div className="hero-carousel" role="list" ref={carouselRef} onScroll={onCarouselScroll} onPointerUp={onCarouselSettle} onTouchEnd={onCarouselSettle}>
+          {HEROES.map((entry, index) => {
+            const locked = Boolean(entry.hidden && !unlocked);
+            const taken = activeSeats.some((seat, seatIndex) => seatIndex !== Math.min(focusSeat, playerCount - 1) && seat.heroId === entry.id);
+            const selected = !locked && activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="listitem"
+                className={"hero-card" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "")}
+                onClick={() => {
+                  scrollToCard(index);
+                  if (!locked) pickHero(entry.id);
+                }}
+              >
+                {locked ? (
+                  <span className="hero-locked-art">
+                    <img className="hero-card-art" src={lockedStandeeUrl(entry.id)} alt="" />
+                    <span className="hero-locked-copy">
+                      <strong>？？？</strong>
+                      <small>输入秘技解锁</small>
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
+                    <span className="hero-info">
+                      <strong>{entry.name}</strong>
+                      <em>{entry.title}</em>
+                      <span className="hero-skill">🔥 绝技 {entry.buffName}</span>
+                      <span className="hero-quirk">😵 {entry.debuffName}</span>
+                    </span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className="hero-dots" role="tablist" aria-label="侠客名册">
+          {HEROES.map((entry, index) => (
             <button
               key={entry.id}
               type="button"
-              role="listitem"
-              className={"hero-card" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "")}
-              onClick={() => {
-                scrollToCard(index);
-                if (!locked) pickHero(entry.id);
-              }}
-            >
-              {locked ? (
-                <span className="hero-locked-art">
-                  <img className="hero-card-art" src={lockedStandeeUrl(entry.id)} alt="" />
-                  <span className="hero-locked-copy">
-                    <strong>？？？</strong>
-                    <small>输入秘技解锁</small>
-                  </span>
-                </span>
-              ) : (
-                <>
-                  <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
-                  <strong>{entry.name}</strong>
-                  <em>{entry.title}</em>
-                  <span>绝技 {entry.buffName}</span>
-                  <small>{entry.buffText}</small>
-                </>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <div className="hero-dots" role="tablist" aria-label="侠客名册">
-        {HEROES.map((entry, index) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={"hero-dot" + (cardIndex === index ? " on" : "")}
-            aria-label={entry.hidden && !unlocked ? "未解锁侠客" : entry.name}
-            onClick={() => scrollToCard(index)}
-          />
-        ))}
+              className={"hero-dot" + (cardIndex === index ? " on" : "")}
+              aria-label={entry.hidden && !unlocked ? "未解锁侠客" : entry.name}
+              onClick={() => scrollToCard(index)}
+            />
+          ))}
+        </div>
       </div>
 
-      <p className="speech title-banter">{hero.banter[0]}</p>
-
-      <button type="button" className="setup-open" onClick={() => setSetupOpen(true)}>
-        对局设置
-      </button>
-      <button type="button" className="start-game" onClick={startMatchNow}>
-        开始游戏
-      </button>
+      <div className="title-actions">
+        <button type="button" className="setup-open" onClick={() => setSetupOpen(true)}>
+          {setupSummary}
+        </button>
+        <button type="button" className="start-game" onClick={startMatchNow}>
+          开始游戏
+        </button>
+      </div>
 
       <ScrollSheet title="对局设置" open={setupOpen} onClose={() => setSetupOpen(false)}>
         <div className="count-row">

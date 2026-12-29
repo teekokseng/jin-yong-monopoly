@@ -22,7 +22,7 @@ import {
 import { deadzonePx, layoutModeOf, tilesAcross } from "../src/ui/layoutMode.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
 import { existsSync } from "node:fs";
-import { audioExtFromCanPlay } from "../src/audio/audioFormat.ts";
+import { audioExtFromCanPlay, fallbackAudioExt } from "../src/audio/audioFormat.ts";
 import { clampForkArrow } from "../src/ui/forkClamp.ts";
 import { normalizeCheat } from "../src/engine/index.ts";
 
@@ -596,6 +596,8 @@ for (let i = 0; i < 50; i++) {
   check(audioExtFromCanPlay("probably") === "ogg", "ogg when the browser can play it");
   check(audioExtFromCanPlay("maybe") === "ogg", "ogg on maybe");
   check(audioExtFromCanPlay("") === "m4a", "m4a when ogg is unsupported");
+  check(fallbackAudioExt("ogg") === "m4a", "ogg decode falls back to m4a");
+  check(fallbackAudioExt("m4a") === null, "m4a has no further fallback");
   const clamped = clampForkArrow(-12, 8, { left: 0, top: 40, right: 430, bottom: 932 }, 40, 32);
   check(clamped.x >= 72 && clamped.y >= 112, "fork arrow stays inside the safe area");
   check(clamped.moved === true, "clamped fork draws a leader");
