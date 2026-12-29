@@ -1,5 +1,5 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
-import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanOffset } from "../ui/layoutMode.ts";
+import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanSlot } from "../ui/layoutMode.ts";
 import { getHeroSheet, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
@@ -27,13 +27,6 @@ export function guojingWalkFacing(dx: number, dy: number): { row: number; flip: 
   return heroWalkFacing(dx, dy);
 }
 
-const SHARE_SLOTS = [
-  { x: -18, y: -10 },
-  { x: 18, y: -10 },
-  { x: -18, y: 12 },
-  { x: 18, y: 12 },
-];
-
 // Offset every hero who shares a tile so none of the tokens is hidden
 export function stackOffset(state: GameState, playerId: number): { x: number; y: number } {
   const player = state.players[playerId];
@@ -43,8 +36,7 @@ export function stackOffset(state: GameState, playerId: number): { x: number; y:
   );
   if (mates.length <= 1) return { x: 0, y: 0 };
   const index = Math.max(0, mates.findIndex((other) => other.id === player.id));
-  const slot = SHARE_SLOTS[index] ?? { x: 0, y: 0 };
-  return shareFanOffset(mapPx(slot.x), mapPx(slot.y));
+  return shareFanSlot(mates.length, index);
 }
 
 // Soft elliptical contact shadow cast down-right by the warm daylight

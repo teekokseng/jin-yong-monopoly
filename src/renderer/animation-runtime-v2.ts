@@ -649,8 +649,10 @@ export class CharacterAnimator {
 
     if (t < ANIM.hop.anticipationEnd) {
       const a = Ease.outCubic(t / ANIM.hop.anticipationEnd);
-      s.x = h.from.x; s.y = h.from.y;
-      s.jumpZ = 0;
+      const along = Ease.inOutQuad(t / ANIM.hop.landingStart);
+      const p = h.path ? pointAlongPath(h.path, along) : quadBezier(h.from, h.ctrl, h.to, along);
+      s.x = p.x; s.y = p.y;
+      s.jumpZ = apex * Math.sin(Math.PI * (t / ANIM.hop.landingStart)) * 0.35;
       s.scaleX = lerp(1, 1.16, a);
       s.scaleY = lerp(1, 0.84, a);
       s.rotation = 0;

@@ -50,14 +50,34 @@ export interface CameraInsets {
   bottom: number;
 }
 
+export const HERO_SPRITE_U = 1.1;
+export const HERO_HEAD_CLEAR_PX = 16;
+
+// Drawn sprite height in board pixels: 1.1u, stretched by bounce, plus the hop arc
+export function heroDrawnHeight(scaleY = 1, jumpZ = 0, bounce = 0): number {
+  const unit = HERO_SPRITE_U * TILE_SPAN * mapSpriteScale();
+  const sheet = HERO_DRAW_PX * mapSpriteScale() * 0.953;
+  return Math.max(unit, sheet) * Math.max(1, scaleY) + Math.max(0, jumpZ) + Math.max(0, bounce);
+}
+
+// World y of the top of the drawn hero sprite
+export function heroDrawnTop(y: number, scaleY = 1, jumpZ = 0, bounce = 0): number {
+  return y - heroDrawnHeight(scaleY, jumpZ, bounce);
+}
+
 // Bounding box of the hero sprite, including the head, plus fork destination tiles
-export function heroFocusBox(x: number, y: number, forks: Array<{ x: number; y: number }>): FocusBox {
+export function heroFocusBox(
+  x: number,
+  y: number,
+  forks: Array<{ x: number; y: number }>,
+  pose: { scaleY?: number; jumpZ?: number; bounce?: number } = {},
+): FocusBox {
   const hero = HERO_DRAW_PX * mapSpriteScale();
   const half = hero * 0.55;
   const box: FocusBox = {
     minX: x - half,
     maxX: x + half,
-    minY: y - 1.2 * hero,
+    minY: heroDrawnTop(y, pose.scaleY ?? 1, pose.jumpZ ?? 0, pose.bounce ?? 0),
     maxY: y + 10,
   };
   for (const fork of forks) {
@@ -81,6 +101,25 @@ export function shareFanOffset(slotX: number, slotY: number): { x: number; y: nu
   if (dist <= cap || dist === 0) return { x: slotX, y: slotY };
   const k = cap / dist;
   return { x: slotX * k, y: slotY * k };
+}
+
+// Symmetric fan around the plate centre, with no upward shift
+export function shareFanSlot(count: number, index: number): { x: number; y: number } {
+  if (count <= 1) return { x: 0, y: 0 };
+  const reach = TILE_SPAN * 0.28;
+  const slots =
+    count === 2
+      ? [{ x: -reach, y: 0 }, { x: reach, y: 0 }]
+      : count === 3
+        ? [{ x: -reach, y: 0 }, { x: 0, y: reach * 0.5 }, { x: reach, y: 0 }]
+        : [
+            { x: -reach, y: 0 },
+            { x: -reach / 3, y: reach * 0.45 },
+            { x: reach / 3, y: reach * 0.45 },
+            { x: reach, y: 0 },
+          ];
+  const slot = slots[Math.min(Math.max(index, 0), slots.length - 1)]!;
+  return shareFanOffset(slot.x, slot.y);
 }
 
 // Camera safe box keeps the hero head below the top strip plus 16px

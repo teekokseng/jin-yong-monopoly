@@ -149,6 +149,16 @@ export function portraitUrl(heroId: HeroId): string {
   return "/assets/heroes/" + heroId + "-portrait.webp";
 }
 
+// Runner-up mood face, same framing as the portrait
+export function heroMoodUrl(heroId: HeroId, mood: "sad" | "angry"): string {
+  return "/assets/heroes/moods/" + heroId + "-" + mood + ".webp";
+}
+
+// Red-curtain hero-select stage, portrait or landscape
+export function curtainUrl(landscape: boolean): string {
+  return landscape ? "/assets/ui/pass15/hero-select-curtain-landscape.webp" : "/assets/ui/pass15/hero-select-curtain-portrait.webp";
+}
+
 // Public URL for a building tier sprite
 export function buildingUrl(level: number): string {
   if (level <= 1) return "/assets/buildings/lv1_inn.webp";

@@ -20,7 +20,7 @@ import {
   YuanbaoShowerSystem,
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
-import { cameraSafeInsets, deadzonePx, mapPx, TILE_SPAN } from "../ui/layoutMode.ts";
+import { cameraSafeInsets, deadzonePx, mapPx, mapSpriteScale, TILE_SPAN } from "../ui/layoutMode.ts";
 import { beginCameraFly, cartoonScale, clampCamera, heroFocusBox, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickBoxCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
 import { drawHero4DirSprite, drawNameFlag, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
@@ -480,6 +480,30 @@ export class WorldBoard {
     beginCameraFly(this.camera, 0.4);
   }
 
+  // Turn the acting hero toward a chosen fork and crouch before the hop
+  acknowledgeForkPick(nextNodeId: string): void {
+    const actor = this.actors.get(String(this.followSeat));
+    if (!actor) return;
+    const from = nodeWorld(actor.nodeId);
+    const to = nodeWorld(nextNodeId);
+    actor.faceDx = to.x - from.x;
+    actor.faceDy = to.y - from.y;
+    actor.animator.hoverFork(to);
+    actor.rig.scaleX = 1.12;
+    actor.rig.scaleY = 0.86;
+    actor.animator.state.scaleX = 1.12;
+    actor.animator.state.scaleY = 0.86;
+  }
+
+  // Tile and world point each hero animation has currently reached
+  presentedHeroes(): Array<{ id: number; tile: string; x: number; y: number }> {
+    const rows: Array<{ id: number; tile: string; x: number; y: number }> = [];
+    for (const actor of this.actors.values()) {
+      rows.push({ id: Number(actor.id), tile: actor.nodeId, x: actor.rig.x, y: actor.rig.y - actor.rig.jumpZ });
+    }
+    return rows;
+  }
+
   // True when the acting hero is drawn on the landing tile
   heroOnLandingTile(state: GameState): boolean {
     const player = state.players[state.currentPlayer];
@@ -502,7 +526,12 @@ export class WorldBoard {
       for (const id of state.pending.choices) forks.push(nodeWorld(id));
     }
     if (this.hopPreview.length > 0) forks.push(nodeWorld(this.hopPreview[this.hopPreview.length - 1]!));
-    const box = heroFocusBox(actor?.rig.x ?? this.camera.x, actor?.rig.y ?? this.camera.y, forks);
+    const bounce = actor ? Math.max(0, (actor.rig.scaleY - 1) * 1.1 * TILE_SPAN * mapSpriteScale()) : 0;
+    const box = heroFocusBox(actor?.rig.x ?? this.camera.x, actor?.rig.y ?? this.camera.y, forks, {
+      scaleY: actor?.rig.scaleY ?? 1,
+      jumpZ: actor?.rig.jumpZ ?? 0,
+      bounce,
+    });
     tickBoxCamera(this.camera, box, viewW, viewH, insets, dt);
     this.camera.zoom = this.camera.scale;
   }

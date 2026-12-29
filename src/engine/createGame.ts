@@ -68,7 +68,7 @@ export function createGame(options: CreateGameOptions): GameState {
     phase: "PRE_ROLL",
     round: 1,
     month: 1,
-    maxRounds: options.mode === "quick" ? 20 : null,
+    maxRounds: 20,
     currentPlayer: 0,
     players,
     properties: makeProperties(),

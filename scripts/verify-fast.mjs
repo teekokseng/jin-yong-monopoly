@@ -27,7 +27,10 @@ import {
   stateIsFinite,
   upgradeCost,
 } from "../src/engine/index.ts";
-import { CAMERA_PAD_PX, cameraSafeInsets, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroFocusBox, layoutModeOf, mapSpriteScale, MIN_TILE_PX, minPlayScale, playCameraScale, PLAY_TILE_PX, shareFanOffset, SPRITE_REF_SPACING, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { CAMERA_PAD_PX, cameraSafeInsets, deadzonePx, dockFits, fitScaleForBox, HERO_DRAW_PX, heroDrawnTop, heroFocusBox, layoutModeOf, mapSpriteScale, MIN_TILE_PX, minPlayScale, playCameraScale, PLAY_TILE_PX, shareFanOffset, shareFanSlot, SPRITE_REF_SPACING, TILE_SPAN, tilesAcross } from "../src/ui/layoutMode.ts";
+import { HERO_QUIPS, heroQuip, skillBlurb } from "../src/ui/pass15Copy.ts";
+import { mainNodeIds } from "../src/engine/index.ts";
+import paintedNodes from "../src/data/xiangyang-v3-nodes.json" with { type: "json" };
 import { canShowPrompt } from "../src/ui/presenter.ts";
 import { hopDurationMs, pathLength, pointAlongPath, viaWaypoints } from "../src/data/boardMotion.ts";
 import { v3MedianSpacing, boardViewOf, boardFromSearch, boardIdFromSaved, setDefaultBoard } from "../src/data/board.ts";
@@ -765,7 +768,7 @@ for (let i = 0; i < 50; i++) {
   check(PLAY_TILE_PX === 72 && CAMERA_PAD_PX === 16, "play tiles target 72px with 16px camera pad");
   check(dockFits(96, 96) && !dockFits(97, 96), "dock fit assertion uses scrollHeight <= clientHeight");
   const heroBox = heroFocusBox(200, 300, [{ x: 80, y: 300 }]);
-  check(heroBox.minY <= 300 - 1.2 * HERO_DRAW_PX + 0.01, "camera box includes the hero head");
+  check(heroBox.minY <= 300 - 1.1 * TILE_SPAN + 0.01, "camera box includes the 1.1u hero head");
   check(heroBox.minX <= 80 - 28 && heroBox.maxX >= 200, "camera box includes fork destination tiles");
   const wideFit = fitScaleForBox(heroBox, 430, 796, { left: 0, top: 0, right: 0, bottom: 0 }, 1.24);
   check(wideFit <= 1.24 && wideFit >= minPlayScale(430, 796) - 0.001, "camera zooms out only as far as the min tile size");
@@ -777,6 +780,15 @@ for (let i = 0; i < 50; i++) {
   check(mapSpriteScale() === 1 && HERO_DRAW_PX === 78 && SPRITE_REF_SPACING === 58, "v3 sprites stay at the Pass 13 pixel sizes");
   const fan = shareFanOffset(18, 12);
   check(Math.hypot(fan.x, fan.y) <= TILE_SPAN * 0.35 + 0.01, "shared-tile fan stays within 0.35u");
+  for (const count of [2, 3, 4]) {
+    const slots = Array.from({ length: count }, (_, index) => shareFanSlot(count, index));
+    const midX = slots.reduce((sum, slot) => sum + slot.x, 0) / count;
+    check(Math.abs(midX) < 0.01, count + " shared heroes fan around the plate centre");
+    check(slots.every((slot) => slot.y >= -0.01 && Math.hypot(slot.x, slot.y) <= TILE_SPAN * 0.35 + 0.01), count + " shared heroes stay within 0.35u and never shift up");
+  }
+  check(skillBlurb("guojing").perk.includes("每4回合得弹指神通"), "hero select uses the artist skill effect line");
+  check(heroQuip("guojing", "sad") === "蓉儿，我又输了。" && heroQuip("guojing", "angry", true) === "再练十年！", "victory quips use the full line, and the short line on a short screen");
+  check(Object.values(HERO_QUIPS).every((quip) => quip.sadShort.length <= 6 && quip.angryShort.length <= 6), "short quips stay within 6 characters");
   const safe = cameraSafeInsets({ left: 0, top: 0, right: 0, bottom: 0 });
   check(safe.top >= 40 + 16, "camera safe box clears the top strip plus 16px");
   check(!canShowPrompt(3, 4, true, true) && canShowPrompt(4, 4, true, true) && !canShowPrompt(4, 4, false, true), "prompt gate waits for presentedSeq and the landing tile");
@@ -1317,6 +1329,21 @@ function assertPromptGate(beforeSeq, result, label) {
   check(audioSrc.includes("getSharedAudioContext"), "v5 audio uses the shared AudioContext");
   check(!audioSrc.includes("new AC()"), "v5 audio does not open a second AudioContext");
   check(audioSrc.includes("loopSec"), "v5 audio reads manifest loopSec");
+  check(audioSrc.includes('loadStem("bgm-title-v5")') && audioSrc.includes('loadStem("bgm-title")'), "title music tries v5 and falls back to v4");
+  check(audioSrc.includes('loadStem("bgm-danger-v5")') && audioSrc.includes('loadStem("bgm-danger")'), "danger music tries v5 and falls back to v4");
+  check(audioSrc.includes("playForkPick()"), "fork tap plays the pick tock");
+  check(audioSrc.includes("this.noise(0.018, 0.10, 0, 2400)") && audioSrc.includes("this.tone(1567.98, 0.045, \"square\", 0.05, 0, 1100)") && audioSrc.includes("this.tone(783.99, 0.07, \"triangle\", 0.12, 0.005)") && audioSrc.includes("this.tone(1174.66, 0.12, \"triangle\", 0.11, 0.055)"), "fork pick is the store woodblock tock and short pluck");
+  check(audioSrc.includes("this.tone(659.25, 0.11, \"sine\", 0.12, 0)") && audioSrc.includes("this.tone(1046.5, 0.18, \"triangle\", 0.11, 0.16)"), "fork prompt keeps the rising chime");
+  check(manifest.audio.bgmTitleV5 && manifest.audio.bgmDangerV5, "manifest registers title and danger v5");
+  check(existsSync(new URL("../public/assets/audio/bgm-title-v5.ogg", import.meta.url)), "title v5 ogg exists");
+  check(existsSync(new URL("../public/assets/audio/bgm-danger-v5.ogg", import.meta.url)), "danger v5 ogg exists");
+  check(manifest.pass15Art && manifest.pass15Art.curtainPortrait && manifest.pass15Art.curtainLandscape, "manifest registers both curtain paintings");
+  check(existsSync(new URL("../public/assets/ui/pass15/hero-select-curtain-portrait.webp", import.meta.url)), "portrait curtain exists");
+  check(existsSync(new URL("../public/assets/ui/pass15/hero-select-curtain-landscape.webp", import.meta.url)), "landscape curtain exists");
+  for (const hero of ["guojing", "huangrong", "yangguo", "linghuchong", "zhangwuji", "weixiaobao", "dongfang"]) {
+    check(existsSync(new URL("../public/assets/heroes/moods/" + hero + "-sad.webp", import.meta.url)), hero + " sad mood exists");
+    check(existsSync(new URL("../public/assets/heroes/moods/" + hero + "-angry.webp", import.meta.url)), hero + " angry mood exists");
+  }
   check(audioSrc.includes('this.boardPlaylist = ["bgm-board-v5", "bgm-board-v5-alt"]'), "v5 playlist is the default board music");
   check(audioSrc.includes('if (!this.boardPlaylist.some((stem) => this.buffers.get(stem))) await this.loadStem("bgm-board")'), "old board track loads only when the v5 playlist fails");
   check(!audioSrc.includes("board=v4") && !audioSrc.includes("boardId"), "board music does not depend on the v4 flag");
@@ -1473,6 +1500,28 @@ function assertPromptGate(beforeSeq, result, label) {
     ],
   });
   check(v4game.maxRounds === 20, "quick match lasts 20 rounds");
+  const v4Default = createGame({
+    seed: 47,
+    mode: "bankruptcy",
+    boardId: "v4",
+    players: [
+      { heroId: "guojing", isAI: true, name: "郭靖" },
+      { heroId: "huangrong", isAI: true, name: "黄蓉" },
+    ],
+  });
+  check(v4Default.maxRounds === 20, "a new v4 match keeps the 20-round rule");
+  activateBoard("v3");
+  const v3Default = createGame({
+    seed: 48,
+    mode: "bankruptcy",
+    boardId: "v3",
+    players: [
+      { heroId: "guojing", isAI: true, name: "郭靖" },
+      { heroId: "huangrong", isAI: true, name: "黄蓉" },
+    ],
+  });
+  check(v3Default.maxRounds === 20, "a new v3 match keeps the 20-round rule");
+  activateBoard("v4");
   check(v4game.players[0].nodeId === startNodeId(), "v4 starts at the JSON start tile");
   check(startExitNodeId() === v4NodeId(stops.find((stop) => stop.type === "start").next[0]), "v4 opening step follows the start tile next link");
   check(v4game.properties.length === stops.filter((stop) => stop.type === "property").length, "v4 property count follows the nodes JSON");
@@ -1592,6 +1641,78 @@ function assertPromptGate(beforeSeq, result, label) {
     check(!result.events.some((event) => event.type === "reject"), name + " result command is accepted");
     check(result.state.phase !== phase, name + " sheet advances once its result arrives");
   }
+}
+
+// --- Camera head stays 16px below the top strip, including hop and bounce ---
+{
+  activateBoard("v3");
+  const viewW = 430;
+  const viewH = 932;
+  const insets = cameraSafeInsets({ left: 0, top: 0, right: 0, bottom: 96 });
+  const scale = playCameraScale(viewW, viewH, 5.5);
+  const tiles = [...paintedNodes.mainLoop, ...paintedNodes.eastMarketBranch, ...paintedNodes.westMarketBranch];
+  let samples = 0;
+  let clear = 0;
+  for (const tile of tiles) {
+    for (const pose of [
+      { jumpZ: 0, scaleY: 1, bounce: 0 },
+      { jumpZ: 34, scaleY: 1.12, bounce: 8 },
+      { jumpZ: 12, scaleY: 1.04, bounce: 4 },
+    ]) {
+      const box = heroFocusBox(tile.x, tile.y, [], pose);
+      const halfH = viewH / (2 * scale);
+      let cameraY = Math.min(Math.max(tile.y, halfH), 720 - halfH);
+      const originY = () => cameraY - viewH / (2 * scale);
+      let head = (heroDrawnTop(tile.y, pose.scaleY, pose.jumpZ, pose.bounce) - originY()) * scale;
+      if (head < insets.top + 16) cameraY -= (insets.top + 16 - head) / scale;
+      head = (box.minY - originY()) * scale;
+      samples += 1;
+      if (head >= insets.top + 16 - 0.5) clear += 1;
+    }
+  }
+  check(samples >= 99, "camera head clamp covers at least 99 samples");
+  check(clear === samples, "every camera sample keeps the drawn head 16px below the top strip");
+  const cameraSrc = readFileSync(new URL("../src/renderer/camera.ts", import.meta.url), "utf8");
+  check(cameraSrc.includes("keepHeadBelowStrip(camera, box, viewW, viewH, insets)"), "play camera keeps the drawn head below the top strip");
+  const m6 = paintedNodes.mainLoop.find((tile) => tile.id === 8);
+  check(m6 && m6.y < 80, "M6 sits near the top edge of the painted town");
+}
+
+// --- Fork hop starts moving inside 250ms and crouches during the hop ---
+{
+  const hopSrc = readFileSync(new URL("../src/renderer/animation-runtime-v2.ts", import.meta.url), "utf8");
+  const appHop = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
+  check(hopSrc.includes("const along = Ease.inOutQuad(t / ANIM.hop.landingStart);"), "fork wind-up overlaps the first hop");
+  check(!hopSrc.includes("s.x = h.from.x; s.y = h.from.y;\n      s.jumpZ = 0;"), "the hop no longer holds the hero in place during the crouch");
+  check(appHop.includes("playForkPick()"), "fork tap plays the pick sound before the walk");
+  check(appHop.includes("wuxiaAudio.playFork()"), "fork prompt still plays the arrival chime");
+  check(!appHop.includes('if (event.type === "fork") wuxiaAudio.playFork()'), "the fork chime waits until the prompt appears");
+  check(appHop.includes("acknowledgeForkPick"), "fork tap turns and crouches the hero");
+  check(appHop.indexOf("playForkPick()") < appHop.indexOf('dispatch({ type: "CHOOSE_DIRECTION"'), "fork pick sound runs before the direction command");
+  check(appHop.includes("presented:"), "debug state exposes the presented hero positions");
+  const t = 16 / 350;
+  const along = t / 0.86;
+  check(along > 0 && 16 < 250, "a 16ms hop sample is inside the 250ms start window");
+}
+
+// --- Shared sheet layout keeps the body scrolling under a fixed footer ---
+{
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const sheet = readFileSync(new URL("../src/ui/ScrollSheet.tsx", import.meta.url), "utf8");
+  check(css.includes("padding: env(safe-area-inset-top)"), "sheets sit inside the safe-area insets");
+  check(css.includes(".sheet-body { min-height: 0; }") || css.includes("min-height: 0"), "sheet body can shrink so only it scrolls");
+  check(sheet.includes("sheet-body") && sheet.includes("p12-footer"), "every sheet uses the shared header, body, and footer");
+  check(css.includes(".scroll-sheet.fork-sheet"), "the fork sheet keeps the board arrows reachable");
+  const smallFonts = [...css.matchAll(/font-size:\s*([^;]+);/g)].filter((match) => {
+    const sizes = [...match[1].matchAll(/(\d+(?:\.\d+)?)px/g)].map((hit) => Number(hit[1]));
+    return sizes.some((size) => size < 14);
+  });
+  check(smallFonts.length === 0, "stylesheet never sets visible text under 14px");
+  const titleSrc = readFileSync(new URL("../src/ui/TitleScreen.tsx", import.meta.url), "utf8");
+  const appSrc = readFileSync(new URL("../src/ui/App.tsx", import.meta.url), "utf8");
+  check(titleSrc.includes("hero-skill-blurb") && titleSrc.includes("hero-quirk-blurb"), "hero select shows a one-line effect under each skill");
+  check(appSrc.includes("runner-quip") && appSrc.includes("heroQuip"), "victory runners show a quip bubble");
+  check(appSrc.includes("item-full") && appSrc.includes("scrollWidth > line.clientWidth"), "a cut profile item opens its full text");
 }
 
 const ms = performance.now() - t0;

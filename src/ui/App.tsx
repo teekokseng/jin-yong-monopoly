@@ -29,7 +29,8 @@ import {
 } from "./presenter.ts";
 import { chestAriaLabel, CHEST_LABELS, CHEST_OPEN_MS, CHEST_REVEAL_MS, chestFailsafeAction, chestOpenEventSeq, chestOpenPrompt, chestPickLocked, chestResultMessage, chestSheetStaysOpen, makeChestPick, makeChestSession, noteChestPick, pickChest, resetChestSession, unlockChestSession } from "./chestPick.ts";
 import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "./shopPick.ts";
-import { chestClosedUrl, chestOpenUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
+import { chestClosedUrl, chestOpenUrl, heroMoodUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
+import { heroQuip } from "./pass15Copy.ts";
 import { buildingLevelName } from "../renderer/buildingManifest.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
@@ -259,6 +260,9 @@ function GameScreen({
   const lastPresented = useRef(state.seq);
   const [stamp, setStamp] = useState(false);
   const [demo, setDemo] = useState<"chest" | "mini" | null>(null);
+  const [forkFlash, setForkFlash] = useState<string | null>(null);
+  const [forkFlashSpot, setForkFlashSpot] = useState<{ x: number; y: number; dir: string } | null>(null);
+  const forkChimeAt = useRef("");
   const [dicePick, setDicePick] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
@@ -288,12 +292,23 @@ function GameScreen({
     }
     const lots: Record<string, { owner: number | null; level: number }> = {};
     for (const prop of state.properties) lots[prop.nodeId] = Object.freeze({ owner: prop.owner, level: prop.level });
-    (window as Window & { __jy?: unknown }).__jy = Object.freeze({
+    const prev = (window as Window & { __jy?: { presented?: unknown } }).__jy;
+    (window as Window & { __jy?: unknown }).__jy = {
       seq: state.seq,
-      players: Object.freeze(state.players.map((seat) => Object.freeze({ id: seat.id, tile: seat.nodeId, cash: seat.cash }))),
-      lots: Object.freeze(lots),
-    });
+      players: state.players.map((seat) => ({ id: seat.id, tile: seat.nodeId, cash: seat.cash })),
+      lots,
+      presented: prev?.presented,
+    };
   }, [state, debugOn]);
+
+  // Chime once when the fork prompt itself appears
+  useEffect(() => {
+    if (!(state.phase === "AWAITING_DIRECTION" && humanTurn && actionReady && state.pending?.kind === "direction")) return;
+    const key = state.turnSerial + ":" + state.currentPlayer + ":" + state.players[state.currentPlayer]!.nodeId;
+    if (forkChimeAt.current === key) return;
+    forkChimeAt.current = key;
+    wuxiaAudio.playFork();
+  }, [state.phase, state.turnSerial, state.currentPlayer, state.pending, state.players, humanTurn, actionReady]);
 
   stateRef.current = state;
   dispatchRef.current = dispatch;
@@ -302,6 +317,27 @@ function GameScreen({
   boardRef.current.camera.overview = overview;
   boardRef.current.showTurnMark = canRoll;
   boardRef.current.tilesAcross = tiles;
+
+  // Answer a fork tap at once: gold flash, turn, crouch, and the pick tock
+  function pickFork(nextNodeId: string) {
+    const arrow = document.querySelector('.fork-arrow-btn[data-fork="' + nextNodeId + '"]') as HTMLElement | null;
+    const sheetBtn = [...document.querySelectorAll(".fork-choices .sheet-btn")].find((btn) => btn.querySelector("[data-fork='" + nextNodeId + "']")) as HTMLElement | undefined;
+    arrow?.classList.add("picked");
+    sheetBtn?.classList.add("picked");
+    if (arrow) {
+      const box = arrow.getBoundingClientRect();
+      setForkFlashSpot({ x: box.left + box.width / 2, y: box.top + box.height / 2, dir: arrow.dataset.dir || "right" });
+    }
+    setForkFlash(nextNodeId);
+    boardRef.current.acknowledgeForkPick(nextNodeId);
+    wuxiaAudio.unlock();
+    wuxiaAudio.playForkPick();
+    dispatch({ type: "CHOOSE_DIRECTION", nextNodeId });
+    window.setTimeout(() => {
+      setForkFlash((current) => (current === nextNodeId ? null : current));
+      setForkFlashSpot(null);
+    }, 140);
+  }
 
   // Hold the next turn so a rent toast stays readable
   function holdFor(ms: number) {
@@ -333,7 +369,6 @@ function GameScreen({
     if (event.type === "dice_roll") return;
     soundEngine.playEvent(event.type);
     if (event.type === "buy_land" || event.type === "upgrade_land") soundEngine.play("collect_gold");
-    if (event.type === "fork") wuxiaAudio.playFork();
     board.presentEvent(live, event);
   }
 
@@ -518,6 +553,23 @@ function GameScreen({
       pumpPresenter(dt * 1000);
       board.tick(stateRef.current, dt, viewW, viewH);
       board.draw(ctx, stateRef.current, viewW, viewH);
+      if (new URLSearchParams(window.location.search).get("debug") === "1") {
+        const host = window as Window & { __jy?: Record<string, unknown> };
+        const rect = canvas.getBoundingClientRect();
+        const prev = host.__jy ?? {};
+        host.__jy = {
+          ...prev,
+          presented: {
+            seq: presenterRef.current.presentedSeq,
+            players: board.presentedHeroes().map((hero) => ({
+              id: hero.id,
+              tile: hero.tile,
+              x: rect.left + (hero.x - board.camera.x) * board.camera.scale + rect.width / 2,
+              y: rect.top + (hero.y - board.camera.y) * board.camera.scale + rect.height / 2,
+            })),
+          },
+        };
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -724,7 +776,7 @@ function GameScreen({
       }
       if (humanTurn && actionReady && state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
         const pick = arrowPick(state, event.key);
-        if (pick) dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: pick });
+        if (pick) pickFork(pick);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -805,7 +857,7 @@ function GameScreen({
           const arrows = getForkArrows(state, boardRef.current.camera, readForkViewport(canvas, readSafeInsets()), nodeWorld);
           const arrow = hitForkArrow(arrows, event.clientX, event.clientY);
           if (arrow && humanTurn && actionReady) {
-            dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: arrow });
+            pickFork(arrow);
             return;
           }
           const nodeId = boardRef.current.hitNode(world.x, world.y);
@@ -817,6 +869,15 @@ function GameScreen({
         }}
       />
       </div>
+
+      {forkFlashSpot ? (
+        <img
+          className="fork-pick-flash"
+          src={inlineForkUrl(forkFlashSpot.dir)}
+          alt=""
+          style={{ left: forkFlashSpot.x, top: forkFlashSpot.y }}
+        />
+      ) : null}
 
       <ClassicHud
         state={state}
@@ -1106,12 +1167,17 @@ function GameScreen({
         })()}
       </ScrollSheet>
 
-      <ScrollSheet title="襄阳大牢" open={state.phase === "AWAITING_JAIL" && humanTurn && actionReady}>
+      <ScrollSheet
+        title="襄阳大牢"
+        open={state.phase === "AWAITING_JAIL" && humanTurn && actionReady}
+        footer={
+          <>
+            <SheetButton onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: true })}>用</SheetButton>
+            <SheetButton kind="parchment" onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: false })}>不用</SheetButton>
+          </>
+        }
+      >
         <p>身在大牢。用缩骨功秘籍可以立刻出狱，不用则停一回合。</p>
-        <div className="sheet-actions">
-          <SheetButton onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: true })}>用</SheetButton>
-          <SheetButton kind="parchment" onClick={() => dispatch({ type: "JAIL_ESCAPE", accept: false })}>不用</SheetButton>
-        </div>
       </ScrollSheet>
 
       {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady && state.pending?.kind === "direction" ? (
@@ -1120,14 +1186,17 @@ function GameScreen({
             board={boardRef.current}
             canvas={canvasRef.current}
             state={state}
-            onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
+            flashId={forkFlash}
+            onPick={pickFork}
           />
-          <ScrollSheet title="请选择前进方向" open scrim={false}>
+          <ScrollSheet title="请选择前进方向" open scrim={false} sheetClass="fork-sheet">
             <div className="fork-choices">
               {state.pending.choices.map((nodeId) => (
-                <SheetButton key={nodeId} kind="parchment" onClick={() => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: nodeId })}>
-                  <img className="fork-glyph" src={inlineForkUrl("right")} alt="" />
-                  前往{nodeById(nodeId).name}
+                <SheetButton key={nodeId} kind="parchment" className={forkFlash === nodeId ? "picked" : ""} onClick={() => pickFork(nodeId)}>
+                  <span data-fork={nodeId}>
+                    <img className="fork-glyph" src={inlineForkUrl("right")} alt="" />
+                    前往{nodeById(nodeId).name}
+                  </span>
                 </SheetButton>
               ))}
             </div>
@@ -1338,67 +1407,98 @@ function GameScreen({
 
 // Profile sheet listing cash, lots, items, and quirks
 function ProfileBody({ state, seatId, onOpenBag }: { state: GameState; seatId: number; onOpenBag?: () => void }) {
+  const [openItem, setOpenItem] = useState<string | null>(null);
   const seat = state.players[seatId];
   if (!seat) return null;
   const hero = heroById(seat.heroId);
   const lots = state.properties.filter((prop) => prop.owner === seat.id);
+  const worth = landWorth(state, seat);
   return (
     <div className="profile-sheet">
-      <div className="profile-head">
-        <div className="profile-stand">
-          <img src={standeeUrl(seat.heroId)} alt="" />
-          <i className="building-plinth" />
+      <div className="profile-col profile-main">
+        <div className="profile-hero">
+          <div className="profile-stand">
+            <img src={standeeUrl(seat.heroId)} alt="" />
+            <img className="hero-plinth" src="/assets/ui/hero-plinth.webp" alt="" />
+          </div>
+          <div className="profile-copy">
+            <P12Medal seatId={seat.id} size={44}>
+              <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
+            </P12Medal>
+            <div className="p12-nameplate">{seat.name}</div>
+            <em className="profile-title">{hero.title}</em>
+            <p className="profile-banter">「{seat.banter || hero.banter[0]}」</p>
+          </div>
         </div>
-        <div>
-          <P12Medal seatId={seat.id} size={40}>
-            <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
-          </P12Medal>
-          <div className="p12-nameplate">{seat.name}</div>
-          <em className="profile-title">{hero.title}</em>
+        <div className="profile-wallet">
+          <div className="value-tile">
+            <span>现银</span>
+            <b className="p12-num">{seat.cash.toLocaleString("zh-CN")}</b>
+          </div>
+          <div className="value-tile">
+            <span>钱庄</span>
+            <b className="p12-num">{seat.bank.toLocaleString("zh-CN")}</b>
+          </div>
+          <div className="value-tile">
+            <span>地产</span>
+            <b className="p12-num">{(worth.land + worth.buildings).toLocaleString("zh-CN")}</b>
+          </div>
+        </div>
+        <div className="profile-ability perk">
+          <p className="p12-section">绝技 · {hero.buffName}</p>
+          <p>{hero.buffText}</p>
+        </div>
+        <div className="profile-ability quirk">
+          <p className="p12-section">怪癖 · {hero.debuffName}</p>
+          <p>{hero.debuffText}</p>
         </div>
       </div>
-      <div className="bank-balances">
-        <div className="p12-inset">
-          <i className="p12-coin" />
-          <span>现银</span>
-          <b className="p12-num">{seat.cash.toLocaleString("zh-CN")}</b>
+      <div className="profile-col profile-side">
+        <div className="profile-bag-head">
+          <p className="p12-section">所持秘籍（{seat.items.length}）</p>
+          {onOpenBag ? (
+            <SheetButton kind="parchment" onClick={onOpenBag}>
+              打开行囊
+            </SheetButton>
+          ) : null}
         </div>
-        <div className="p12-inset">
-          <i className="p12-ingot" />
-          <span>钱庄</span>
-          <b className="p12-num">{seat.bank.toLocaleString("zh-CN")}</b>
+        <div className="bag-rows">
+          {seat.items.length === 0 ? <span>行囊空空</span> : null}
+          {seat.items.map((itemId, index) => {
+            const item = itemById(itemId);
+            const key = itemId + index;
+            return (
+              <div key={key} className="profile-item-block">
+                <button
+                  type="button"
+                  className="bag-row p12-inset"
+                  onClick={(event) => {
+                    const line = event.currentTarget.querySelector("p");
+                    const cut = !!line && line.scrollWidth > line.clientWidth + 1;
+                    if (cut || openItem === key) setOpenItem((current) => (current === key ? null : key));
+                  }}
+                >
+                  <ItemGlyph id={itemId} />
+                  <div>
+                    <b>{item.name}</b>
+                    <p>{item.text}</p>
+                  </div>
+                </button>
+                {openItem === key ? <p className="item-full reward-scroll">{item.text}</p> : null}
+              </div>
+            );
+          })}
         </div>
-      </div>
-      <p className="p12-section">绝技 · {hero.buffName}</p>
-      <p>{hero.buffText}</p>
-      <p className="p12-section">怪癖 · {hero.debuffName}</p>
-      <p>{hero.debuffText}</p>
-      <p className="p12-section">所持秘籍（{seat.items.length}）</p>
-      <div className="profile-items">
-        {seat.items.length === 0 ? <span>行囊空空</span> : null}
-        {seat.items.map((itemId, index) => (
-          <span key={itemId + index} className="p12-inset">
-            <ItemGlyph id={itemId} />
-            <b>{itemById(itemId).name}</b>
-            <small>{itemById(itemId).text}</small>
-          </span>
-        ))}
-      </div>
-      {onOpenBag ? (
-        <SheetButton kind="parchment" onClick={onOpenBag}>
-          打开行囊
-        </SheetButton>
-      ) : null}
-      <p className="p12-section">名下地产（{lots.length}）</p>
-      <div className="profile-lots">
-        {lots.length === 0 ? <span>尚未置地</span> : null}
-        {lots.map((prop) => (
-          <span key={prop.nodeId} className="p12-inset">
-            <img src={playerBuildingUrl(seat.id, Math.min(4, Math.max(1, prop.level)))} alt="" />
-            <b>{nodeById(prop.nodeId).name}</b>
-            <small>{BUILDING_NAMES[prop.level] ?? "地契"}</small>
-          </span>
-        ))}
+        <p className="p12-section">名下地产（{lots.length}）</p>
+        <div className="profile-lots">
+          {lots.length === 0 ? <span>尚未置地</span> : null}
+          {lots.map((prop) => (
+            <span key={prop.nodeId} className="profile-lot">
+              <img src={playerBuildingUrl(seat.id, Math.min(4, Math.max(1, prop.level)))} alt="" />
+              <b>{nodeById(prop.nodeId).name}</b>
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -1411,36 +1511,64 @@ function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void
     .filter((seat) => seat.id !== winner.id)
     .sort((a, b) => netWorth(state, b) - netWorth(state, a));
   const rows = [winner, ...rest];
+  const moods: Array<"sad" | "angry"> = ["sad", "angry", "sad"];
+  const reason = state.maxRounds ? "二十回合已满 · 身家最高者夺魁" : "身家最高者夺魁";
   return (
     <div className="victory-layer" role="dialog" aria-label="武林盟主">
-      <div className="victory-hero">
-        <div className="victory-rays" />
-        <img src={standeeUrl(winner.heroId)} alt={winner.name} />
-        <i className="victory-plinth" />
-        <i className="coin-burst" />
-      </div>
-      <div className="victory-scroll">武林盟主</div>
-      <div className="victory-standings">
-        {rows.map((seat, index) => (
-          <div key={seat.id} className={"victory-row" + (index === 0 ? " first" : "")}>
-            <b>{index + 1}</b>
-            <P12Medal seatId={seat.id} size={36}>
-              <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
-            </P12Medal>
-            <span>{seat.name}</span>
-            <em>
-              <i className="p12-coin" />
-              {netWorth(state, seat).toLocaleString("zh-CN")}
-              <small>
-                现银 {seat.cash.toLocaleString("zh-CN")} · 地产 {(landWorth(state, seat).land + landWorth(state, seat).buildings).toLocaleString("zh-CN")} · 存款 {seat.bank.toLocaleString("zh-CN")}
-              </small>
-            </em>
-          </div>
+      <div className="victory-curtain" aria-hidden="true" />
+      <div className="victory-burst" aria-hidden="true">
+        {Array.from({ length: 28 }, (_, index) => (
+          <i key={index} className={index % 2 === 0 ? "coin" : "petal"} style={{ left: 8 + ((index * 17) % 84) + "%", animationDelay: (index % 7) * 40 + "ms" }} />
         ))}
       </div>
-      <button type="button" className="p12-btn vermilion victory-restart" onClick={onExit}>
-        再入江湖
-      </button>
+      <div className="victory-stage">
+        <div className="victory-hero">
+          <div className="victory-rays" />
+          <img src={standeeUrl(winner.heroId)} alt={winner.name} />
+          <i className="victory-plinth" />
+        </div>
+        <div className="victory-name-row">
+          <div className="p12-nameplate victory-name">{winner.name}</div>
+          <img className="victory-seal" src="/assets/ui/kit/icon-seal.webp" alt="" />
+        </div>
+        <div className="victory-scroll">武林盟主</div>
+        <p className="victory-reason">{reason}</p>
+      </div>
+      <div className="victory-side">
+        <div className="victory-runners">
+          {rest.map((seat, index) => {
+            const mood = moods[index] ?? "sad";
+            return (
+              <figure key={seat.id} className={"runner " + mood}>
+                <img src={heroMoodUrl(seat.heroId, mood)} alt="" />
+                <figcaption>{seat.name}</figcaption>
+                <p className="runner-quip">{heroQuip(seat.heroId, mood, typeof window !== "undefined" && window.innerHeight <= 400)}</p>
+              </figure>
+            );
+          })}
+        </div>
+        <div className="victory-standings">
+          {rows.map((seat, index) => (
+            <div key={seat.id} className={"victory-row" + (index === 0 ? " first" : "")}>
+              <b>{index + 1}</b>
+              <P12Medal seatId={seat.id} size={40}>
+                <img className="portrait" src={index === 0 ? portraitUrl(seat.heroId) : heroMoodUrl(seat.heroId, moods[index - 1] ?? "sad")} alt="" />
+              </P12Medal>
+              <span>{seat.name}</span>
+              <em>
+                <i className="p12-coin" />
+                {netWorth(state, seat).toLocaleString("zh-CN")}
+                <small>
+                  现银 {seat.cash.toLocaleString("zh-CN")} · 地产 {(landWorth(state, seat).land + landWorth(state, seat).buildings).toLocaleString("zh-CN")} · 存款 {seat.bank.toLocaleString("zh-CN")}
+                </small>
+              </em>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="p12-btn vermilion victory-restart" onClick={onExit}>
+          再入江湖
+        </button>
+      </div>
     </div>
   );
 }
@@ -1580,11 +1708,13 @@ function ForkArrowButtons({
   board,
   canvas,
   state,
+  flashId,
   onPick,
 }: {
   board: WorldBoard;
   canvas: HTMLCanvasElement | null;
   state: GameState;
+  flashId: string | null;
   onPick: (nextNodeId: string) => void;
 }) {
   const [spots, setSpots] = useState<
@@ -1627,8 +1757,10 @@ function ForkArrowButtons({
         <button
           key={spot.id}
           type="button"
-          className="fork-arrow-btn"
+          className={"fork-arrow-btn" + (flashId === spot.id ? " picked" : "")}
           style={{ left: spot.x, top: spot.y }}
+          data-fork={spot.id}
+          data-dir={spot.dir}
           aria-label="向这个方向前进"
           onClick={() => onPick(spot.id)}
         >

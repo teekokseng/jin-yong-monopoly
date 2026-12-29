@@ -22,6 +22,7 @@ export interface WuxiaAudioApi {
   playDiceRoll(): void;
   playStep(): void;
   playFork(): void;
+  playForkPick(): void;
   playCoin(): void;
   playBuy(): void;
   playRent(): void;

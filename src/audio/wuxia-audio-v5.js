@@ -14,6 +14,8 @@ const FALLBACK_LOOP_SEC = {
   "bgm-board": 30.0,
   "bgm-title": 20.9,
   "bgm-danger": 6.9,
+  "bgm-title-v5": 34.29,
+  "bgm-danger-v5": 27.69,
 };
 
 // Rendered wuxia loops, the v5 board playlist, and procedural sound effects
@@ -137,6 +139,8 @@ export class WuxiaAudioV5 {
           const entry = audio[key];
           if (entry && typeof entry.loopSec === "number") this.loopSec[BOARD_STEMS[key]] = entry.loopSec;
         }
+        if (audio.bgmTitleV5 && typeof audio.bgmTitleV5.loopSec === "number") this.loopSec["bgm-title-v5"] = audio.bgmTitleV5.loopSec;
+        if (audio.bgmDangerV5 && typeof audio.bgmDangerV5.loopSec === "number") this.loopSec["bgm-danger-v5"] = audio.bgmDangerV5.loopSec;
         const legacy = manifest.audioEngine && manifest.audioEngine.bgm;
         if (legacy) {
           if (legacy.board && typeof legacy.board.loopSec === "number") this.loopSec["bgm-board"] = legacy.board.loopSec;
@@ -181,11 +185,11 @@ export class WuxiaAudioV5 {
     if (this.loading) await this.loading;
     this.loading = (async () => {
       await this.loadManifest();
-      await this.loadStem("bgm-title");
+      if (!(await this.loadStem("bgm-title-v5"))) await this.loadStem("bgm-title");
       if (!this.matchStarted && needed === "title") return;
       for (const stem of this.boardPlaylist) await this.loadStem(stem);
       if (!this.boardPlaylist.some((stem) => this.buffers.get(stem))) await this.loadStem("bgm-board");
-      await this.loadStem("bgm-danger");
+      if (!(await this.loadStem("bgm-danger-v5"))) await this.loadStem("bgm-danger");
     })();
     try {
       await this.loading;
@@ -218,7 +222,7 @@ export class WuxiaAudioV5 {
         return;
       }
     }
-    const stem = mood === "board" ? "bgm-board" : "bgm-" + mood;
+    const stem = mood === "board" ? "bgm-board" : this.buffers.get("bgm-" + mood + "-v5") ? "bgm-" + mood + "-v5" : "bgm-" + mood;
     const buf = this.buffers.get(stem);
     if (!buf) return;
     const src = this.ctx.createBufferSource();
@@ -452,6 +456,14 @@ export class WuxiaAudioV5 {
     this.tone(659.25, 0.11, "sine", 0.12, 0);
     this.tone(880.0, 0.14, "sine", 0.12, 0.08);
     this.tone(1046.5, 0.18, "triangle", 0.11, 0.16);
+  }
+
+  // Woodblock tock and short pluck on the fork tap itself
+  playForkPick() {
+    this.noise(0.018, 0.10, 0, 2400);
+    this.tone(1567.98, 0.045, "square", 0.05, 0, 1100);
+    this.tone(783.99, 0.07, "triangle", 0.12, 0.005);
+    this.tone(1174.66, 0.12, "triangle", 0.11, 0.055);
   }
 
   // Coin clink for silver gains

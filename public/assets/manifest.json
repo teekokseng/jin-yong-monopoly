@@ -709,20 +709,6 @@
       "w": 1280,
       "h": 720,
       "bytes": 416960
-    },
-    "ui/minigame-stage-portrait.webp": {
-      "path": "ui/minigame-stage-portrait.webp",
-      "width": 540,
-      "height": 960,
-      "mode": "RGB",
-      "bytes": 46716
-    },
-    "ui/minigame-stage-lqip.webp": {
-      "path": "ui/minigame-stage-lqip.webp",
-      "width": 32,
-      "height": 18,
-      "mode": "RGB",
-      "bytes": 282
     }
   },
   "categories": {
@@ -1596,17 +1582,6 @@
     "eastBranchCount": 8,
     "westBranchCount": 4
   },
-  "maps": {
-    "xiangyangV4": {
-      "image": "maps/xiangyang-map-v4.webp",
-      "lqip": "maps/xiangyang-map-v4-lqip.webp",
-      "nodes": "maps/xiangyang-v4-nodes.json",
-      "w": 1560,
-      "h": 1080,
-      "imageW": 2048,
-      "imageH": 1418
-    }
-  },
   "audioEngine": {
     "file": "audio/wuxia-audio-v4.js",
     "previous": "audio/wuxia-audio-v3.js",
@@ -2365,6 +2340,18 @@
       }
     }
   },
+  "maps": {
+    "xiangyangV4": {
+      "image": "maps/xiangyang-map-v4.webp",
+      "lqip": "maps/xiangyang-map-v4-lqip.webp",
+      "preview": "maps/xiangyang-map-v4-preview.webp",
+      "nodes": "maps/xiangyang-v4-nodes.json",
+      "w": 1560,
+      "h": 1080,
+      "imageW": 2048,
+      "imageH": 1418
+    }
+  },
   "audio": {
     "bgmBoardV5": {
       "ogg": "audio/bgm-board-v5.ogg",
@@ -2386,6 +2373,64 @@
       "bgmBoardV5",
       "bgmBoardV5Alt"
     ],
-    "engineV5": "audio/wuxia-audio-v5.js"
+    "engineV5": "audio/wuxia-audio-v5.js",
+    "bgmTitleV5": {
+      "ogg": "audio/bgm-title-v5.ogg",
+      "m4a": "audio/bgm-title-v5.m4a",
+      "bpm": 126,
+      "loopSec": 34.29,
+      "key": "C major pentatonic",
+      "title": "江湖开张"
+    },
+    "bgmDangerV5": {
+      "ogg": "audio/bgm-danger-v5.ogg",
+      "m4a": "audio/bgm-danger-v5.m4a",
+      "bpm": 156,
+      "loopSec": 27.69,
+      "key": "E yu mode (E minor pentatonic)",
+      "title": "囊中羞涩"
+    }
+  },
+  "heroMoods": {
+    "size": 256,
+    "moods": [
+      "sad",
+      "angry"
+    ],
+    "heroes": {
+      "guojing": {
+        "sad": "heroes/moods/guojing-sad.webp",
+        "angry": "heroes/moods/guojing-angry.webp"
+      },
+      "huangrong": {
+        "sad": "heroes/moods/huangrong-sad.webp",
+        "angry": "heroes/moods/huangrong-angry.webp"
+      },
+      "yangguo": {
+        "sad": "heroes/moods/yangguo-sad.webp",
+        "angry": "heroes/moods/yangguo-angry.webp"
+      },
+      "linghuchong": {
+        "sad": "heroes/moods/linghuchong-sad.webp",
+        "angry": "heroes/moods/linghuchong-angry.webp"
+      },
+      "zhangwuji": {
+        "sad": "heroes/moods/zhangwuji-sad.webp",
+        "angry": "heroes/moods/zhangwuji-angry.webp"
+      },
+      "weixiaobao": {
+        "sad": "heroes/moods/weixiaobao-sad.webp",
+        "angry": "heroes/moods/weixiaobao-angry.webp"
+      },
+      "dongfang": {
+        "sad": "heroes/moods/dongfang-sad.webp",
+        "angry": "heroes/moods/dongfang-angry.webp"
+      }
+    },
+    "note": "Runner-up faces for victory screen; same 256px framing as heroes/<id>-portrait.webp"
+  },
+  "pass15Art": {
+    "curtainPortrait": "ui/pass15/hero-select-curtain-portrait.webp",
+    "curtainLandscape": "ui/pass15/hero-select-curtain-landscape.webp"
   }
 }

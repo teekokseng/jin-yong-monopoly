@@ -4,7 +4,8 @@ import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import type { GameMode, HeroId } from "../engine/types.ts";
 import { normalizeCheat } from "../engine/index.ts";
-import { lockedStandeeUrl, portraitUrl, standeeUrl, titleBgUrl } from "../renderer/assetLoader.ts";
+import { curtainUrl, lockedStandeeUrl, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
+import { skillBlurb } from "./pass15Copy.ts";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 import { P12Icon } from "./p12Icon.tsx";
 import {
@@ -45,6 +46,8 @@ export function TitleScreen({
     DEFAULT_HEROES.map((heroId, index) => ({ heroId, isAI: index > 0 })),
   );
   const [cardIndex, setCardIndex] = useState(0);
+  const [hopKey, setHopKey] = useState(0);
+  const [landscape, setLandscape] = useState(() => typeof window !== "undefined" && window.innerWidth > window.innerHeight && window.innerHeight < 500);
   const [swapHeroId, setSwapHeroId] = useState<HeroId | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
   const activeSeats = seats.slice(0, playerCount);
@@ -97,6 +100,17 @@ export function TitleScreen({
   }, [focusSeat, playerCount, seats]);
 
   useEffect(() => {
+    const sync = () => setLandscape(window.innerWidth > window.innerHeight && window.innerHeight < 500);
+    sync();
+    window.addEventListener("resize", sync);
+    window.addEventListener("orientationchange", sync);
+    return () => {
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("orientationchange", sync);
+    };
+  }, []);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (cheatOpen || setupOpen) return;
       if (event.key === "Enter" || event.key === " ") {
@@ -135,6 +149,7 @@ export function TitleScreen({
   function onCarouselSettle() {
     const best = centredCardIndex();
     setCardIndex(best);
+    setHopKey((key) => key + 1);
     const entry = HEROES[best];
     if (entry && !(entry.hidden && !unlocked)) pickHero(entry.id);
   }
@@ -160,7 +175,7 @@ export function TitleScreen({
   const swapSeat = swapHeroId ? holderSeat(activeSeats, swapHeroId, seatIndex) : -1;
 
   return (
-    <div className="title-stage" style={{ backgroundImage: "url(" + titleBgUrl() + ")" }}>
+    <div className="title-stage curtain-stage" style={{ backgroundImage: "url(" + curtainUrl(landscape) + ")" }}>
       <div className="title-top">
         <img className="title-logo" src="/assets/ui/brand/title-logo.webp" alt="金庸大富翁" width={722} height={283} />
         <div className="title-tools">
@@ -191,16 +206,17 @@ export function TitleScreen({
             const selected = !locked && chosen.heroId === entry.id;
             return (
               <button
-                key={entry.id}
                 type="button"
                 role="listitem"
-                className={"hero-card p12-dialog" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "")}
+                className={"hero-card p12-dialog" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "") + (cardIndex === index ? " hop" : "")}
+                key={entry.id + (cardIndex === index ? "-" + hopKey : "")}
                 onClick={() => {
                   scrollToCard(index);
                   if (!locked) pickHero(entry.id);
                 }}
               >
                 {selected ? <span className="hero-seal mine">{mineSealLabel(seatIndex, !chosen.isAI)}</span> : null}
+                {selected ? <span className="hero-seat-ribbon">{seatIndex + 1}席 · {chosen.isAI ? "电脑" : "你"}</span> : null}
                 {taken ? <span className="hero-seal taken">{takenSealLabel(takenBy, activeSeats[takenBy]!.isAI)}</span> : null}
                 {locked ? (
                   <span className="hero-locked-art">
@@ -212,8 +228,11 @@ export function TitleScreen({
                   </span>
                 ) : (
                   <>
-                    <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
-                    <img className="hero-card-plinth" src="/assets/ui/hero-plinth.webp" alt="" />
+                    <span className="hero-stage">
+                      {cardIndex === index ? <i className="hero-burst" /> : null}
+                      <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
+                      <img className="hero-card-plinth" src="/assets/ui/hero-plinth.webp" alt="" />
+                    </span>
                     <span className="hero-info">
                       <strong className="p12-nameplate">{entry.name}</strong>
                       <em>{entry.title}</em>
@@ -221,10 +240,12 @@ export function TitleScreen({
                         <P12Icon name="fire" />
                         绝技 · {entry.buffName}
                       </span>
+                      <span className="hero-skill-blurb">{skillBlurb(entry.id).perk}</span>
                       <span className="hero-quirk">
                         <P12Icon name="dizzy" />
                         怪癖 · {entry.debuffName}
                       </span>
+                      <span className="hero-quirk-blurb">{skillBlurb(entry.id).quirk}</span>
                     </span>
                   </>
                 )}
@@ -311,7 +332,7 @@ export function TitleScreen({
             目标一万五千两
           </SheetButton>
           <SheetButton kind={mode === "quick" ? "lacquer" : "parchment"} onClick={() => setMode("quick")}>
-            三十回合速战
+            二十回合速战
           </SheetButton>
         </div>
       </ScrollSheet>

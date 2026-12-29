@@ -196,6 +196,22 @@ export function tickBoxCamera(
   }
   clampCamera(camera, viewW, viewH);
   if (!camera.overview && camera.flyT <= 0) keepBoxInView(camera, box, viewW, viewH, insets);
+  if (!camera.overview) keepHeadBelowStrip(camera, box, viewW, viewH, insets);
+}
+
+// Keep the drawn hero head at least 16px below the top strip, even past the map edge
+export function keepHeadBelowStrip(
+  camera: FollowCamera,
+  box: FocusBox,
+  viewW: number,
+  viewH: number,
+  insets: HudInsets,
+): void {
+  const scale = Math.max(0.4, camera.scale);
+  const origin = cameraOrigin(camera, viewW, viewH);
+  const headScreen = (box.minY - origin.y) * scale;
+  const clear = Math.max(insets.top, 0) + 16;
+  if (headScreen < clear) camera.y -= (clear - headScreen) / scale;
 }
 
 // Nudge the camera so the padded focus box stays inside the visible canvas
