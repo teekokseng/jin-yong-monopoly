@@ -983,7 +983,12 @@ button { cursor: pointer; }
 .hero-card strong { font-size: 22px; }
 .hero-card em, .hero-card span, .hero-card small { font-style: normal; font-size: 14px; }
 .title-choice { padding: 0 16px 8px; }
-.title-stage { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.title-stage {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
 
 .layout-phone-portrait .world-canvas,
 .layout-phone-landscape .world-canvas,
@@ -1004,7 +1009,7 @@ button { cursor: pointer; }
   right: 0;
   max-width: none;
   border-radius: 0;
-  padding: 6px 8px;
+  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
 }
 .layout-phone-portrait .score-row { flex-wrap: nowrap; justify-content: space-between; }
 .layout-phone-portrait .score-seat {
@@ -1026,8 +1031,8 @@ button { cursor: pointer; }
   padding: 8px;
   border-radius: 16px 16px 0 0;
 }
-.layout-phone-portrait .classic-left { left: 0; right: 46%; }
-.layout-phone-portrait .classic-right { right: 0; }
+.layout-phone-portrait .classic-left { left: env(safe-area-inset-left); right: 46%; }
+.layout-phone-portrait .classic-right { right: env(safe-area-inset-right); }
 .layout-phone-portrait .hero-medallion { width: 72px; height: 72px; padding: 4px; }
 .layout-phone-portrait .hero-medallion-face,
 .layout-phone-portrait .hero-medallion-face.sheet { width: 64px; height: 64px; background-size: 256px 192px; }
