@@ -124,10 +124,19 @@ export function startNodeId(): string {
   return MAP_V2.find((node) => node.type === "start")?.id ?? "M0";
 }
 
+// Shrine the monk and 侠客岛 exit share on the active board
+function shrineHomeNodeId(): string {
+  const named = MAP_V2.find((node) => node.zone === "main" && node.type === "shrine" && node.name === "仙人坛");
+  if (named) return named.id;
+  if (MAP_V2.some((node) => node.id.startsWith("V"))) {
+    return MAP_V2.find((node) => node.zone === "main" && node.type === "shrine")?.id ?? startNodeId();
+  }
+  return "M18";
+}
+
 // Tile the roaming monk occupies on the active board
 export function saodisengNodeId(): string {
-  if (MAP_V2.some((node) => node.id === "V20")) return "V20";
-  return "M18";
+  return shrineHomeNodeId();
 }
 
 // Main tile a bounced heaven-gate visitor returns to
@@ -140,7 +149,7 @@ export function heavenBounceNodeId(fromId: string, lastNodeId: string | null): s
 
 // Main tile 侠客岛 sends a hero back to
 export function heavenExitNodeId(): string {
-  return MAP_V2.some((node) => node.id === "V20") ? "V20" : "M18";
+  return shrineHomeNodeId();
 }
 
 export const UNLUCKY_FINES: Record<string, number> = {

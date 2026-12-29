@@ -1,5 +1,5 @@
 import v4Nodes from "./xiangyang-v4-nodes.json" with { type: "json" };
-import { MAP_V3, type DistrictId, type MapNode, type NodeKind } from "./mapV2.ts";
+import { MAP_V2, MAP_V3, type DistrictId, type MapNode, type NodeKind } from "./mapV2.ts";
 import { medianSpacing, viaWaypoints, type MotionPoint } from "./boardMotion.ts";
 
 export interface V4Node {
@@ -11,6 +11,7 @@ export interface V4Node {
   district?: DistrictId;
   price?: number;
   plotAnchor?: number[];
+  next?: number[];
 }
 
 export interface V4Fork {
@@ -38,11 +39,11 @@ interface V4Board {
 export const V4 = v4Nodes as V4Board;
 
 // Gate-lot anchors that sat on the 襄阳 arch or the city wall
-const GATE_PLOT_NUDGE: Record<number, { from: [number, number]; to: [number, number] }> = {
-  1: { from: [700, 915], to: [615, 910] },
-  2: { from: [470, 845], to: [545, 855] },
-  30: { from: [948, 748], to: [940, 880] },
-};
+const GATE_PLOT_NUDGE: Array<{ from: [number, number]; to: [number, number] }> = [
+  { from: [700, 915], to: [615, 910] },
+  { from: [470, 845], to: [545, 855] },
+  { from: [948, 748], to: [940, 880] },
+];
 
 // True when a JSON value is a painted stop rather than an edge or fork row
 function isStop(value: unknown): value is V4Node {
@@ -163,10 +164,16 @@ export function v4PlotAnchor(nodeId: string): { x: number; y: number } | null {
   const id = Number(nodeId.slice(1));
   const stop = v4Stops().find((entry) => entry.id === id);
   if (!stop?.plotAnchor) return null;
-  const nudge = GATE_PLOT_NUDGE[id];
   const anchor = stop.plotAnchor;
-  if (nudge && anchor[0] === nudge.from[0] && anchor[1] === nudge.from[1]) {
-    return { x: nudge.to[0], y: nudge.to[1] };
-  }
+  const nudge = GATE_PLOT_NUDGE.find((entry) => anchor[0] === entry.from[0] && anchor[1] === entry.from[1]);
+  if (nudge) return { x: nudge.to[0], y: nudge.to[1] };
   return { x: anchor[0]!, y: anchor[1]! };
+}
+
+// First painted step off the start tile
+export function startExitNodeId(): string {
+  const start = v4Stops().find((stop) => stop.type === "start");
+  if (MAP_V2.some((node) => node.id.startsWith("V")) && start?.next?.length) return v4NodeId(start.next[0]!);
+  const opening = MAP_V2.find((node) => node.type === "start");
+  return opening?.neighbors.find((id) => id === "M1") ?? opening?.neighbors[0] ?? "M1";
 }

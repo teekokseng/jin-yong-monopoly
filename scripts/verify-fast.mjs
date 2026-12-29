@@ -17,6 +17,9 @@ import {
   landWorth,
   netWorth,
   nodeById,
+  startNodeId,
+  saodisengNodeId,
+  startExitNodeId,
   beginTurn,
   playAiTurn,
   propertyAt,
@@ -29,7 +32,7 @@ import { canShowPrompt } from "../src/ui/presenter.ts";
 import { hopDurationMs, pathLength, pointAlongPath, viaWaypoints } from "../src/data/boardMotion.ts";
 import { v3MedianSpacing, boardViewOf, boardFromSearch, boardIdFromSaved, setDefaultBoard } from "../src/data/board.ts";
 import { loadMatch, loadRoom, saveMatch, saveRoom } from "../src/ui/matchStore.ts";
-import { v4Stops, v4ViaPoints, v4PlotAnchor, v4MedianSpacing, v4EdgeEnds } from "../src/data/boardGraph.ts";
+import { v4Stops, v4ViaPoints, v4PlotAnchor, v4MedianSpacing, v4EdgeEnds, v4NodeId } from "../src/data/boardGraph.ts";
 import { buildingDrawWidth, playerBuildingUrl, propertyArtUrls, visualBuildingLevel } from "../src/renderer/buildingManifest.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
 import { existsSync } from "node:fs";
@@ -1051,7 +1054,7 @@ function assertPromptGate(beforeSeq, result, label) {
       { heroId: "huangrong", isAI: true, name: "黄蓉" },
     ],
   });
-  jailBefore.players[0].nodeId = "V23";
+  jailBefore.players[0].nodeId = MAP_V2.find((node) => node.zone === "main" && node.type === "jail").id;
   jailBefore.players[0].jailTurns = 1;
   jailBefore.players[0].items = ["shrink_bone"];
   jailBefore.phase = "TURN_END";
@@ -1327,9 +1330,18 @@ function assertPromptGate(beforeSeq, result, label) {
   activateBoard("v4");
   const v4json = JSON.parse(readFileSync(new URL("../src/data/xiangyang-v4-nodes.json", import.meta.url), "utf8"));
   const stops = v4Stops();
+  const publicV4 = JSON.parse(readFileSync(new URL("../public/assets/maps/xiangyang-v4-nodes.json", import.meta.url), "utf8"));
+  check(JSON.stringify(publicV4) === JSON.stringify(v4json), "public v4 nodes match the engine copy");
   check(MAP_V2.filter((node) => node.zone === "main").length === stops.length, "v4 board loads every painted stop");
-  check(stops.length === 47, "v4 board loads 47 painted stops");
-  check(v4json.edges.length === 50, "v4 board loads 50 edges");
+  const jsonStopCount = Object.values(v4json).reduce((sum, value) => {
+    if (!Array.isArray(value) || !value.length || typeof value[0]?.id !== "number" || typeof value[0]?.x !== "number") return sum;
+    return sum + value.length;
+  }, 0);
+  check(stops.length === jsonStopCount, "v4 stop count follows the nodes JSON");
+  check(v4json.edges.length > 0 && v4json.edges.every((edge) => {
+    const ends = v4EdgeEnds(edge);
+    return nodeById(v4NodeId(ends.from)).neighbors.includes(v4NodeId(ends.to));
+  }), "v4 graph loads every JSON edge");
   check(Math.abs(TILE_SPAN - v4MedianSpacing()) < 0.05, "v4 camera span follows the painted median");
   check(v4MedianSpacing() > 90 && v4MedianSpacing() < 150, "v4 median stop spacing stays near 119px");
   check(Math.abs(mapSpriteScale() - v4MedianSpacing() / v3MedianSpacing()) < 1e-6, "v4 sprite scale follows the board median");
@@ -1360,24 +1372,25 @@ function assertPromptGate(beforeSeq, result, label) {
     const v4Build = buildingDrawWidth(level) * mapSpriteScale() * v4PlayScale;
     check(Math.abs(v4Build / v3Build - 1) <= 0.15, "v4 building level " + level + " stays within 15% of v3");
   }
-  check(nodeById("V206").basePrice === 600 && nodeById("V406").basePrice === 700, "new land lots keep the designer prices");
+  for (const stop of stops) {
+    if (stop.type !== "property") continue;
+    check(nodeById(v4NodeId(stop.id)).basePrice === stop.price, "property " + stop.id + " keeps the JSON price");
+  }
   check(boardViewOf("v4").width === 1560 && boardViewOf("v4").height === 1080, "v4 camera uses the 1560x1080 board");
   check(existsSync(new URL("../public/assets/maps/xiangyang-map-v4.webp", import.meta.url)), "painted v4 map exists");
   check(existsSync(new URL("../public/assets/maps/xiangyang-map-v4-lqip.webp", import.meta.url)), "v4 LQIP exists");
   check(manifest.maps && manifest.maps.xiangyangV4 && manifest.maps.xiangyangV4.imageW === 2048, "manifest scales the v4 painting into 1560x1080");
   const gateNudges = [
-    ["V1", 700, 915, 615, 910, "node 1 building clears the south gate"],
-    ["V2", 470, 845, 545, 855, "node 2 building clears the gate fence"],
-    ["V30", 948, 748, 940, 880, "node 30 building clears the city wall"],
+    [700, 915, 615, 910, "south gate building clears the arch"],
+    [470, 845, 545, 855, "gate fence building clears the fence"],
+    [948, 748, 940, 880, "city wall building clears the wall"],
   ];
-  for (const [id, fromX, fromY, toX, toY, label] of gateNudges) {
-    const stop = stops.find((entry) => "V" + entry.id === id);
-    const anchor = v4PlotAnchor(id);
-    if (stop && stop.plotAnchor && stop.plotAnchor[0] === fromX && stop.plotAnchor[1] === fromY) {
-      check(anchor && anchor.x === toX && anchor.y === toY, label);
-    } else {
-      check(Boolean(anchor), id + " keeps a building anchor");
-    }
+  for (const stop of stops) {
+    if (!stop.plotAnchor) continue;
+    const anchor = v4PlotAnchor(v4NodeId(stop.id));
+    const nudge = gateNudges.find((entry) => stop.plotAnchor[0] === entry[0] && stop.plotAnchor[1] === entry[1]);
+    if (nudge) check(anchor && anchor.x === nudge[2] && anchor.y === nudge[3], nudge[4]);
+    else check(Boolean(anchor), "stop " + stop.id + " keeps a building anchor");
   }
   const ids = new Set(MAP_V2.map((node) => node.id));
   for (const node of MAP_V2) {
@@ -1385,15 +1398,30 @@ function assertPromptGate(beforeSeq, result, label) {
     if (node.zone === "main") check(node.neighbors.length > 0, node.id + " has a way out");
     for (const next of node.neighbors) check(ids.has(next), node.id + " edge points at a real node");
   }
-  check(nodeById("V8").type === "crossroads", "v4 fork one is a crossroads");
-  check(nodeById("V23").type === "jail", "v4 jail tile exists");
-  check(nodeById("V8").neighbors.includes("V9") && nodeById("V8").neighbors.includes("V301"), "fork 8 offers both roads");
-  check(nodeById("V18").neighbors.includes("V19") && nodeById("V18").neighbors.includes("V401"), "fork 18 offers both roads");
-  check(nodeById("V25").neighbors.includes("V26") && nodeById("V25").neighbors.includes("V201"), "fork 25 offers both roads");
-  check(nodeById("V303").neighbors.includes("V14") && nodeById("V14").neighbors.includes("V303"), "shortcut rejoins at 14");
-  check(nodeById("V405").neighbors.includes("V406") && nodeById("V406").neighbors.includes("V22"), "hill path rejoins at 22 through 406");
-  check(nodeById("V204").neighbors.includes("V206") && nodeById("V206").neighbors.includes("V205"), "parade branch runs 204 to 206 to 205");
-  check(nodeById("V205").neighbors.includes("V29") && nodeById("V29").neighbors.includes("V205"), "parade rejoins at 29");
+  const jsonIds = new Set(stops.map((stop) => v4NodeId(stop.id)));
+  check(MAP_V2.filter((node) => node.zone === "main").every((node) => jsonIds.has(node.id)), "v4 graph ids all come from the nodes JSON");
+  check(stops.every((stop) => jsonIds.has(v4NodeId(stop.id)) && MAP_V2.some((node) => node.id === v4NodeId(stop.id))), "every JSON stop is on the v4 graph");
+  const jailStop = stops.find((stop) => stop.type === "jail");
+  check(Boolean(jailStop) && nodeById(v4NodeId(jailStop.id)).type === "jail", "v4 jail tile comes from the nodes JSON");
+  const shrineStop = stops.find((stop) => stop.type === "shrine" && stop.label === "仙人坛");
+  check(Boolean(shrineStop) && saodisengNodeId() === v4NodeId(shrineStop.id), "v4 monk starts on the shrine named in the JSON");
+  for (const stop of stops) {
+    const node = nodeById(v4NodeId(stop.id));
+    for (const next of stop.next || []) {
+      check(node.neighbors.includes(v4NodeId(next)), "stop " + stop.id + " keeps JSON next " + next);
+    }
+  }
+  for (const fork of v4json.forks) {
+    const node = nodeById(v4NodeId(fork.node));
+    check(fork.choices.every((choice) => node.neighbors.includes(v4NodeId(choice))), "fork " + fork.node + " offers the JSON choices");
+    const branch = Array.isArray(v4json[fork.branch]) ? v4json[fork.branch] : [];
+    check(branch.length > 0 && fork.choices.includes(branch[0].id), "fork " + fork.node + " opens its JSON branch");
+    for (let i = 0; i < branch.length - 1; i++) {
+      check(nodeById(v4NodeId(branch[i].id)).neighbors.includes(v4NodeId(branch[i + 1].id)), "branch " + fork.branch + " runs " + branch[i].id + " to " + branch[i + 1].id);
+    }
+    const last = branch[branch.length - 1];
+    check(Boolean(last) && nodeById(v4NodeId(last.id)).neighbors.includes(v4NodeId(fork.rejoins)), "fork " + fork.node + " rejoins at " + fork.rejoins);
+  }
   const byNum = new Map(stops.map((stop) => [stop.id, stop]));
   for (const edge of v4json.edges) {
     const ends = v4EdgeEnds(edge);
@@ -1401,7 +1429,7 @@ function assertPromptGate(beforeSeq, result, label) {
     const b = byNum.get(ends.to);
     check(Boolean(a && b), "v4 edge " + ends.from + "-" + ends.to + " points at real nodes");
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
-    check(dist >= 40 && dist <= 160, "neighbour spacing " + ends.from + "-" + ends.to + " is " + dist.toFixed(1));
+    check(dist >= 100 && dist <= 160, "neighbour spacing " + ends.from + "-" + ends.to + " is " + dist.toFixed(1));
     if (!Array.isArray(edge) && edge.via) {
       check(edge.via.every((point) => point && typeof point.x === "number" && typeof point.y === "number"), "edge " + ends.from + "->" + ends.to + " via is [{x,y}]");
       const walked = v4ViaPoints("V" + ends.from, "V" + ends.to);
@@ -1417,7 +1445,7 @@ function assertPromptGate(beforeSeq, result, label) {
   for (let i = 0; i < stops.length; i++) {
     for (let j = i + 1; j < stops.length; j++) {
       const dist = Math.hypot(stops[i].x - stops[j].x, stops[i].y - stops[j].y);
-      if (linked.has(stops[i].id + "-" + stops[j].id)) check(dist >= 40, "stops " + stops[i].id + " and " + stops[j].id + " stay apart");
+      if (linked.has(stops[i].id + "-" + stops[j].id)) check(dist >= 100, "stops " + stops[i].id + " and " + stops[j].id + " stay apart");
     }
   }
   const viaMap = v4json.via && typeof v4json.via === "object" ? v4json.via : {};
@@ -1445,7 +1473,8 @@ function assertPromptGate(beforeSeq, result, label) {
     ],
   });
   check(v4game.maxRounds === 20, "quick match lasts 20 rounds");
-  check(v4game.players[0].nodeId === "V0", "v4 starts at the south gate");
+  check(v4game.players[0].nodeId === startNodeId(), "v4 starts at the JSON start tile");
+  check(startExitNodeId() === v4NodeId(stops.find((stop) => stop.type === "start").next[0]), "v4 opening step follows the start tile next link");
   check(v4game.properties.length === stops.filter((stop) => stop.type === "property").length, "v4 property count follows the nodes JSON");
   const humanJail = createGame({
     seed: 45,
@@ -1456,7 +1485,7 @@ function assertPromptGate(beforeSeq, result, label) {
       { heroId: "huangrong", isAI: true, name: "黄蓉" },
     ],
   });
-  humanJail.players[0].nodeId = "V23";
+  humanJail.players[0].nodeId = MAP_V2.find((node) => node.zone === "main" && node.type === "jail").id;
   humanJail.players[0].jailTurns = 1;
   humanJail.players[0].items = ["shrink_bone"];
   humanJail.phase = "TURN_END";

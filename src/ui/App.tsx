@@ -6,6 +6,7 @@ import { itemById } from "../data/items.ts";
 import { activateBoard, boardFromSearch, boardIdFromSaved, boardViewOf } from "../data/board.ts";
 import { clearMatch, loadMatch, loadRoom, saveMatch, saveRoom } from "./matchStore.ts";
 import { BUILDING_NAMES, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
+import { startExitNodeId } from "../data/boardGraph.ts";
 import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, upgradeCost } from "../engine/characters.ts";
 import { nodeWorld, setBoardView } from "../world/tilemap.ts";
 import { applyCommand, chooseAiCommand, createGame, hopDistance, resolveMiniGame, startMatch } from "../engine/index.ts";
@@ -407,9 +408,9 @@ function GameScreen({
       opener.nodeId === startNodeId() &&
       opener.lastNodeId === null &&
       opener.turnsTaken === 1 &&
-      result.state.pending.choices.includes(startNodeId() === "M0" ? "M1" : "V1")
+      result.state.pending.choices.includes(startExitNodeId())
     ) {
-      const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: startNodeId() === "M0" ? "M1" : "V1" });
+      const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: startExitNodeId() });
       if (!walked.events.some((event) => event.type === "reject")) {
         result = { state: walked.state, events: result.events.concat(walked.events) };
       }

@@ -2,7 +2,7 @@
   "mapImage": "maps/xiangyang-map-v4.webp",
   "width": 1560,
   "height": 1080,
-  "note": "Traced coordinates in 1560x1080 space on xiangyang-map-v4. Image pixels are 2048x1418; scale coords by imageW/1560 when drawing on the image. Follows Designer draft ids, types, prices and next links, with two added land lots (206 and 406). via points lie in the same coordinate space.",
+  "note": "Traced coordinates in 1560x1080 space on xiangyang-map-v4. Image pixels are 2048x1418; scale coords by imageW/1560 when drawing on the image. Follows Designer draft ids, types, prices and next links, with two added land lots (206 and 406). via points lie in the same coordinate space. 2026-12-29 respace: removed 15, 19, 206 (hops <70px on screen); 14-18 and 18-22 evenly respaced along the lane; parade branch 204->205->28 (205 no longer overlaps 28).",
   "camera": {
     "zoom": 1.45,
     "overviewZoom": 1.0,
@@ -278,7 +278,7 @@
     {
       "id": 14,
       "x": 601,
-      "y": 422,
+      "y": 408,
       "label": "柳堤人家",
       "type": "property",
       "district": "C",
@@ -286,24 +286,7 @@
       "toll": 90,
       "plotAnchor": [
         632,
-        400
-      ],
-      "next": [
-        15
-      ]
-    },
-    {
-      "id": 15,
-      "x": 600,
-      "y": 488,
-      "label": "石拱桥",
-      "type": "property",
-      "district": "C",
-      "price": 360,
-      "toll": 90,
-      "plotAnchor": [
-        655,
-        490
+        386
       ],
       "next": [
         16
@@ -311,8 +294,8 @@
     },
     {
       "id": 16,
-      "x": 649,
-      "y": 545,
+      "x": 611,
+      "y": 515,
       "label": "桥心奇遇",
       "type": "shrine",
       "district": "C",
@@ -322,16 +305,16 @@
     },
     {
       "id": 17,
-      "x": 730,
-      "y": 562,
+      "x": 704,
+      "y": 557,
       "label": "荷风桥",
       "type": "property",
       "district": "C",
       "price": 360,
       "toll": 90,
       "plotAnchor": [
-        735,
-        620
+        709,
+        615
       ],
       "next": [
         18
@@ -352,31 +335,14 @@
       ],
       "forkBranch": "hillShrineBranch",
       "next": [
-        19,
+        20,
         401
       ]
     },
     {
-      "id": 19,
-      "x": 895,
-      "y": 541,
-      "label": "藏书楼",
-      "type": "property",
-      "district": "D",
-      "price": 440,
-      "toll": 110,
-      "plotAnchor": [
-        905,
-        600
-      ],
-      "next": [
-        20
-      ]
-    },
-    {
       "id": 20,
-      "x": 959,
-      "y": 485,
+      "x": 916,
+      "y": 522,
       "label": "仙人坛",
       "type": "shrine",
       "district": "D",
@@ -386,16 +352,16 @@
     },
     {
       "id": 21,
-      "x": 997,
-      "y": 407,
+      "x": 984,
+      "y": 434,
       "label": "桃林讲堂",
       "type": "property",
       "district": "D",
       "price": 440,
       "toll": 110,
       "plotAnchor": [
-        1055,
-        420
+        1042,
+        447
       ],
       "next": [
         22
@@ -595,7 +561,7 @@
     {
       "id": 401,
       "x": 775,
-      "y": 481,
+      "y": 470,
       "label": "北门外",
       "type": "property",
       "district": "G",
@@ -603,7 +569,7 @@
       "toll": 180,
       "plotAnchor": [
         715,
-        490
+        479
       ],
       "next": [
         402
@@ -661,8 +627,8 @@
     },
     {
       "id": 406,
-      "x": 992,
-      "y": 260,
+      "x": 984,
+      "y": 253,
       "label": "山道下阶",
       "type": "property",
       "district": "G",
@@ -670,8 +636,8 @@
       "toll": 180,
       "rent": 180,
       "plotAnchor": [
-        1031,
-        266
+        1023,
+        259
       ],
       "next": [
         22
@@ -738,42 +704,24 @@
         770
       ],
       "next": [
-        206
-      ]
-    },
-    {
-      "id": 206,
-      "x": 1269,
-      "y": 747,
-      "label": "校场南径",
-      "type": "property",
-      "district": "F",
-      "price": 600,
-      "toll": 150,
-      "rent": 150,
-      "plotAnchor": [
-        1290,
-        793
-      ],
-      "next": [
         205
       ]
     },
     {
       "id": 205,
-      "x": 1147,
-      "y": 757,
+      "x": 1285,
+      "y": 745,
       "label": "练兵场",
       "type": "property",
       "district": "F",
       "price": 600,
       "toll": 150,
       "plotAnchor": [
-        1208,
-        704
+        1290,
+        800
       ],
       "next": [
-        29
+        28
       ]
     }
   ],
@@ -859,42 +807,48 @@
       ]
     },
     {
-      "from": 14,
-      "to": 15
-    },
-    {
-      "from": 15,
-      "to": 16,
+      "from": 16,
+      "to": 17,
       "via": [
         {
           "x": 619,
           "y": 533
+        },
+        {
+          "x": 649,
+          "y": 545
         }
       ]
     },
     {
-      "from": 16,
-      "to": 17
-    },
-    {
       "from": 17,
-      "to": 18
-    },
-    {
-      "from": 18,
-      "to": 19
-    },
-    {
-      "from": 19,
-      "to": 20
+      "to": 18,
+      "via": [
+        {
+          "x": 730,
+          "y": 562
+        }
+      ]
     },
     {
       "from": 20,
-      "to": 21
+      "to": 21,
+      "via": [
+        {
+          "x": 959,
+          "y": 485
+        }
+      ]
     },
     {
       "from": 21,
-      "to": 22
+      "to": 22,
+      "via": [
+        {
+          "x": 997,
+          "y": 407
+        }
+      ]
     },
     {
       "from": 22,
@@ -1071,16 +1025,36 @@
       ]
     },
     {
-      "from": 204,
-      "to": 206
+      "from": 14,
+      "to": 16,
+      "via": [
+        {
+          "x": 601,
+          "y": 422
+        },
+        {
+          "x": 600,
+          "y": 488
+        }
+      ]
     },
     {
-      "from": 206,
+      "from": 18,
+      "to": 20,
+      "via": [
+        {
+          "x": 895,
+          "y": 541
+        }
+      ]
+    },
+    {
+      "from": 204,
       "to": 205
     },
     {
       "from": 205,
-      "to": 29
+      "to": 28
     }
   ],
   "forks": [
@@ -1099,7 +1073,7 @@
       "node": 18,
       "label": "书院门",
       "choices": [
-        19,
+        20,
         401
       ],
       "branch": "hillShrineBranch",
@@ -1114,7 +1088,7 @@
         201
       ],
       "branch": "safeParadeBranch",
-      "rejoins": 29,
+      "rejoins": 28,
       "kind": "safe long way"
     }
   ],
@@ -1135,18 +1109,6 @@
       {
         "x": 515,
         "y": 271
-      }
-    ],
-    "13->14": [
-      {
-        "x": 599,
-        "y": 349
-      }
-    ],
-    "15->16": [
-      {
-        "x": 619,
-        "y": 533
       }
     ],
     "22->23": [
@@ -1221,6 +1183,56 @@
       {
         "x": 1477,
         "y": 724
+      }
+    ],
+    "13->14": [
+      {
+        "x": 599,
+        "y": 349
+      }
+    ],
+    "14->16": [
+      {
+        "x": 601,
+        "y": 422
+      },
+      {
+        "x": 600,
+        "y": 488
+      }
+    ],
+    "16->17": [
+      {
+        "x": 619,
+        "y": 533
+      },
+      {
+        "x": 649,
+        "y": 545
+      }
+    ],
+    "17->18": [
+      {
+        "x": 730,
+        "y": 562
+      }
+    ],
+    "18->20": [
+      {
+        "x": 895,
+        "y": 541
+      }
+    ],
+    "20->21": [
+      {
+        "x": 959,
+        "y": 485
+      }
+    ],
+    "21->22": [
+      {
+        "x": 997,
+        "y": 407
       }
     ]
   }
