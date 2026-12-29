@@ -26,7 +26,7 @@ import {
   snapPresenter,
   tickPresenter,
 } from "./presenter.ts";
-import { chestAriaLabel, CHEST_LABELS, CHEST_OPEN_MS, CHEST_REVEAL_MS, chestOpenPrompt, makeChestPick, pickChest } from "./chestPick.ts";
+import { chestAriaLabel, CHEST_LABELS, CHEST_OPEN_MS, CHEST_REVEAL_MS, chestFailsafeAction, chestOpenEventSeq, chestOpenPrompt, chestPickLocked, chestResultMessage, chestSheetStaysOpen, makeChestPick, makeChestSession, noteChestPick, pickChest, resetChestSession, unlockChestSession } from "./chestPick.ts";
 import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "./shopPick.ts";
 import { chestClosedUrl, chestOpenUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
 import { buildingLevelName } from "../renderer/buildingManifest.ts";
@@ -246,7 +246,12 @@ function GameScreen({
   const [cutin, setCutin] = useState<{ heroId: HeroId; title: string } | null>(null);
   const [chestUi, setChestUi] = useState(makeChestPick());
   const [chestReward, setChestReward] = useState("");
+  const [chestLatched, setChestLatched] = useState(false);
   const chestTimer = useRef(0);
+  const chestSession = useRef(makeChestSession());
+  const chestDispatchTimer = useRef(0);
+  const chestPickSent = useRef(false);
+  const dispatchRef = useRef<(cmd: GameCommand) => boolean>(() => false);
   const [shopPick, setShopPick] = useState(makeShopPick());
   const behindSince = useRef(0);
   const failsafeWarned = useRef(false);
@@ -272,6 +277,7 @@ function GameScreen({
   const poseReady = performance.now() >= promptReadyAt.current && !holding && !busy && !rolling;
   const promptOpen = canShowPrompt(presentedSeq, eventSeqOf(state), heroOnTile, poseReady);
   const actionReady = promptOpen;
+  const chestLocked = chestPickLocked(state.phase, chestUi.index);
   const debugOn = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "1";
 
   useEffect(() => {
@@ -289,6 +295,7 @@ function GameScreen({
   }, [state, debugOn]);
 
   stateRef.current = state;
+  dispatchRef.current = dispatch;
   speedRef.current = speed;
   boardRef.current.speed = speed;
   boardRef.current.camera.overview = overview;
@@ -361,10 +368,21 @@ function GameScreen({
     enqueuePresentation(presenterRef.current, events, eventSeqOf(next));
     settledRef.current = false;
     setBusy(true);
-    const chest = events.find((event) => event.type === "chest_good" || event.type === "chest_curse");
-    if (chest) {
-      const who = next.players[chest.playerId ?? next.currentPlayer];
-      if (who && !who.isAI) pendingChest.current = chest.message;
+    const openSeq = chestOpenEventSeq(events);
+    if (openSeq !== null) {
+      chestSession.current = resetChestSession(chestSession.current, openSeq, performance.now());
+      setChestUi(makeChestPick());
+      setChestReward("");
+      setChestLatched(false);
+    }
+    const chestMessage = chestPickSent.current ? chestResultMessage(events) : "";
+    chestPickSent.current = false;
+    if (chestMessage) {
+      const hit = events.find((event) => event.message === chestMessage);
+      const who = next.players[hit?.playerId ?? stateRef.current.currentPlayer];
+      if (who && !who.isAI) pendingChest.current = chestMessage;
+      chestSession.current = unlockChestSession(chestSession.current);
+      setChestUi(makeChestPick());
     } else {
       const note = outcomeToast(next, events);
       if (note) pendingToast.current = note;
@@ -374,7 +392,9 @@ function GameScreen({
 
   // Dispatch a command, play juice, and keep React state in sync
   function dispatch(cmd: GameCommand): boolean {
+    if (cmd.type === "PICK_CHEST" || cmd.type === "CHEST_PICK") chestPickSent.current = true;
     let result = applyCommand(stateRef.current, cmd);
+    if (result.events.some((event) => event.type === "reject")) chestPickSent.current = false;
     if (result.events.some((event) => event.type === "reject")) {
       soundEngine.play("debuff_trigger");
       return false;
@@ -508,6 +528,39 @@ function GameScreen({
     };
   }, []);
 
+  // Keep the chest sheet latched while the engine is still awaiting, and recover a stuck pick
+  useEffect(() => {
+    if (state.phase === "AWAITING_CHEST" && humanTurn && actionReady) {
+      if (chestSession.current.openSeq === 0) {
+        chestSession.current = resetChestSession(chestSession.current, state.seq, performance.now());
+        setChestUi(makeChestPick());
+      } else if (chestSession.current.openedAt === 0) {
+        chestSession.current = { ...chestSession.current, openedAt: performance.now() };
+      }
+      setChestLatched(true);
+    }
+    if (state.phase !== "AWAITING_CHEST") setChestLatched(false);
+  }, [state.phase, state.seq, humanTurn, actionReady]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const live = stateRef.current;
+      const action = chestFailsafeAction(chestSession.current, live.phase, performance.now());
+      if (action.kind === "resend") {
+        chestSession.current = { ...chestSession.current, pickedAt: performance.now() };
+        const accepted = dispatchRef.current({ type: "PICK_CHEST", index: action.index });
+        if (!accepted && stateRef.current.phase === "AWAITING_CHEST") {
+          chestSession.current = unlockChestSession(chestSession.current);
+          setChestUi(makeChestPick());
+        }
+      } else if (action.kind === "unlock") {
+        chestSession.current = unlockChestSession(chestSession.current);
+        setChestUi(makeChestPick());
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       const animating = boardRef.current.isAnimating() || pendingSync.current !== null || !presentationCaughtUp(presenterRef.current, eventSeqOf(stateRef.current));
@@ -528,6 +581,7 @@ function GameScreen({
             chestTimer.current = window.setTimeout(() => {
               setChestReward("");
               setChestUi(makeChestPick());
+              chestSession.current = unlockChestSession(chestSession.current);
             }, CHEST_REVEAL_MS);
           }
           if (pendingToast.current && !toastLock.current) {
@@ -1083,7 +1137,7 @@ function GameScreen({
       <ScrollSheet
         title="奇遇宝箱"
         subtitle="仙人圈"
-        open={(state.phase === "AWAITING_CHEST" && humanTurn && actionReady) || demo === "chest" || (!!chestReward && actionReady)}
+        open={chestSheetStaysOpen(state.phase, chestLatched, humanTurn) || demo === "chest" || (!!chestReward && state.phase !== "AWAITING_CHEST")}
       >
         {chestReward ? (
           <button
@@ -1093,6 +1147,7 @@ function GameScreen({
               window.clearTimeout(chestTimer.current);
               setChestReward("");
               setChestUi(makeChestPick());
+              chestSession.current = unlockChestSession(chestSession.current);
               if (demo === "chest") setDemo(null);
             }}
           >
@@ -1100,19 +1155,21 @@ function GameScreen({
           </button>
         ) : (
           <>
-            <p>{chestUi.locked && chestUi.index !== null ? chestOpenPrompt(chestUi.index) : "选一口宝箱打开，福祸各安天命。"}</p>
+            <p>{chestLocked && chestUi.index !== null ? chestOpenPrompt(chestUi.index) : "选一口宝箱打开，福祸各安天命。"}</p>
             <div className="chest-stage sheet-chests">
               {([0, 1, 2] as const).map((index) => (
                 <button
                   key={index}
                   type="button"
-                  className={"chest-btn" + (chestUi.index === index ? " picked" : "") + (chestUi.locked && chestUi.index !== index ? " dim" : "")}
+                  className={"chest-btn" + (chestUi.index === index ? " picked" : "") + (chestLocked && chestUi.index !== index ? " dim" : "")}
                   aria-label={chestAriaLabel(index)}
                   onClick={() => {
-                    if (chestUi.locked) return;
+                    if (chestLocked) return;
                     const next = pickChest(chestUi, index);
                     setChestUi(next);
-                    window.setTimeout(() => {
+                    chestSession.current = noteChestPick(chestSession.current, index, performance.now());
+                    window.clearTimeout(chestDispatchTimer.current);
+                    chestDispatchTimer.current = window.setTimeout(() => {
                       if (demo === "chest") {
                         setChestReward("打开了「" + CHEST_LABELS[index] + "」宝箱。");
                         window.setTimeout(() => {
@@ -1120,7 +1177,13 @@ function GameScreen({
                           setChestUi(makeChestPick());
                           setDemo(null);
                         }, CHEST_REVEAL_MS);
-                      } else dispatch({ type: "PICK_CHEST", index });
+                      } else {
+                        const accepted = dispatch({ type: "PICK_CHEST", index });
+                        if (!accepted && stateRef.current.phase === "AWAITING_CHEST") {
+                          chestSession.current = unlockChestSession(chestSession.current);
+                          setChestUi(makeChestPick());
+                        }
+                      }
                     }, CHEST_OPEN_MS);
                   }}
                 >

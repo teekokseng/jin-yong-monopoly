@@ -54,7 +54,7 @@ import {
 } from "../src/ui/presenter.ts";
 import { assignHero, holderSeat, mineSealLabel, startGameLabel, swapHero, takenSealLabel } from "../src/ui/heroSelect.ts";
 import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "../src/ui/shopPick.ts";
-import { chestAriaLabel, chestOpenPrompt, makeChestPick, pickChest } from "../src/ui/chestPick.ts";
+import { chestAriaLabel, chestFailsafeAction, chestOpenEventSeq, chestOpenPrompt, chestPickLocked, chestResultMessage, chestSheetStaysOpen, makeChestPick, makeChestSession, noteChestPick, pickChest, resetChestSession, unlockChestSession, CHEST_FAILSAFE_MS } from "../src/ui/chestPick.ts";
 import { dpadHit, dpadToSide, TAP_ZONE_IDLE_OPACITY, TAP_ZONE_MAX_PX, TAP_ZONE_MIN_PX } from "../src/minigames/dpadHit.ts";
 import {
   applyArcadePointer,
@@ -783,7 +783,11 @@ for (let i = 0; i < 50; i++) {
   check(appSrc.includes('open={state.phase === "AWAITING_PASS_SHOP" && state.pending?.kind === "shop" && humanTurn && actionReady}'), "shop sheet waits on the prompt gate");
   check(appSrc.includes('open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}'), "buy and upgrade sheet waits on the prompt gate");
   check(appSrc.includes('open={state.phase === "AWAITING_JAIL" && humanTurn && actionReady}'), "jail sheet waits on the prompt gate");
-  check(appSrc.includes('state.phase === "AWAITING_CHEST" && humanTurn && actionReady'), "chest and 奇遇 sheet waits on the prompt gate");
+  check(appSrc.includes("chestSheetStaysOpen(state.phase, chestLatched, humanTurn)") && appSrc.includes("actionReady"), "chest and 奇遇 sheet waits on the prompt gate");
+  check(appSrc.includes("chestOpenEventSeq(events)") && appSrc.includes("resetChestSession"), "a new chest_open seq resets the chest UI");
+  check(appSrc.includes("chestPickLocked(state.phase, chestUi.index)"), "chest lock is derived from the awaiting phase");
+  check(appSrc.includes('PICK_CHEST", index: action.index'), "chest failsafe re-sends the same PICK_CHEST");
+  check(!appSrc.includes("setChestLatched(false)") || appSrc.includes('if (state.phase !== "AWAITING_CHEST") setChestLatched(false)'), "chest failsafe never closes the sheet while still awaiting");
   check(appSrc.includes('state.phase === "AWAITING_MINIGAME" && state.pending?.kind === "minigame" && !state.players[state.currentPlayer]!.isAI && actionReady'), "minigame waits on the prompt gate");
   check(appSrc.includes('state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady'), "fork prompt waits on the prompt gate");
   check(appSrc.includes("canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow)"), "rent toast and chest reward wait on canShowPrompt");
@@ -1489,6 +1493,75 @@ function assertPromptGate(beforeSeq, result, label) {
   check(loader.includes("i += 4") && loader.includes("pass12b"), "Pass 12b art loads four files at a time after the kit");
   for (const name of Object.keys(manifest.pass12bArt)) {
     check(existsSync(new URL("../public/assets/ui/pass12b/" + name + ".webp", import.meta.url)), "pass12b art file exists: " + name);
+  }
+}
+
+// Chest lock, failsafe, and every prompt sheet must release after its result
+{
+  let session = makeChestSession();
+  session = resetChestSession(session, 11, 0);
+  session = noteChestPick(session, 0, 100);
+  check(chestPickLocked("AWAITING_CHEST", session.index), "chest stays locked while the pick is pending");
+  check(!chestPickLocked("PRE_ROLL", session.index), "chest unlocks once the phase leaves AWAITING_CHEST");
+  const opened = applyCommand(
+    (() => {
+      const state = match(42, ["guojing", "huangrong"]);
+      state.players[0].isAI = false;
+      state.players[0].nodeId = "M18";
+      state.phase = "AWAITING_CHEST";
+      state.pending = { kind: "chest", chests: ["equalize", "treasure", "laowantong"] };
+      state.chestOpenedThisStep = true;
+      state.remainingSteps = 0;
+      return state;
+    })(),
+    { type: "PICK_CHEST", index: 0 },
+  );
+  check(opened.state.phase !== "AWAITING_CHEST", "equalize chest result leaves AWAITING_CHEST");
+  check(chestResultMessage(opened.events).includes("现银均分"), "equalize chest still has a reveal line");
+  session = unlockChestSession(session);
+  check(!chestPickLocked(opened.state.phase, session.index), "auto-dismiss path leaves the next chest unlocked");
+  const second = resetChestSession(session, 22, 4000);
+  const secondPick = noteChestPick(second, 1, 4100);
+  check(secondPick.index === 1 && chestPickLocked("AWAITING_CHEST", secondPick.index), "a second chest accepts a pick after the first result");
+
+  const rejected = applyCommand(match(7, ["guojing", "huangrong"]), { type: "PICK_CHEST", index: 0 });
+  check(rejected.events.some((event) => event.type === "reject"), "PICK_CHEST is rejected when no chest is open");
+  const unlocked = unlockChestSession(noteChestPick(makeChestSession(3, 0), 2, 10));
+  check(unlocked.index === null && !chestPickLocked("AWAITING_CHEST", unlocked.index), "a rejected chest dispatch unlocks the lids");
+
+  const waiting = noteChestPick(makeChestSession(5, 0), 2, 1000);
+  check(chestFailsafeAction(waiting, "AWAITING_CHEST", 1000 + CHEST_FAILSAFE_MS).kind === "resend", "failsafe re-sends the picked chest after 3s");
+  check(chestFailsafeAction(waiting, "AWAITING_CHEST", 1000 + CHEST_FAILSAFE_MS).index === 2, "failsafe keeps the same chest index");
+  check(chestFailsafeAction(makeChestSession(5, 10), "AWAITING_CHEST", 10 + CHEST_FAILSAFE_MS).kind === "unlock", "failsafe unlocks when nothing was picked");
+  check(chestFailsafeAction(waiting, "PRE_ROLL", 9000).kind === "none", "failsafe does nothing after the phase moves on");
+  check(chestSheetStaysOpen("AWAITING_CHEST", true, true) && !chestSheetStaysOpen("PRE_ROLL", true, true), "chest sheet closes only after the phase leaves AWAITING_CHEST");
+  check(chestOpenEventSeq([{ seq: 9, type: "chest_open", message: "开" }]) === 9, "chest reset is keyed by the chest_open seq");
+
+  const sheets = [
+    ["chest", "AWAITING_CHEST", { kind: "chest", chests: ["treasure", "equalize", "laowantong"] }, { type: "PICK_CHEST", index: 0 }],
+    ["奇遇", "AWAITING_CHEST", { kind: "chest", chests: ["laowantong", "treasure", "equalize"] }, { type: "PICK_CHEST", index: 1 }],
+    ["bank", "AWAITING_PASS_BANK", { kind: "bank" }, { type: "PASS_BANK", mode: "SKIP" }],
+    ["shop", "AWAITING_PASS_SHOP", { kind: "shop", offers: ["teleport", "fly_cloud", "clone_split"] }, { type: "PASS_SHOP", action: "SKIP" }],
+    ["buy", "AWAITING_LAND_CHOICE", { kind: "buy", nodeId: "M4", price: 100 }, { type: "BUY_OR_UPGRADE", accept: false }],
+    ["fork", "AWAITING_DIRECTION", { kind: "direction", choices: ["M1"] }, { type: "CHOOSE_DIRECTION", nextNodeId: "M1" }],
+    ["jail", "AWAITING_JAIL", { kind: "jail_escape" }, { type: "JAIL_ESCAPE", accept: false }],
+    ["minigame", "AWAITING_MINIGAME", { kind: "minigame", gameId: "flag_reflex", nodeId: "M8" }, { type: "MINIGAME_COMPLETE", rankings: ["0", "1"] }],
+  ];
+  for (const [name, phase, pending, cmd] of sheets) {
+    const state = match(18, ["guojing", "huangrong"]);
+    state.players[0].isAI = false;
+    state.players[0].cash = 3000;
+    state.players[0].nodeId = pending.kind === "direction" ? "M0" : pending.nodeId || "M4";
+    state.phase = phase;
+    state.pending = pending;
+    state.remainingSteps = pending.kind === "direction" || pending.kind === "bank" || pending.kind === "shop" ? 1 : 0;
+    if (pending.kind === "buy") {
+      state.players[0].nodeId = "M4";
+      state.properties.find((prop) => prop.nodeId === "M4").owner = null;
+    }
+    const result = applyCommand(state, cmd);
+    check(!result.events.some((event) => event.type === "reject"), name + " result command is accepted");
+    check(result.state.phase !== phase, name + " sheet advances once its result arrives");
   }
 }
 
