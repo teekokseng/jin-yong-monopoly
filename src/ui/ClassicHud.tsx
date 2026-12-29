@@ -7,6 +7,8 @@ import type { WorldBoard } from "../renderer/worldBoard.ts";
 import type { LayoutMode } from "./layoutMode.ts";
 import { ItemGlyph, Portrait } from "./portraits.tsx";
 
+const RING = ["#E8453C", "#2E86DE", "#27AE60", "#F4B400"];
+
 // Live medallion expression, preferring the board reaction pose
 function useLivePose(board: WorldBoard, player: PlayerState): Expression {
   const [pose, setPose] = useState<Expression>(player.expression);
@@ -54,6 +56,16 @@ function lotsOf(state: GameState, playerId: number): number {
   return state.properties.filter((prop) => prop.owner === playerId).length;
 }
 
+// One compact phone chip: owner ring, portrait, and cash
+function StripChip({ seat }: { seat: PlayerState }) {
+  return (
+    <span className={"strip-chip p" + seat.id} style={{ ["--ring" as string]: RING[seat.id] ?? RING[0] }}>
+      <Portrait heroId={seat.heroId} expression={seat.expression} size={22} />
+      <small>{silverOf(seat).toLocaleString("zh-CN")}</small>
+    </span>
+  );
+}
+
 // 1998 Doraemon-style match HUD: scoreboard, turn prompt, dice, and hero medallion
 export function ClassicHud({
   state,
@@ -74,6 +86,7 @@ export function ClassicHud({
   onOverview,
   onUseItem,
   onOpenProfile,
+  onOpenScoreboard,
 }: {
   state: GameState;
   player: PlayerState;
@@ -93,35 +106,57 @@ export function ClassicHud({
   onOverview: () => void;
   onUseItem: (itemId: ItemId) => void;
   onOpenProfile: (seatId: number) => void;
+  onOpenScoreboard: () => void;
 }) {
   const pose = useLivePose(board, player);
+  const phone = layout === "phone-portrait" || layout === "phone-landscape";
   const compact = layout !== "desktop";
+  const leftSeats = state.players.slice(0, Math.ceil(state.players.length / 2));
+  const rightSeats = state.players.slice(Math.ceil(state.players.length / 2));
 
   return (
     <>
-      <div className={"score-scroll" + (compact ? " compact" : "")}>
-        {compact ? null : <div className="score-goal">目标：一万五千两 或 对手破产</div>}
-        <div className="score-row">
-          {state.players.map((seat) => (
-            <button
-              key={seat.id}
-              type="button"
-              className={"score-seat" + (seat.id === player.id ? " on" : "") + (seat.alive ? "" : " out")}
-              onClick={() => onOpenProfile(seat.id)}
-            >
-              <Portrait heroId={seat.heroId} expression={seat.expression} size={compact ? 36 : 28} />
-              <b>{seat.name}</b>
-              <span>{silverOf(seat).toLocaleString("zh-CN")}两</span>
-              <em>地产 {lotsOf(state, seat.id)}</em>
-            </button>
-          ))}
+      {phone ? (
+        <button type="button" className="score-strip" onClick={onOpenScoreboard} aria-label="打开战况">
+          <span className="score-strip-side">
+            {leftSeats.map((seat) => (
+              <StripChip key={seat.id} seat={seat} />
+            ))}
+          </span>
+          <span className="score-strip-banner">{status}</span>
+          <span className="score-strip-side">
+            {rightSeats.map((seat) => (
+              <StripChip key={seat.id} seat={seat} />
+            ))}
+          </span>
+        </button>
+      ) : (
+        <div className={"score-scroll" + (compact ? " compact" : "")}>
+          {compact ? null : <div className="score-goal">目标：一万五千两 或 对手破产</div>}
+          <div className="score-row">
+            {state.players.map((seat) => (
+              <button
+                key={seat.id}
+                type="button"
+                className={"score-seat" + (seat.id === player.id ? " on" : "") + (seat.alive ? "" : " out")}
+                onClick={() => onOpenProfile(seat.id)}
+              >
+                <Portrait heroId={seat.heroId} expression={seat.expression} size={compact ? 36 : 28} />
+                <b>{seat.name}</b>
+                <span>{silverOf(seat).toLocaleString("zh-CN")}两</span>
+                <em>地产 {lotsOf(state, seat.id)}</em>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="status-pill">
-        <span>{status}</span>
-        <small>第{state.round}回合</small>
-      </div>
+      {phone ? null : (
+        <div className="status-pill">
+          <span>{status}</span>
+          <small>第{state.round}回合</small>
+        </div>
+      )}
 
       {compact ? null : (
         <div className="classic-tools">
@@ -166,8 +201,8 @@ export function ClassicHud({
           </button>
         ) : null}
         {compact ? (
-          <button type="button" className="item-btn" onClick={onOpenMenu}>
-            菜单
+          <button type="button" className="item-btn gear-btn" onClick={onOpenMenu} aria-label="设置">
+            ⚙
           </button>
         ) : null}
       </div>
@@ -183,7 +218,7 @@ export function ClassicHud({
         </div>
         {dicePick ? <div className="dice-hint">点一个步数</div> : null}
         {humanTurn ? null : <div className="dice-hint">电脑回合</div>}
-        {compact ? <div className="speed-read">速度 {speed === 1 ? "常速" : speed === 2 ? "加快" : "飞快"}</div> : null}
+        {compact && !phone ? <div className="speed-read">速度 {speed === 1 ? "常速" : speed === 2 ? "加快" : "飞快"}</div> : null}
       </div>
     </>
   );

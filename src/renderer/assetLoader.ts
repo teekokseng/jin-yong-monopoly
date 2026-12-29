@@ -360,7 +360,7 @@ const ESSENTIAL_URLS = [
 
 let secondaryPromise: Promise<void> | null = null;
 
-// Preload the map, four hero sheets, and four active portraits
+// Preload the map, four hero sheets, and four active portraits; music stays out of this burst
 export function preloadAssets(): Promise<void> {
   if (preloadPromise) return preloadPromise;
   preloadPromise = Promise.all([...ESSENTIAL_URLS, ...inlineAssetUrls()].map(loadOne)).then(() => undefined);

@@ -1,4 +1,4 @@
-import { wuxiaAudio } from "./wuxiaAudioV3.ts";
+import { wuxiaAudio } from "./wuxiaAudioV4.ts";
 
 // 100% Web Audio procedural wuxia-arcade BGM and SFX.
 
@@ -29,7 +29,7 @@ export class SoundEngine {
   private nextNote = 0;
   muted = false;
 
-  // Flip the shared mute flag and the v3 BGM
+  // Flip the shared mute flag and the composed BGM
   setMuted(flag: boolean): void {
     this.muted = flag;
     wuxiaAudio.setMuted(flag);
@@ -52,6 +52,7 @@ export class SoundEngine {
     wuxiaAudio.unlock();
     this.muted = wuxiaAudio.muted;
     if (!wuxiaAudio.muted) wuxiaAudio.startBgm(wuxiaAudio.mood);
+    this.bgmOn = false;
     if (this.ctx) {
       if (this.ctx.state === "suspended") void this.ctx.resume();
       return;
@@ -88,7 +89,7 @@ export class SoundEngine {
     this.mini = on;
   }
 
-  // Play one named effect through the v3 wuxia kit
+  // Play one named effect through the composed wuxia kit
   play(name: SfxName): void {
     if (this.muted || wuxiaAudio.muted) return;
     if (name === "dice_roll") wuxiaAudio.playDiceRoll();

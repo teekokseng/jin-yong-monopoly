@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { wuxiaAudio } from "../audio/wuxiaAudioV3.ts";
+import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import type { GameMode, HeroId } from "../engine/types.ts";
 import { normalizeCheat } from "../engine/index.ts";
-import { portraitUrl, standeeUrl, titleBgUrl, titlePlaqueUrl } from "../renderer/assetLoader.ts";
-import { SheetButton } from "./ScrollSheet.tsx";
+import { portraitUrl, standeeUrl, titleBgUrl } from "../renderer/assetLoader.ts";
+import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 
 export type SeatDraft = { heroId: HeroId; isAI: boolean };
 
-// Painted title and swipe-card hero select
+const DEFAULT_HEROES: HeroId[] = ["guojing", "huangrong", "yangguo", "linghuchong"];
+
+// Painted title, swipe hero carousel, and match-setup sheet
 export function TitleScreen({
   unlocked,
   onUnlock,
@@ -21,38 +23,56 @@ export function TitleScreen({
   onStart: (seats: SeatDraft[], mode: GameMode, seed: number) => void;
   onOpenMenu: () => void;
 }) {
-  const roster = HEROES.filter((hero) => !hero.hidden || unlocked);
   const [focusSeat, setFocusSeat] = useState(0);
+  const [playerCount, setPlayerCount] = useState(4);
   const [mode, setMode] = useState<GameMode>("bankruptcy");
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
-  const [note, setNote] = useState(unlocked ? "东方不败已出山。" : "赢下一局，或输入葵花宝典，可请出东方不败。");
-  const [seats, setSeats] = useState<SeatDraft[]>([
-    { heroId: "guojing", isAI: false },
-    { heroId: "huangrong", isAI: true },
-    { heroId: "yangguo", isAI: true },
-    { heroId: "linghuchong", isAI: true },
-  ]);
-  const hero = heroById(seats[focusSeat]!.heroId);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [note, setNote] = useState(unlocked ? "东方不败已出山。" : "输入秘技解锁");
+  const [seats, setSeats] = useState<SeatDraft[]>(
+    DEFAULT_HEROES.map((heroId, index) => ({ heroId, isAI: index > 0 })),
+  );
+  const [cardIndex, setCardIndex] = useState(0);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const activeSeats = seats.slice(0, playerCount);
+  const hero = heroById(activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId);
 
   // Start the match from the seal, Enter, or Space
   function startMatchNow() {
     soundEngine.unlock();
     wuxiaAudio.setMood("board");
-    onStart(seats, mode, Date.now() % 100000);
+    onStart(activeSeats, mode, Date.now() % 100000);
   }
 
   // Assign the focused hero to the active seat when nobody else holds it
   function pickHero(heroId: HeroId) {
+    if (heroId === "dongfang" && !unlocked) return;
+    const seatIndex = Math.min(focusSeat, playerCount - 1);
     setSeats((prev) => {
-      if (prev.some((seat, index) => index !== focusSeat && seat.heroId === heroId)) return prev;
-      return prev.map((seat, index) => (index === focusSeat ? { ...seat, heroId } : seat));
+      if (prev.slice(0, playerCount).some((seat, index) => index !== seatIndex && seat.heroId === heroId)) return prev;
+      return prev.map((seat, index) => (index === seatIndex ? { ...seat, heroId } : seat));
     });
+    const nextIndex = HEROES.findIndex((entry) => entry.id === heroId);
+    if (nextIndex >= 0) setCardIndex(nextIndex);
+  }
+
+  // Scroll the chosen hero card into the centre of the carousel
+  function scrollToCard(index: number) {
+    const root = carouselRef.current;
+    const card = root?.children[index] as HTMLElement | undefined;
+    card?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    setCardIndex(index);
   }
 
   useEffect(() => {
+    const selected = HEROES.findIndex((entry) => entry.id === hero.id);
+    if (selected >= 0) scrollToCard(selected);
+  }, [hero.id]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (cheatOpen) return;
+      if (cheatOpen || setupOpen) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         startMatchNow();
@@ -60,7 +80,38 @@ export function TitleScreen({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cheatOpen, seats, mode]);
+  }, [cheatOpen, setupOpen, seats, mode, playerCount]);
+
+  // Index of the hero card nearest the carousel centre
+  function centredCardIndex(): number {
+    const root = carouselRef.current;
+    if (!root) return cardIndex;
+    const mid = root.scrollLeft + root.clientWidth / 2;
+    let best = 0;
+    let bestDist = Infinity;
+    [...root.children].forEach((child, index) => {
+      const el = child as HTMLElement;
+      const dist = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = index;
+      }
+    });
+    return best;
+  }
+
+  // Track which hero card is centred while the player swipes
+  function onCarouselScroll() {
+    setCardIndex(centredCardIndex());
+  }
+
+  // After a swipe settles, assign the centred unlocked hero
+  function onCarouselSettle() {
+    const best = centredCardIndex();
+    setCardIndex(best);
+    const entry = HEROES[best];
+    if (entry && !(entry.hidden && !unlocked)) pickHero(entry.id);
+  }
 
   // Apply a title-screen cheat
   function submitCheat() {
@@ -74,12 +125,16 @@ export function TitleScreen({
     else setNote("没有这句秘籍。");
   }
 
+  // Change how many seats join the match
+  function setCount(count: number) {
+    setPlayerCount(count);
+    setFocusSeat((seat) => Math.min(seat, count - 1));
+  }
+
   return (
     <div className="title-stage" style={{ backgroundImage: "url(" + titleBgUrl() + ")" }}>
       <div className="title-top">
-        <div className="title-plaque" style={{ backgroundImage: "url(" + titlePlaqueUrl() + ")" }}>
-          <span>金庸大富翁</span>
-        </div>
+        <img className="title-logo" src="/assets/ui/brand/title-logo.webp" alt="金庸大富翁" width={722} height={283} />
         <div className="title-tools">
           <button type="button" className="scroll-btn" onClick={onOpenMenu}>
             音律
@@ -91,7 +146,7 @@ export function TitleScreen({
       </div>
       {cheatOpen ? (
         <div className="cheat-scroll">
-          <input value={cheat} onChange={(event) => setCheat(event.target.value)} placeholder="葵花宝典" />
+          <input value={cheat} onChange={(event) => setCheat(event.target.value)} placeholder="输入秘技" />
           <button type="button" className="seal-btn" onClick={submitCheat}>
             念咒
           </button>
@@ -99,57 +154,96 @@ export function TitleScreen({
         </div>
       ) : null}
 
-      <div className="seat-strip">
-        {seats.map((seat, index) => (
-          <button
-            key={index}
-            type="button"
-            className={"seat-card" + (focusSeat === index ? " on" : "")}
-            onClick={() => setFocusSeat(index)}
-          >
-            <img src={portraitUrl(seat.heroId)} alt="" />
-            <b>
-              {index + 1}席 {heroById(seat.heroId).name}
-            </b>
-            <span
-              className="seat-toggle"
-              onClick={(event) => {
-                event.stopPropagation();
-                setSeats((prev) => prev.map((entry, i) => (i === index ? { ...entry, isAI: !entry.isAI } : entry)));
-              }}
-            >
-              {seat.isAI ? "电脑" : "玩家"}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="hero-carousel" role="list">
-        {roster.map((entry) => {
-          const taken = seats.some((seat, index) => index !== focusSeat && seat.heroId === entry.id);
-          const selected = seats[focusSeat]!.heroId === entry.id;
+      <div className="hero-carousel" role="list" ref={carouselRef} onScroll={onCarouselScroll} onPointerUp={onCarouselSettle} onTouchEnd={onCarouselSettle}>
+        {HEROES.map((entry, index) => {
+          const locked = Boolean(entry.hidden && !unlocked);
+          const taken = activeSeats.some((seat, seatIndex) => seatIndex !== Math.min(focusSeat, playerCount - 1) && seat.heroId === entry.id);
+          const selected = !locked && activeSeats[Math.min(focusSeat, playerCount - 1)]!.heroId === entry.id;
           return (
             <button
               key={entry.id}
               type="button"
               role="listitem"
-              className={"hero-card" + (selected ? " on" : "") + (taken ? " taken" : "")}
-              onClick={() => pickHero(entry.id)}
+              className={"hero-card" + (selected ? " on" : "") + (taken ? " taken" : "") + (locked ? " locked" : "") + (cardIndex === index ? " centre" : "")}
+              onClick={() => {
+                scrollToCard(index);
+                if (!locked) pickHero(entry.id);
+              }}
             >
-              <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
-              <strong>{entry.name}</strong>
-              <em>{entry.title}</em>
-              <span>绝技 {entry.buffName}</span>
-              <small>{entry.buffText}</small>
-              <span>怪癖 {entry.debuffName}</span>
-              <small>{entry.debuffText}</small>
+              {locked ? (
+                <>
+                  <span className="hero-silhouette" aria-hidden="true">
+                    <img className="hero-card-art" src={standeeUrl(entry.id)} alt="" />
+                  </span>
+                  <strong>？？？</strong>
+                  <small>输入秘技解锁</small>
+                </>
+              ) : (
+                <>
+                  <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />
+                  <strong>{entry.name}</strong>
+                  <em>{entry.title}</em>
+                  <span>绝技 {entry.buffName}</span>
+                  <small>{entry.buffText}</small>
+                </>
+              )}
             </button>
           );
         })}
       </div>
+      <div className="hero-dots" role="tablist" aria-label="侠客名册">
+        {HEROES.map((entry, index) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={"hero-dot" + (cardIndex === index ? " on" : "")}
+            aria-label={entry.hidden && !unlocked ? "未解锁侠客" : entry.name}
+            onClick={() => scrollToCard(index)}
+          />
+        ))}
+      </div>
 
-      <div className="title-choice">
-        <p className="speech">{hero.banter[0]}</p>
+      <p className="speech title-banter">{hero.banter[0]}</p>
+
+      <button type="button" className="setup-open" onClick={() => setSetupOpen(true)}>
+        对局设置
+      </button>
+      <button type="button" className="start-game" onClick={startMatchNow}>
+        开始游戏
+      </button>
+
+      <ScrollSheet title="对局设置" open={setupOpen} onClose={() => setSetupOpen(false)}>
+        <div className="count-row">
+          {[1, 2, 3, 4].map((count) => (
+            <button
+              key={count}
+              type="button"
+              className={"player-chip" + (playerCount === count ? " on" : "")}
+              onClick={() => setCount(count)}
+            >
+              {count}P
+            </button>
+          ))}
+        </div>
+        <div className="seat-setup">
+          {activeSeats.map((seat, index) => (
+            <div key={index} className={"seat-setup-row" + (focusSeat === index ? " on" : "")}>
+              <button type="button" className="player-chip seat-pick" onClick={() => setFocusSeat(index)}>
+                <img src={portraitUrl(seat.heroId)} alt="" />
+                <b>
+                  {index + 1}席 {heroById(seat.heroId).name}
+                </b>
+              </button>
+              <button
+                type="button"
+                className="player-chip"
+                onClick={() => setSeats((prev) => prev.map((entry, i) => (i === index ? { ...entry, isAI: !entry.isAI } : entry)))}
+              >
+                {seat.isAI ? "电脑" : "玩家"}
+              </button>
+            </div>
+          ))}
+        </div>
         <div className="mode-row">
           <SheetButton kind={mode === "bankruptcy" ? "lacquer" : "parchment"} onClick={() => setMode("bankruptcy")}>
             目标一万五千两
@@ -158,11 +252,7 @@ export function TitleScreen({
             三十回合速战
           </SheetButton>
         </div>
-      </div>
-
-      <button type="button" className="start-game" onClick={startMatchNow}>
-        踏入江湖
-      </button>
+      </ScrollSheet>
     </div>
   );
 }

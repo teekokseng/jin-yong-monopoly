@@ -21,6 +21,9 @@ import {
 } from "../src/engine/index.ts";
 import { deadzonePx, layoutModeOf, tilesAcross } from "../src/ui/layoutMode.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
+import { audioExtFromCanPlay } from "../src/audio/audioFormat.ts";
+import { clampForkArrow } from "../src/ui/forkClamp.ts";
+import { normalizeCheat } from "../src/engine/index.ts";
 
 const t0 = performance.now();
 let passed = 0;
@@ -504,6 +507,25 @@ function settleUntil(state, phase) {
   check(state.phase === "GAME_OVER" && state.winnerIds[0] === 0, "debug win");
 }
 
+// --- Secret hero GO2DONGFANG ---
+{
+  const locked = startMatch(
+    createGame({
+      seed: 77,
+      mode: "quick",
+      dongfangUnlocked: false,
+      players: [
+        { heroId: "guojing", isAI: false },
+        { heroId: "huangrong", isAI: true },
+      ],
+    }),
+  ).state;
+  check(locked.dongfangUnlocked === false, "dongfang starts locked");
+  check(normalizeCheat("GO2DONGFANG") === "GO2DONGFANG", "cheat GO2DONGFANG normalizes");
+  const opened = must(locked, { type: "SUBMIT_CHEAT", code: "GO2DONGFANG" }, "secret unlock");
+  check(opened.dongfangUnlocked === true, "GO2DONGFANG unlocks the secret hero");
+}
+
 // --- Determinism ---
 {
   const a = match(2026, ["guojing", "huangrong", "yangguo", "linghuchong"], "quick");
@@ -568,6 +590,14 @@ for (let i = 0; i < 50; i++) {
   check(saved.muted === true && saved.sfx === 1, "settings clamp");
   const loaded = readAudioSettings(memory);
   check(loaded.muted === true && loaded.master === 0.4 && loaded.bgm === 0.2 && loaded.sfx === 1, "settings persist");
+  check(audioExtFromCanPlay("probably") === "ogg", "ogg when the browser can play it");
+  check(audioExtFromCanPlay("maybe") === "ogg", "ogg on maybe");
+  check(audioExtFromCanPlay("") === "m4a", "m4a when ogg is unsupported");
+  const clamped = clampForkArrow(-12, 8, { left: 0, top: 40, right: 430, bottom: 932 }, 40, 32);
+  check(clamped.x >= 72 && clamped.y >= 112, "fork arrow stays inside the safe area");
+  check(clamped.moved === true, "clamped fork draws a leader");
+  const inside = clampForkArrow(200, 400, { left: 0, top: 40, right: 430, bottom: 932 }, 40, 32);
+  check(inside.moved === false && inside.x === 200 && inside.y === 400, "on-tile fork stays put");
 }
 
 const ms = performance.now() - t0;

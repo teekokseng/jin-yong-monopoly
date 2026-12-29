@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { wuxiaAudio } from "../audio/wuxiaAudioV3.ts";
+import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
 import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
@@ -19,6 +19,8 @@ import { TitleScreen } from "./TitleScreen.tsx";
 import { AudioMenu } from "./AudioMenu.tsx";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 import { useLayoutMode } from "./useLayoutMode.ts";
+import { clampForkArrow } from "./forkClamp.ts";
+import { loadUiKit } from "./kitLoader.ts";
 
 const UNLOCK_KEY = "jy_dongfang_unlocked";
 
@@ -38,6 +40,7 @@ export function App() {
       opened = true;
       setAssetsReady(true);
       void preloadSecondaryAssets();
+      void loadUiKit();
     };
     const timer = window.setTimeout(openBoard, 4000);
     void preloadAssets().then(() => {
@@ -158,6 +161,7 @@ function GameScreen({
   const [demoOpen, setDemoOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileSeat, setProfileSeat] = useState<number | null>(null);
+  const [scoreOpen, setScoreOpen] = useState(false);
   const [tileId, setTileId] = useState<string | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef({ active: false, moved: false, x: 0, y: 0, pinch: 0, zoom: 1 });
@@ -256,8 +260,9 @@ function GameScreen({
       return;
     }
     const walker = state.players[state.currentPlayer];
-    const tense = Boolean(walker && (walker.cash < 280 || walker.zone === "unlucky"));
-    wuxiaAudio.setMood(tense ? "tense" : "board");
+    const human = state.players.find((seat) => !seat.isAI) ?? walker;
+    const danger = Boolean(human && (human.cash < 200 || human.zone === "unlucky"));
+    wuxiaAudio.setMood(danger ? "danger" : "board");
   }, [state.phase, state.currentPlayer, state.players]);
 
   useEffect(() => {
@@ -484,6 +489,7 @@ function GameScreen({
         onOverview={() => setOverview((open) => !open)}
         onUseItem={useBagItem}
         onOpenProfile={setProfileSeat}
+        onOpenScoreboard={() => setScoreOpen(true)}
       />
 
       {diceFace !== null && (rolling || busy) ? (
@@ -687,6 +693,27 @@ function GameScreen({
         {profileSeat !== null ? <ProfileBody state={state} seatId={profileSeat} /> : null}
       </ScrollSheet>
 
+      <ScrollSheet title="战况" open={scoreOpen} onClose={() => setScoreOpen(false)} wide>
+        <div className="score-sheet">
+          {state.players.map((seat) => (
+            <button
+              key={seat.id}
+              type="button"
+              className={"score-seat" + (seat.id === player.id ? " on" : "") + (seat.alive ? "" : " out")}
+              onClick={() => {
+                setScoreOpen(false);
+                setProfileSeat(seat.id);
+              }}
+            >
+              <Portrait heroId={seat.heroId} expression={seat.expression} size={36} />
+              <b>{seat.name}</b>
+              <span>{seat.cash.toLocaleString("zh-CN")}两</span>
+              <em>地产 {state.properties.filter((prop) => prop.owner === seat.id).length}</em>
+            </button>
+          ))}
+        </div>
+      </ScrollSheet>
+
       <ScrollSheet title={tileId ? nodeById(tileId).name : "地契"} open={!!tileId} onClose={() => setTileId(null)}>
         {tileId ? <TileBody state={state} nodeId={tileId} /> : null}
       </ScrollSheet>
@@ -858,21 +885,34 @@ function ForkArrowButtons({
   choices: string[];
   onPick: (nextNodeId: string) => void;
 }) {
-  const [spots, setSpots] = useState<{ id: string; x: number; y: number; dir: string }[]>([]);
+  const [spots, setSpots] = useState<
+    { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[]
+  >([]);
   useEffect(() => {
     let raf = 0;
     const tick = () => {
       if (canvas) {
         const rect = canvas.getBoundingClientRect();
         const from = nodeWorld(fromId);
+        const insets = readSafeInsets();
+        const strip = document.querySelector(".score-strip")?.getBoundingClientRect();
+        const bounds = {
+          left: insets.left,
+          top: Math.max(insets.top, strip ? strip.bottom : insets.top),
+          right: window.innerWidth - insets.right,
+          bottom: window.innerHeight - insets.bottom,
+        };
         const next = choices.map((id) => {
           const to = nodeWorld(id);
           const dx = to.x - from.x;
           const dy = to.y - from.y;
           const len = Math.hypot(dx, dy) || 1;
           const screen = board.worldToScreen(from.x + (dx / len) * 58, from.y + (dy / len) * 58, rect.width, rect.height);
+          const originX = rect.left + screen.x;
+          const originY = rect.top + screen.y;
+          const clamped = clampForkArrow(originX, originY, bounds, 40, 32);
           const dir = Math.abs(dx) > Math.abs(dy) ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "down" : "up";
-          return { id, x: rect.left + screen.x, y: rect.top + screen.y, dir };
+          return { id, x: clamped.x, y: clamped.y, originX, originY, moved: clamped.moved, dir };
         });
         setSpots((prev) => (sameSpots(prev, next) ? prev : next));
       }
@@ -884,6 +924,13 @@ function ForkArrowButtons({
 
   return (
     <>
+      <svg className="fork-leaders" aria-hidden="true">
+        {spots
+          .filter((spot) => spot.moved)
+          .map((spot) => (
+            <line key={spot.id} x1={spot.x} y1={spot.y} x2={spot.originX} y2={spot.originY} />
+          ))}
+      </svg>
       {spots.map((spot) => (
         <button
           key={spot.id}
@@ -900,15 +947,45 @@ function ForkArrowButtons({
   );
 }
 
+let cachedInsets: { top: number; right: number; bottom: number; left: number } | null = null;
+let cachedInsetKey = "";
+
+// Read env(safe-area-inset-*) from a hidden probe, reusing the last viewport size
+function readSafeInsets(): { top: number; right: number; bottom: number; left: number } {
+  const key = window.innerWidth + "x" + window.innerHeight;
+  if (cachedInsets && cachedInsetKey === key) return cachedInsets;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  cachedInsets = {
+    top: parseFloat(style.paddingTop) || 0,
+    right: parseFloat(style.paddingRight) || 0,
+    bottom: parseFloat(style.paddingBottom) || 0,
+    left: parseFloat(style.paddingLeft) || 0,
+  };
+  cachedInsetKey = key;
+  probe.remove();
+  return cachedInsets;
+}
+
 // True when fork arrow screen spots have not moved
 function sameSpots(
-  prev: { id: string; x: number; y: number; dir: string }[],
-  next: { id: string; x: number; y: number; dir: string }[],
+  prev: { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[],
+  next: { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[],
 ): boolean {
   if (prev.length !== next.length) return false;
   return prev.every((spot, index) => {
     const other = next[index]!;
-    return spot.id === other.id && spot.dir === other.dir && Math.abs(spot.x - other.x) < 0.5 && Math.abs(spot.y - other.y) < 0.5;
+    return (
+      spot.id === other.id &&
+      spot.dir === other.dir &&
+      Math.abs(spot.x - other.x) < 0.5 &&
+      Math.abs(spot.y - other.y) < 0.5 &&
+      Math.abs(spot.originX - other.originX) < 0.5 &&
+      Math.abs(spot.originY - other.originY) < 0.5
+    );
   });
 }
 
