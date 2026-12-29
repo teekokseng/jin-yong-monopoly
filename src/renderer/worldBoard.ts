@@ -706,18 +706,55 @@ export class WorldBoard {
     });
   }
 
-  // Visible hop arc under a hero who is mid-jump
+  // Layered qi ribbons beneath a hero while they leap between tiles
   drawHopArc(ctx: CanvasRenderingContext2D, actor: ActorDraw): void {
     const x = actor.rig.x;
     const y = actor.rig.y;
+    const lift = Math.max(12, actor.rig.jumpZ + 10);
+    const pulse = 0.72 + Math.sin(this.time * 18) * 0.12;
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 244, 194, 0.95)";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([5, 4]);
+    ctx.globalAlpha = pulse;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Warm outer aura gives the jump a readable silhouette against the map.
+    ctx.strokeStyle = "rgba(242, 184, 48, .34)";
+    ctx.lineWidth = 11;
     ctx.beginPath();
-    ctx.moveTo(x - 22, y);
-    ctx.quadraticCurveTo(x, y - actor.rig.jumpZ - 10, x + 22, y);
+    ctx.moveTo(x - 27, y + 2);
+    ctx.quadraticCurveTo(x, y - lift - 8, x + 27, y + 2);
     ctx.stroke();
+
+    // Main flowing ribbon with a moving dash pattern.
+    ctx.strokeStyle = "rgba(255, 239, 177, .96)";
+    ctx.lineWidth = 3.2;
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -this.time * 28;
+    ctx.beginPath();
+    ctx.moveTo(x - 27, y + 2);
+    ctx.quadraticCurveTo(x, y - lift - 8, x + 27, y + 2);
+    ctx.stroke();
+
+    // Jade inner accent suggests wuxia qi rather than a generic jump marker.
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(128, 205, 166, .8)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 17, y + 3);
+    ctx.quadraticCurveTo(x, y - lift + 2, x + 17, y + 3);
+    ctx.stroke();
+
+    // Two small travelling sparks make the motion feel continuous.
+    for (let i = 0; i < 2; i++) {
+      const t = (this.time * 1.7 + i * .5) % 1;
+      const px = x - 27 + 54 * t;
+      const py = y + 2 - Math.sin(t * Math.PI) * (lift + 8);
+      ctx.globalAlpha = pulse * (1 - Math.abs(t - .5) * .7);
+      ctx.fillStyle = i === 0 ? "#fff1bd" : "#9ee2c1";
+      ctx.beginPath();
+      ctx.arc(px, py, 2.2 + Math.sin(this.time * 12 + i) * .6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
