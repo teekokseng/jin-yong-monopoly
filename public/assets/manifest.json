@@ -1902,5 +1902,8 @@
       "192": "ui/brand/app-icon-192.png",
       "appleTouch180": "ui/brand/app-icon-180.png"
     }
+  },
+  "heroLocked": {
+    "dongfang": "heroes/dongfang-locked.webp"
   }
 }

@@ -135,6 +135,11 @@ export function standeeUrl(heroId: HeroId): string {
   return "/assets/heroes/" + heroId + ".webp";
 }
 
+// Locked silhouette for a secret hero before the cheat is entered
+export function lockedStandeeUrl(heroId: HeroId): string {
+  return heroId === "dongfang" ? "/assets/heroes/dongfang-locked.webp" : standeeUrl(heroId);
+}
+
 // Public URL for a hero upper-body portrait
 export function portraitUrl(heroId: HeroId): string {
   return "/assets/heroes/" + heroId + "-portrait.webp";

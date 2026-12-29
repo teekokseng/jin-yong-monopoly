@@ -4,7 +4,7 @@ import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
 import { HEROES, heroById } from "../data/characters.ts";
 import type { GameMode, HeroId } from "../engine/types.ts";
 import { normalizeCheat } from "../engine/index.ts";
-import { portraitUrl, standeeUrl, titleBgUrl } from "../renderer/assetLoader.ts";
+import { lockedStandeeUrl, portraitUrl, standeeUrl, titleBgUrl } from "../renderer/assetLoader.ts";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 
 export type SeatDraft = { heroId: HeroId; isAI: boolean };
@@ -171,13 +171,13 @@ export function TitleScreen({
               }}
             >
               {locked ? (
-                <>
-                  <span className="hero-silhouette" aria-hidden="true">
-                    <img className="hero-card-art" src={standeeUrl(entry.id)} alt="" />
+                <span className="hero-locked-art">
+                  <img className="hero-card-art" src={lockedStandeeUrl(entry.id)} alt="" />
+                  <span className="hero-locked-copy">
+                    <strong>？？？</strong>
+                    <small>输入秘技解锁</small>
                   </span>
-                  <strong>？？？</strong>
-                  <small>输入秘技解锁</small>
-                </>
+                </span>
               ) : (
                 <>
                   <img className="hero-card-art" src={standeeUrl(entry.id)} alt={entry.name} />

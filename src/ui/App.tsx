@@ -107,6 +107,7 @@ export function App() {
       tiles={layout.tiles}
       onState={setState}
       onWin={() => unlockDongfang()}
+      onUnlock={unlockDongfang}
       onExit={() => {
         wuxiaAudio.setMood("title");
         setScreen("title");
@@ -123,6 +124,7 @@ function GameScreen({
   tiles,
   onState,
   onWin,
+  onUnlock,
   onExit,
 }: {
   state: GameState;
@@ -130,6 +132,7 @@ function GameScreen({
   tiles: number;
   onState: (state: GameState) => void;
   onWin: () => void;
+  onUnlock: () => void;
   onExit: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -237,6 +240,7 @@ function GameScreen({
     }
     maybeCutin(result.state, result.events);
     onState(result.state);
+    if (result.state.dongfangUnlocked) onUnlock();
     if (result.state.phase === "GAME_OVER") {
       wuxiaAudio.setMood("victory");
       onWin();

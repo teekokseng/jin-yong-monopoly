@@ -21,6 +21,7 @@ import {
 } from "../src/engine/index.ts";
 import { deadzonePx, layoutModeOf, tilesAcross } from "../src/ui/layoutMode.ts";
 import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/settings.ts";
+import { existsSync } from "node:fs";
 import { audioExtFromCanPlay } from "../src/audio/audioFormat.ts";
 import { clampForkArrow } from "../src/ui/forkClamp.ts";
 import { normalizeCheat } from "../src/engine/index.ts";
@@ -524,6 +525,8 @@ function settleUntil(state, phase) {
   check(normalizeCheat("GO2DONGFANG") === "GO2DONGFANG", "cheat GO2DONGFANG normalizes");
   const opened = must(locked, { type: "SUBMIT_CHEAT", code: "GO2DONGFANG" }, "secret unlock");
   check(opened.dongfangUnlocked === true, "GO2DONGFANG unlocks the secret hero");
+  check(existsSync(new URL("../public/assets/heroes/dongfang-locked.webp", import.meta.url)), "locked dongfang art ships");
+  check(existsSync(new URL("../public/assets/heroes/dongfang.webp", import.meta.url)), "unlocked dongfang art ships");
 }
 
 // --- Determinism ---

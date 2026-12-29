@@ -1100,16 +1100,26 @@ button { cursor: pointer; }
   color: #d8c7a2;
   border-color: #3a2a1c;
 }
-.hero-silhouette {
+.hero-locked-art {
+  position: relative;
   display: block;
   width: 100%;
   overflow: hidden;
   background: #0d0907;
 }
-.hero-card.locked .hero-card-art {
-  filter: brightness(0) saturate(0);
-  opacity: 0.92;
+.hero-locked-copy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: #fff4d2;
+  text-shadow: 0 2px 0 #1a120c, 0 0 10px #1a120c;
+  pointer-events: none;
 }
+.hero-locked-copy strong { font-size: 28px; letter-spacing: 0.12em; }
+.hero-locked-copy small { font-size: 14px; }
 .hero-dots {
   display: flex;
   justify-content: center;
