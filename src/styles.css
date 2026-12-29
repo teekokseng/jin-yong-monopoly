@@ -281,6 +281,31 @@ button { cursor: pointer; }
   display: block;
 }
 .mini-canvas { z-index: 8; background: #1a120c; position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+.mini-pad {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 9;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.mini-pad-btn {
+  pointer-events: auto;
+  min-width: 72px;
+  min-height: 72px;
+  padding: 12px 18px;
+  border: 3px solid #f2b830;
+  border-radius: 18px;
+  background: rgba(43, 30, 23, 0.82);
+  color: #fff4d2;
+  font-size: 22px;
+  font-weight: 800;
+  touch-action: none;
+}
 
 .score-scroll {
   position: fixed;

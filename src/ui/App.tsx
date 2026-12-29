@@ -6,10 +6,19 @@ import { itemById } from "../data/items.ts";
 import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
 import { computeToll, propertyAt, upgradeCost } from "../engine/characters.ts";
 import { nodeWorld } from "../world/tilemap.ts";
-import { applyCommand, chooseAiCommand, createGame, hopDistance, startMatch } from "../engine/index.ts";
+import { applyCommand, chooseAiCommand, createGame, hopDistance, resolveMiniGame, startMatch } from "../engine/index.ts";
 import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
 import type { LayoutMode } from "./layoutMode.ts";
-import { playArcade } from "../minigames/arcade.ts";
+import { playArcade, type ArcadeHandle } from "../minigames/arcade.ts";
+import { miniTimeoutSec } from "../minigames/arcadeSim.ts";
+import {
+  enqueuePresentation,
+  eventSeqOf,
+  makePresenter,
+  pendingHopNodes,
+  presentationCaughtUp,
+  tickPresenter,
+} from "./presenter.ts";
 import { chestClosedUrl, chestOpenUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets } from "../renderer/assetLoader.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
@@ -139,6 +148,11 @@ function GameScreen({
   const miniRef = useRef<HTMLCanvasElement>(null);
   const boardRef = useRef(new WorldBoard());
   const stateRef = useRef(state);
+  const presenterRef = useRef(makePresenter(state.seq));
+  const presentedSeqRef = useRef(state.seq);
+  const speedRef = useRef<1 | 2 | 3>(1);
+  const arcadeRef = useRef<ArcadeHandle | null>(null);
+  const settledRef = useRef(true);
   const [speed, setSpeed] = useState<1 | 2 | 3>(1);
   const [rolling, setRolling] = useState(false);
   const [diceFace, setDiceFace] = useState<number | null>(null);
@@ -168,15 +182,18 @@ function GameScreen({
   const [profileSeat, setProfileSeat] = useState<number | null>(null);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [tileId, setTileId] = useState<string | null>(null);
+  const [presentedSeq, setPresentedSeq] = useState(state.seq);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef({ active: false, moved: false, x: 0, y: 0, pinch: 0, zoom: 1 });
   const player = state.players[shownSeat] ?? state.players[state.currentPlayer]!;
   const humanTurn = !state.players[state.currentPlayer]!.isAI && state.phase !== "GAME_OVER";
-  const presenting = busy || rolling || holding;
+  const caughtUp = presentedSeq === eventSeqOf(state);
+  const presenting = busy || rolling || holding || !caughtUp;
   const canRoll = humanTurn && state.phase === "PRE_ROLL" && !presenting;
   const actionReady = !presenting;
 
   stateRef.current = state;
+  speedRef.current = speed;
   boardRef.current.speed = speed;
   boardRef.current.camera.overview = overview;
   boardRef.current.showTurnMark = canRoll;
@@ -189,13 +206,59 @@ function GameScreen({
     holdTimer.current = window.setTimeout(() => setHolding(false), ms);
   }
 
-  // Play queued hops after the dice callout, then release the turn
+  // Drive the board, footsteps, and juice from one presented event
+  function presentStarted(event: GameEvent) {
+    const board = boardRef.current;
+    const live = stateRef.current;
+    if (event.type === "step_hop" && event.playerId !== undefined && event.nodeId) {
+      const hops = pendingHopNodes(presenterRef.current);
+      const nextId = hops[1];
+      const forkArrival = presenterRef.current.queue.some((row) => row.type === "fork" || row.type === "FORK_WAIT") && hops.length <= 1;
+      board.presentWalk(event.playerId, event.nodeId, hops.length, forkArrival, nextId);
+      board.setWalkPreview(hops);
+      soundEngine.play("step_hop");
+      settledRef.current = false;
+      return;
+    }
+    if (event.type === "dice_roll") return;
+    soundEngine.playEvent(event.type);
+    if (event.type === "fork") wuxiaAudio.playFork();
+    board.presentEvent(live, event);
+  }
+
+  // Advance the presenter and keep presentedSeq in React state
+  function pumpPresenter(dtMs: number) {
+    const presenter = presenterRef.current;
+    const board = boardRef.current;
+    const live = stateRef.current;
+    if (presentationCaughtUp(presenter, eventSeqOf(live))) {
+      if (!settledRef.current && !board.isAnimating()) {
+        board.settlePresentation(live);
+        settledRef.current = true;
+      }
+      return;
+    }
+    const tick = tickPresenter(presenter, dtMs, speedRef.current, board.isAnimating());
+    for (const event of tick.started) presentStarted(event);
+    board.setWalkPreview(pendingHopNodes(presenter));
+    if (presenter.presentedSeq !== presentedSeqRef.current) {
+      presentedSeqRef.current = presenter.presentedSeq;
+      setPresentedSeq(presenter.presentedSeq);
+    }
+    if (presentationCaughtUp(presenter, eventSeqOf(live)) && !board.isAnimating()) {
+      board.settlePresentation(live);
+      settledRef.current = true;
+    }
+  }
+
+  // Queue resolved events; the presenter walks them one tile at a time
   function playBoard(next: GameState, events: GameEvent[]) {
-    boardRef.current.sync(next, events);
+    enqueuePresentation(presenterRef.current, events, eventSeqOf(next));
+    settledRef.current = false;
     setBusy(true);
     const note = outcomeToast(next, events);
     if (note) pendingToast.current = note;
-    if (next.phase === "AWAITING_DIRECTION") wuxiaAudio.playFork();
+    pumpPresenter(0);
   }
 
   // Dispatch a command, play juice, and keep React state in sync
@@ -220,7 +283,6 @@ function GameScreen({
         result = { state: walked.state, events: result.events.concat(walked.events) };
       }
     }
-    for (const event of result.events) soundEngine.playEvent(event.type);
     const acting = stateRef.current.currentPlayer;
     boardRef.current.followSeat = acting;
     setShownSeat(acting);
@@ -314,6 +376,7 @@ function GameScreen({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const box = canvas.getBoundingClientRect();
       board.setHudAvoid(readHudAvoidRects(), { left: box.left, top: box.top, right: box.right, bottom: box.bottom });
+      pumpPresenter(dt * 1000);
       board.tick(stateRef.current, dt, viewW, viewH);
       board.draw(ctx, stateRef.current, viewW, viewH);
       raf = requestAnimationFrame(loop);
@@ -329,7 +392,7 @@ function GameScreen({
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const animating = boardRef.current.isAnimating() || pendingSync.current !== null;
+      const animating = boardRef.current.isAnimating() || pendingSync.current !== null || !presentationCaughtUp(presenterRef.current, eventSeqOf(stateRef.current));
       setBusy((prev) => (prev === animating ? prev : animating));
       if (!animating && !rolling && !pendingToast.current && !toastLock.current) {
         setDiceFace(null);
@@ -361,6 +424,7 @@ function GameScreen({
     if (presenting) return;
     const timer = window.setTimeout(() => {
       if (boardRef.current.isAnimating() || pendingSync.current) return;
+      if (!presentationCaughtUp(presenterRef.current, eventSeqOf(stateRef.current))) return;
       const cmd = chooseAiCommand(stateRef.current);
       if (!dispatch(cmd)) {
         const phase = stateRef.current.phase;
@@ -390,14 +454,26 @@ function GameScreen({
     if (!canvas) return;
     soundEngine.setMini(true);
     const gameId = demoMini ? "catch_gold" : state.pending && state.pending.kind === "minigame" ? state.pending.gameId : "catch_gold";
-    const stop = playArcade(canvas, state, gameId, (result) => {
+    const handle = playArcade(canvas, state, gameId, (result) => {
       soundEngine.setMini(false);
+      arcadeRef.current = null;
       if (demoMini) setDemo(null);
       else dispatch({ type: "MINIGAME_COMPLETE", gameId, rankings: result.rankings });
     });
-    return () => {
+    arcadeRef.current = handle;
+    const timeout = window.setTimeout(() => {
+      if (stateRef.current.phase !== "AWAITING_MINIGAME" && !demoMini) return;
+      handle.stop();
       soundEngine.setMini(false);
-      stop();
+      arcadeRef.current = null;
+      if (demoMini) setDemo(null);
+      else dispatch({ type: "MINIGAME_COMPLETE", gameId, rankings: resolveMiniGame(stateRef.current, gameId) });
+    }, Math.round(miniTimeoutSec(gameId) * 1000) + 400);
+    return () => {
+      window.clearTimeout(timeout);
+      soundEngine.setMini(false);
+      arcadeRef.current = null;
+      handle.stop();
     };
   }, [state.phase, state.turnSerial, demo, actionReady]);
 
@@ -413,7 +489,7 @@ function GameScreen({
         boardRef.current.camera.dragX = 0;
         boardRef.current.camera.dragY = 0;
       }
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && actionReady) {
         if (state.phase === "AWAITING_PASS_BANK") dispatch({ type: "PASS_BANK", mode: "SKIP" });
         if (state.phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
       }
@@ -860,9 +936,9 @@ function turnStatus(
   diceFace: number | null,
   presenting: boolean,
 ): string {
-  if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "请选择前进方向！";
   if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
   if (presenting) return player.name + " 正在赶路…";
+  if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "请选择前进方向！";
   if (player.isAI) return "电脑·" + player.name + " 行动中";
   if (canRoll) return "轮到" + player.name + "，点「掷骰子」出发";
   if (state.phase === "AWAITING_LAND_CHOICE") return "停在地产上：买下、升级，或先放弃。";

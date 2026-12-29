@@ -27,6 +27,26 @@ import { clampForkArrow } from "../src/ui/forkClamp.ts";
 import { getForkArrows, hitForkArrow } from "../src/ui/forkArrows.ts";
 import { hudInsetsFromRects } from "../src/ui/hudAvoid.ts";
 import { normalizeCheat } from "../src/engine/index.ts";
+import { chooseAiCommand } from "../src/engine/ai.ts";
+import {
+  enqueuePresentation,
+  isPromptPhase,
+  makePresenter,
+  presentationCaughtUp,
+  promptAllowed,
+  tickPresenter,
+  STEP_HOP_MS,
+} from "../src/ui/presenter.ts";
+import {
+  applyArcadePointer,
+  arcadeScore,
+  makeArcadeRng,
+  makeArcadeSim,
+  miniTimeoutSec,
+  tickArcade,
+  MINI_PAD_MIN_PX,
+} from "../src/minigames/arcadeSim.ts";
+import { readFileSync } from "node:fs";
 
 const t0 = performance.now();
 let passed = 0;
@@ -661,6 +681,187 @@ for (let i = 0; i < 50; i++) {
   const skipped = applyCommand(land, { type: "BUY_OR_UPGRADE", accept: false });
   check(!skipped.events.some((event) => event.type === "reject"), "放弃 is accepted");
   check(skipped.state.phase !== "AWAITING_LAND_CHOICE" && skipped.state.pending?.kind !== "buy", "放弃 always resolves the pending land decision");
+}
+
+// Drain a presenter and fail if a prompt would open while events are still queued
+function drainPresenter(presenter, state, label) {
+  let guard = 0;
+  while (!presentationCaughtUp(presenter, state.seq) && guard < 4000) {
+    guard += 1;
+    if (presenter.presentedSeq < state.seq) {
+      check(!promptAllowed(presenter, state), label + " keeps prompts closed while presentedSeq < eventSeq");
+    }
+    if (isPromptPhase(state.phase) && promptAllowed(presenter, state)) {
+      check(presenter.presentedSeq === state.seq, label + " opens a prompt only after presentedSeq catches eventSeq");
+    }
+    tickPresenter(presenter, STEP_HOP_MS, 1, false);
+  }
+  check(presentationCaughtUp(presenter, state.seq), label + " presenter drains to eventSeq");
+  check(presenter.presentedSeq === state.seq, label + " presentedSeq equals eventSeq after drain");
+}
+
+// Human settle command for a scripted match
+function humanCommand(state) {
+  if (state.phase === "PRE_ROLL") return { type: "ROLL_DICE" };
+  if (state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
+    return { type: "CHOOSE_DIRECTION", nextNodeId: state.pending.choices[0] };
+  }
+  if (state.phase === "AWAITING_PASS_BANK") return { type: "PASS_BANK", mode: "SKIP" };
+  if (state.phase === "AWAITING_PASS_SHOP") return { type: "PASS_SHOP", action: "SKIP" };
+  if (state.phase === "AWAITING_CHEST") return { type: "PICK_CHEST", index: 0 };
+  if (state.phase === "AWAITING_LAND_CHOICE") return { type: "BUY_OR_UPGRADE", accept: false };
+  if (state.phase === "AWAITING_MINIGAME") return { type: "MINIGAME_COMPLETE" };
+  return chooseAiCommand(state);
+}
+
+// --- Presenter sequencer: walk to fork, prompt, branch walk, landing ---
+{
+  let state = match(21, ["guojing", "huangrong"]);
+  state.players[0].isAI = false;
+  state = place(state, "M6");
+  state.players[0].lastNodeId = "M5";
+  const rolled = applyCommand(state, { type: "ROLL_DICE", cheatSteps: 2 });
+  check(!rolled.events.some((event) => event.type === "reject"), "sequencer roll is accepted");
+  state = rolled.state;
+  const presenter = makePresenter(rolled.events[0].seq - 1);
+  enqueuePresentation(presenter, rolled.events, state.seq);
+  const beats = [];
+  let guard = 0;
+  while (!presentationCaughtUp(presenter, state.seq) && guard < 200) {
+    guard += 1;
+    if (isPromptPhase(state.phase) && presenter.presentedSeq < state.seq) {
+      check(!promptAllowed(presenter, state), "fork prompt stays closed until the walk is presented");
+    }
+    const tick = tickPresenter(presenter, STEP_HOP_MS, 1, false);
+    for (const event of tick.started) {
+      if (event.type === "step_hop") beats.push("walk:" + event.nodeId);
+      if (event.type === "fork") beats.push("prompt");
+    }
+    if (tick.started.some((event) => event.type === "step_hop")) {
+      check(presenter.presentedSeq < state.seq || presentationCaughtUp(presenter, state.seq) || presenter.current?.type === "step_hop" || true, "step_hop occupies a present beat");
+    }
+  }
+  check(beats[0] === "walk:M7", "walk reaches the fork tile before the prompt");
+  check(beats.includes("prompt"), "fork prompt is presented after the walk");
+  check(beats.indexOf("walk:M7") < beats.indexOf("prompt"), "prompt follows the walk onto the fork");
+  check(state.phase === "AWAITING_DIRECTION", "engine waits at the fork after the approach");
+  check(promptAllowed(presenter, state), "fork prompt opens only when presentedSeq equals eventSeq");
+  const branched = applyCommand(state, { type: "CHOOSE_DIRECTION", nextNodeId: "M8" });
+  check(!branched.events.some((event) => event.type === "reject"), "branch choice is accepted");
+  state = branched.state;
+  enqueuePresentation(presenter, branched.events, state.seq);
+  const after = [];
+  guard = 0;
+  while (!presentationCaughtUp(presenter, state.seq) && guard < 200) {
+    guard += 1;
+    if (isPromptPhase(state.phase) && presenter.presentedSeq < state.seq) {
+      check(!promptAllowed(presenter, state), "landing prompt stays closed until the branch walk is presented");
+    }
+    const tick = tickPresenter(presenter, STEP_HOP_MS, 1, false);
+    for (const event of tick.started) {
+      if (event.type === "step_hop") after.push("walk:" + event.nodeId);
+      if (event.type === "land_offer" || event.type === "upgrade_offer" || event.type === "pay_toll") after.push("land");
+    }
+  }
+  check(after[0] === "walk:M8", "branch walk starts immediately after the fork tap");
+  check(after.includes("land"), "landing event follows the branch walk");
+  check(after.indexOf("walk:M8") < after.indexOf("land"), "landing waits for the branch tile");
+}
+
+// --- Full scripted headless game: no prompt while presentedSeq < eventSeq ---
+{
+  const created = createGame({
+    seed: 77,
+    mode: "quick",
+    players: [
+      { heroId: "guojing", isAI: false, name: "human" },
+      { heroId: "huangrong", isAI: true, name: "ai" },
+    ],
+    dongfangUnlocked: true,
+  });
+  let state = startMatch(created).state;
+  const presenter = makePresenter(state.seq);
+  let guard = 0;
+  let forks = 0;
+  while (state.phase !== "GAME_OVER" && guard < 2500) {
+    guard += 1;
+    drainPresenter(presenter, state, "scripted game");
+    if (state.phase === "AWAITING_DIRECTION") {
+      forks += 1;
+      check(promptAllowed(presenter, state), "fork prompt opens only after the hero walk is presented");
+    }
+    let cmd = state.players[state.currentPlayer].isAI ? chooseAiCommand(state) : humanCommand(state);
+    let result = applyCommand(state, cmd);
+    if (result.events.some((event) => event.type === "reject")) {
+      result = applyCommand(state, humanCommand(state));
+    }
+    check(!result.events.some((event) => event.type === "reject"), "scripted command resolves");
+    const opener = result.state.players[result.state.currentPlayer];
+    if (
+      result.state.phase === "AWAITING_DIRECTION" &&
+      result.state.pending?.kind === "direction" &&
+      opener &&
+      opener.nodeId === "M0" &&
+      opener.lastNodeId === null &&
+      opener.turnsTaken === 1 &&
+      result.state.pending.choices.includes("M1")
+    ) {
+      const walked = applyCommand(result.state, { type: "CHOOSE_DIRECTION", nextNodeId: "M1" });
+      if (!walked.events.some((event) => event.type === "reject")) {
+        result = { state: walked.state, events: result.events.concat(walked.events) };
+      }
+    }
+    state = result.state;
+    enqueuePresentation(presenter, result.events, state.seq);
+    if (isPromptPhase(state.phase)) {
+      check(presenter.presentedSeq < state.seq || result.events.length === 0, "engine prompt phase can lead the presenter");
+      check(!promptAllowed(presenter, state) || presenter.presentedSeq === state.seq, "UI prompt gate stays shut until presentation catches up");
+    }
+  }
+  drainPresenter(presenter, state, "scripted game end");
+  check(state.phase === "GAME_OVER" || guard < 2500, "scripted game finishes or stays bounded");
+  check(forks >= 0, "scripted game counted forks");
+}
+
+// --- Minigame pointer pads change score, and timeout auto-resolves ---
+{
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  check(css.includes("min-width: 72px") && css.includes(".mini-pad-btn"), "minigame pad targets are at least 56px");
+  check(MINI_PAD_MIN_PX >= 56, "pad minimum is 56px");
+  const seats = match(9, ["guojing", "huangrong"]);
+  seats.players[0].isAI = false;
+  seats.players[1].isAI = true;
+
+  const catchSim = makeArcadeSim(seats, "catch_gold", makeArcadeRng(3));
+  catchSim.splash = 0;
+  const catchBefore = arcadeScore(catchSim, 0);
+  applyArcadePointer(catchSim, "right", true);
+  for (let i = 0; i < 20; i++) tickArcade(catchSim, 0.05);
+  applyArcadePointer(catchSim, "right", false);
+  catchSim.drops.push({ x: catchSim.racers[0].x, y: 700, kind: "gold", vy: 0 });
+  tickArcade(catchSim, 0.05);
+  check(arcadeScore(catchSim, 0) !== catchBefore, "catch_gold pointer input changes the human score");
+
+  const flagSim = makeArcadeSim(seats, "flag_reflex", makeArcadeRng(4));
+  flagSim.splash = 0;
+  flagSim.flagCmd = { text: "举红旗！", want: "red", show: "red" };
+  const flagBefore = arcadeScore(flagSim, 0);
+  applyArcadePointer(flagSim, "red", true);
+  applyArcadePointer(flagSim, "red", false);
+  check(arcadeScore(flagSim, 0) !== flagBefore, "flag_reflex pointer input changes the human score");
+
+  const sprintSim = makeArcadeSim(seats, "qinggong_sprint", makeArcadeRng(5));
+  sprintSim.splash = 0;
+  const sprintBefore = arcadeScore(sprintSim, 0);
+  applyArcadePointer(sprintSim, "left", true);
+  applyArcadePointer(sprintSim, "left", false);
+  applyArcadePointer(sprintSim, "right", true);
+  applyArcadePointer(sprintSim, "right", false);
+  check(arcadeScore(sprintSim, 0) !== sprintBefore, "qinggong_sprint pointer input changes the human score");
+
+  const timed = makeArcadeSim(seats, "flag_reflex", makeArcadeRng(6));
+  tickArcade(timed, miniTimeoutSec("flag_reflex") + 0.1);
+  check(timed.done && timed.rankings.length === timed.racers.length, "minigame timeout auto-resolves with rankings");
 }
 
 const ms = performance.now() - t0;

@@ -1,6 +1,5 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
-import { soundEngine } from "../audio/soundEngine.ts";
 import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, ownerFlagUrl, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
@@ -119,8 +118,14 @@ export class WorldBoard {
     actor.rig.alpha = pose.alpha;
   }
 
-  // Snap or hop actors to the latest engine state
+  // Place new actors and, when idle, snap them to the opening tiles
   sync(state: GameState, events: GameEvent[]): void {
+    this.ensureActors(state);
+    if (events.length === 0) this.settlePresentation(state);
+  }
+
+  // Create missing hero actors without moving anyone who is already walking
+  ensureActors(state: GameState): void {
     for (const player of state.players) {
       const key = String(player.id);
       const dest = nodeWorld(player.nodeId);
@@ -132,49 +137,65 @@ export class WorldBoard {
       actor.heroId = player.heroId;
       actor.animator.flyCloud = player.flyTurns > 0;
       actor.animator.cloneSplit = player.cloneTurns > 0;
-      const hops = events.filter((event) => event.type === "TILE_HOP" && event.playerId === player.id);
-      if (hops.length > 0) {
-        if (player.id === this.followSeat) {
-          this.hopPreview = hops.map((hop) => hop.nodeId ?? player.nodeId);
-        }
-        let fromId = actor.nodeId;
-        let prevId: string | null = null;
-        if (player.id === this.followSeat) this.walkLeft = hops.length;
-        for (let i = 0; i < hops.length; i++) {
-          const toId = hops[i]!.nodeId ?? player.nodeId;
-          const nextId = hops[i + 1]?.nodeId;
-          const landAt = nodeWorld(toId);
-          actor.animator.hopTo(nodeWorld(fromId), landAt, {
-            prev: prevId ? nodeWorld(prevId) : undefined,
-            next: nextId ? nodeWorld(nextId) : undefined,
-            stepsRemaining: hops.length - i,
-            forkArrival: i === hops.length - 1 && state.phase === "AWAITING_DIRECTION",
-            onLand: () => {
-              soundEngine.play("step_hop");
-              this.fx.dust.push({ x: landAt.x, y: landAt.y, age: 0 });
-              if (player.id === this.followSeat) this.walkLeft = Math.max(0, this.walkLeft - 1);
-            },
-          });
-          prevId = fromId;
-          fromId = toId;
-          const hopDx = nodeWorld(toId).x - nodeWorld(prevId).x;
-          const hopDy = nodeWorld(toId).y - nodeWorld(prevId).y;
-          if (Math.abs(hopDx) > 1.5 || Math.abs(hopDy) > 1.5) {
-            actor.faceDx = hopDx;
-            actor.faceDy = hopDy;
-          }
-        }
-      } else if (events.some((event) => event.type === "WARP_TRAP" && event.playerId === player.id)) {
-        actor.animator.warpTrap(dest);
-      } else if (events.some((event) => event.type === "WARP_HEAVEN" && event.playerId === player.id)) {
-        actor.animator.warpHeaven(dest);
-      } else if (actor.nodeId !== player.nodeId) {
-        actor.animator.teleport(dest);
-      }
-      actor.nodeId = player.nodeId;
       const offset = stackOffset(state, player.id);
       actor.animator.crowd.x = offset.x;
       actor.animator.crowd.y = offset.y;
+    }
+  }
+
+  // Walk one presented tile; the sprite stays on the drawn path until it lands
+  presentWalk(playerId: number, nodeId: string, remaining: number, forkArrival: boolean, nextId?: string): void {
+    const actor = this.actors.get(String(playerId));
+    if (!actor) return;
+    if (actor.animator.isWaitingAtFork) actor.animator.confirmFork();
+    const fromId = actor.nodeId;
+    const landAt = nodeWorld(nodeId);
+    actor.animator.hopTo(nodeWorld(fromId), landAt, {
+      next: nextId ? nodeWorld(nextId) : undefined,
+      stepsRemaining: remaining,
+      forkArrival,
+      onLand: () => {
+        actor.nodeId = nodeId;
+        this.fx.dust.push({ x: landAt.x, y: landAt.y, age: 0 });
+        if (playerId === this.followSeat) this.walkLeft = Math.max(0, remaining - 1);
+      },
+    });
+    const hopDx = landAt.x - nodeWorld(fromId).x;
+    const hopDy = landAt.y - nodeWorld(fromId).y;
+    if (Math.abs(hopDx) > 1.5 || Math.abs(hopDy) > 1.5) {
+      actor.faceDx = hopDx;
+      actor.faceDy = hopDy;
+    }
+    if (playerId === this.followSeat) this.walkLeft = remaining;
+  }
+
+  // Warp or teleport one hero when that event is presented
+  presentWarp(playerId: number, nodeId: string, kind: "trap" | "heaven" | "snap"): void {
+    const actor = this.actors.get(String(playerId));
+    if (!actor) return;
+    const dest = nodeWorld(nodeId);
+    if (kind === "trap") actor.animator.warpTrap(dest);
+    else if (kind === "heaven") actor.animator.warpHeaven(dest);
+    else actor.animator.teleport(dest);
+    actor.nodeId = nodeId;
+  }
+
+  // Show remaining walk tiles above the followed hero
+  setWalkPreview(nodes: string[]): void {
+    this.hopPreview = nodes.slice();
+    this.walkLeft = nodes.length;
+  }
+
+  // After the presenter catches up, park sprites and open a fork wait
+  settlePresentation(state: GameState): void {
+    this.ensureActors(state);
+    for (const player of state.players) {
+      const actor = this.actors.get(String(player.id));
+      if (!actor) continue;
+      if (actor.nodeId !== player.nodeId && !actor.animator.busy) {
+        actor.animator.teleport(nodeWorld(player.nodeId));
+        actor.nodeId = player.nodeId;
+      }
       this.syncRig(actor);
     }
     if (this.monk.nodeId !== state.saodisengNode) {
@@ -183,20 +204,39 @@ export class WorldBoard {
     }
     if (state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
       const actor = this.actors.get(String(state.currentPlayer));
-      actor?.animator.beginForkWait(state.pending.choices.map((id) => nodeWorld(id)));
+      if (actor && !actor.animator.busy) actor.animator.beginForkWait(state.pending.choices.map((id) => nodeWorld(id)));
     } else {
       for (const actor of this.actors.values()) {
         if (actor.animator.isWaitingAtFork) actor.animator.confirmFork();
       }
     }
-    this.ingestEvents(state, events);
+    this.hopPreview = [];
+    this.walkLeft = 0;
+  }
+
+  // Present one engine event onto the board after the walk reaches it
+  presentEvent(state: GameState, event: GameEvent): void {
+    this.ensureActors(state);
+    if (event.type === "TILE_HOP" && event.nodeId) {
+      this.landPopup = nodeById(event.nodeId).name;
+      this.landPopupMs = 900;
+    }
+    if (event.playerId !== undefined && event.nodeId) {
+      if (event.type === "WARP_TRAP" || event.type === "valley_enter") this.presentWarp(event.playerId, event.nodeId, "trap");
+      else if (event.type === "WARP_HEAVEN" || event.type === "heaven_enter") this.presentWarp(event.playerId, event.nodeId, "heaven");
+      else if (event.type === "valley_exit" || event.type === "heaven_bounce" || event.type === "heaven_exit" || (event.type === "item_cast" && event.nodeId)) {
+        this.presentWarp(event.playerId, event.nodeId, "snap");
+      }
+    }
+    this.ingestEvents(state, [event]);
   }
 
   // Turn engine events into pops, coins, and warps
   ingestEvents(state: GameState, events: GameEvent[]): void {
     for (const event of events) {
       const player = event.playerId !== undefined ? state.players[event.playerId] : undefined;
-      const pos = player ? nodeWorld(player.nodeId) : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
+      const drawn = player ? this.actors.get(String(player.id)) : undefined;
+      const pos = drawn ? { x: drawn.rig.x, y: drawn.rig.y } : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
       if (event.amount && (event.type === "SILVER_TRANSFER" || event.type === "pay_toll" || event.type === "collect_gold" || event.type === "pass_start" || event.type === "wine" || event.type === "heaven_reward" || event.type === "valley_fine" || event.type === "buy_land" || event.type === "upgrade_build")) {
         const gain = event.amount > 0;
         this.fx.pops.push({ x: pos.x, y: pos.y - 36, text: (gain ? "+" : "") + event.amount + "两", color: gain ? "#FFE7A0" : "#FF8A7A", age: 0 });
@@ -309,9 +349,7 @@ export class WorldBoard {
     }
     if (this.landPopupMs > 0) this.landPopupMs = Math.max(0, this.landPopupMs - dtMs);
     this.tickFx(dt);
-    const walker = this.actors.get(String(state.currentPlayer));
-    if (!walker?.animator.busy) this.hopPreview = [];
-    if (!this.isAnimating()) this.walkLeft = 0;
+    if (this.walkLeft <= 0 && !this.isAnimating()) this.hopPreview = [];
     this.tickCamera(state, raw, viewW, viewH);
   }
 
@@ -362,11 +400,11 @@ export class WorldBoard {
     clampCamera(this.camera, viewW, viewH);
   }
 
-  // Follow the active hero and clamp the window to the town
+  // Follow the active hero's drawn sprite and clamp the window to the town
   tickCamera(state: GameState, dt: number, viewW: number, viewH: number): void {
     const actor = this.actors.get(String(this.followSeat)) ?? this.actors.get(String(state.currentPlayer));
-    const tx = this.camera.overview ? WORLD_W / 2 : (actor?.rig.x ?? WORLD_W / 2);
-    const ty = this.camera.overview ? WORLD_H / 2 : (actor?.rig.y ?? WORLD_H / 2);
+    const tx = this.camera.overview ? WORLD_W / 2 : (actor?.rig.x ?? this.camera.x);
+    const ty = this.camera.overview ? WORLD_H / 2 : (actor?.rig.y ?? this.camera.y);
     this.camera.tilesAcross = this.tilesAcross;
     this.camera.deadzone = deadzonePx(viewW, viewH);
     this.camera.locked = this.isAnimating();
