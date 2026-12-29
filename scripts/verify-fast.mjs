@@ -644,6 +644,23 @@ for (let i = 0; i < 50; i++) {
     const hit = hitForkArrow(arrows, arrows[0].x, arrows[0].y);
     check(hit === arrows[0].id, "css hit-test picks the clamped arrow at " + node.id);
   }
+  const land = match(13, ["guojing", "huangrong"]);
+  land.players[0].isAI = false;
+  land.currentPlayer = 0;
+  land.players[0].nodeId = "M13";
+  land.players[0].cash = 290;
+  land.phase = "AWAITING_LAND_CHOICE";
+  land.pending = { kind: "buy", nodeId: "M13", price: 432 };
+  const lot = land.properties.find((prop) => prop.nodeId === "M13");
+  if (lot) lot.owner = null;
+  const broke = applyCommand(land, { type: "BUY_OR_UPGRADE", accept: true });
+  check(broke.events.some((event) => event.type === "reject"), "unaffordable buy is rejected");
+  check(broke.state.phase === "AWAITING_LAND_CHOICE" && broke.state.pending?.kind === "buy", "unaffordable buy leaves the land decision open");
+  check(broke.state.players[0].cash === 290, "unaffordable buy keeps the purse");
+  check(broke.state.properties.find((prop) => prop.nodeId === "M13")?.owner == null, "unaffordable buy leaves the lot empty");
+  const skipped = applyCommand(land, { type: "BUY_OR_UPGRADE", accept: false });
+  check(!skipped.events.some((event) => event.type === "reject"), "放弃 is accepted");
+  check(skipped.state.phase !== "AWAITING_LAND_CHOICE" && skipped.state.pending?.kind !== "buy", "放弃 always resolves the pending land decision");
 }
 
 const ms = performance.now() - t0;

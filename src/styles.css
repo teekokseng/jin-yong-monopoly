@@ -345,14 +345,14 @@ button { cursor: pointer; }
   background: transparent;
   transform: translate(-50%, -50%);
   animation: forkpulse 0.7s ease-in-out infinite;
-  z-index: 9;
+  z-index: 21;
 }
 .fork-arrow-btn img { width: 100%; height: 100%; display: block; pointer-events: none; }
 @keyframes forkpulse { 50% { transform: translate(-50%, -50%) scale(1.16); } }
 .dice-callout, .rent-toast, .action-card {
   position: fixed;
   left: 50%;
-  z-index: 8;
+  z-index: 30;
   transform: translateX(-50%);
   background: rgba(255, 248, 230, 0.96);
   border: 3px solid #7a4a22;
@@ -935,6 +935,18 @@ button { cursor: pointer; }
   background: #2b1e17;
   color: #fff4d2;
   border: 3px solid #7a4a22;
+}
+.sheet-btn.is-short, .shop-card.is-short {
+  opacity: 0.62;
+  filter: grayscale(0.45);
+  background: #cfc6b8;
+  color: #5c534a;
+  border-color: #8a8074;
+}
+.short-shake { animation: shortshake 0.28s ease; }
+@keyframes shortshake {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
 }
 .shop-card {
   width: min(148px, 42vw);

@@ -4,7 +4,7 @@ import { wuxiaAudio } from "../audio/wuxiaAudioV4.ts";
 import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
 import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
-import { computeToll, propertyAt } from "../engine/characters.ts";
+import { computeToll, propertyAt, upgradeCost } from "../engine/characters.ts";
 import { nodeWorld } from "../world/tilemap.ts";
 import { applyCommand, chooseAiCommand, createGame, hopDistance, startMatch } from "../engine/index.ts";
 import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
@@ -145,6 +145,8 @@ function GameScreen({
   const [busy, setBusy] = useState(false);
   const [holding, setHolding] = useState(false);
   const [toast, setToast] = useState("");
+  const [shortShake, setShortShake] = useState("");
+  const shortToastTimer = useRef(0);
   const [overview, setOverview] = useState(false);
   const [shownSeat, setShownSeat] = useState(0);
   const pendingSync = useRef<{ state: GameState; events: GameEvent[] } | null>(null);
@@ -433,6 +435,15 @@ function GameScreen({
     dispatch({ type: "ROLL_DICE", cheatSteps: steps });
   }
 
+  // Shake the dead buy control and show a 1.3s shortfall toast
+  function refuseShortfall(shortfall: number, shakeKey: string) {
+    setShortShake(shakeKey);
+    setToast("银两不足 · 差" + shortfall + "两");
+    window.clearTimeout(shortToastTimer.current);
+    window.setTimeout(() => setShortShake(""), 280);
+    shortToastTimer.current = window.setTimeout(() => setToast(""), 1300);
+  }
+
   // Use a bag item, asking for a target when needed
   function useBagItem(itemId: ItemId) {
     const def = itemById(itemId);
@@ -574,14 +585,27 @@ function GameScreen({
         <p>点一件道具买下，或继续赶路。</p>
         <div className="sheet-cards">
           {state.pending?.kind === "shop"
-            ? state.pending.offers.map((itemId) => (
-                <button key={itemId} type="button" className="shop-card" onClick={() => dispatch({ type: "PASS_SHOP", action: "BUY", itemId })}>
-                  <ItemGlyph id={itemId} />
-                  <b>{itemById(itemId).name}</b>
-                  <span>{itemById(itemId).price}两</span>
-                  <small>{itemById(itemId).text}</small>
-                </button>
-              ))
+            ? state.pending.offers.map((itemId) => {
+                const buyer = state.players[state.currentPlayer]!;
+                const price = shopAskPrice(buyer, itemId);
+                const shortfall = Math.max(0, price - buyer.cash);
+                return (
+                  <button
+                    key={itemId}
+                    type="button"
+                    className={"shop-card" + (shortfall > 0 ? " is-short" : "") + (shortShake === itemId ? " short-shake" : "")}
+                    onClick={() => {
+                      if (shortfall > 0) refuseShortfall(shortfall, itemId);
+                      else dispatch({ type: "PASS_SHOP", action: "BUY", itemId });
+                    }}
+                  >
+                    <ItemGlyph id={itemId} />
+                    <b>{itemById(itemId).name}</b>
+                    <span>{shortfall > 0 ? "银两不足 · 差" + shortfall + "两" : price + "两"}</span>
+                    <small>{itemById(itemId).text}</small>
+                  </button>
+                );
+              })
             : null}
         </div>
         <div className="sheet-actions">
@@ -596,29 +620,42 @@ function GameScreen({
         title={nodeById(state.pending && (state.pending.kind === "buy" || state.pending.kind === "upgrade") ? state.pending.nodeId : "M0").name}
         open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}
       >
-        {state.pending?.kind === "buy" ? (
-          <p>地价 {state.pending.price} 两 · 空地过路费约 {Math.round((nodeById(state.pending.nodeId).basePrice ?? 0) * 0.2)} 两</p>
-        ) : (
-          <p>
-            升级 {state.pending?.kind === "upgrade" ? state.pending.cost : 0} 两 · 升级后过路费{" "}
-            {nextRent(state, state.pending?.kind === "upgrade" ? state.pending.nodeId : "M0", state.pending?.kind === "upgrade" ? state.pending.nextLevel : 1)} 两
-          </p>
-        )}
-        <div className="sheet-actions">
-          <SheetButton kind="ink" onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
-            {state.pending?.kind === "buy" ? "放弃" : "暂不升级"}
-          </SheetButton>
-          <SheetButton
-            kind="lacquer"
-            onClick={() => {
-              setStamp(true);
-              window.setTimeout(() => setStamp(false), 400);
-              dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: state.pending && state.pending.kind === "upgrade" && state.pending.maxLevels >= 2 ? 2 : 1 });
-            }}
-          >
-            {state.pending?.kind === "buy" ? "买下" : "升级地产"}
-          </SheetButton>
-        </div>
+        {(() => {
+          const buyer = state.players[state.currentPlayer]!;
+          const offer = landOffer(state, buyer);
+          return (
+            <>
+              {state.pending?.kind === "buy" ? (
+                <p>地价 {state.pending.price} 两 · 空地过路费约 {Math.round((nodeById(state.pending.nodeId).basePrice ?? 0) * 0.2)} 两</p>
+              ) : (
+                <p>
+                  升级 {offer.cost} 两 · 升级后过路费{" "}
+                  {nextRent(state, state.pending?.kind === "upgrade" ? state.pending.nodeId : "M0", state.pending?.kind === "upgrade" ? state.pending.nextLevel : 1)} 两
+                </p>
+              )}
+              <div className="sheet-actions">
+                <SheetButton kind={offer.shortfall > 0 ? "lacquer" : "ink"} onClick={() => dispatch({ type: "BUY_OR_UPGRADE", accept: false })}>
+                  {state.pending?.kind === "buy" ? "放弃" : "暂不升级"}
+                </SheetButton>
+                <SheetButton
+                  kind={offer.shortfall > 0 ? "parchment" : "lacquer"}
+                  className={(offer.shortfall > 0 ? "is-short" : "") + (shortShake === "land" ? " short-shake" : "")}
+                  onClick={() => {
+                    if (offer.shortfall > 0) {
+                      refuseShortfall(offer.shortfall, "land");
+                      return;
+                    }
+                    setStamp(true);
+                    window.setTimeout(() => setStamp(false), 400);
+                    dispatch({ type: "BUY_OR_UPGRADE", accept: true, levels: offer.levels });
+                  }}
+                >
+                  {offer.shortfall > 0 ? "银两不足 · 差" + offer.shortfall + "两" : state.pending?.kind === "buy" ? "买下" : "升级地产"}
+                </SheetButton>
+              </div>
+            </>
+          );
+        })()}
       </ScrollSheet>
 
       {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady && state.pending?.kind === "direction" ? (
@@ -629,7 +666,7 @@ function GameScreen({
             state={state}
             onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
           />
-          <ScrollSheet title="请选择前进方向" open>
+          <ScrollSheet title="请选择前进方向" open scrim={false}>
             <div className="sheet-actions">
               {state.pending.choices.map((nodeId) => (
                 <SheetButton key={nodeId} kind="lacquer" onClick={() => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: nodeId })}>
@@ -1006,6 +1043,31 @@ function sameSpots(
       Math.abs(spot.originY - other.originY) < 0.5
     );
   });
+}
+
+// Shop price after 黄蓉's discount
+function shopAskPrice(player: PlayerState, itemId: ItemId): number {
+  const raw = itemById(itemId).price;
+  return Math.round(player.heroId === "huangrong" ? raw * 0.75 : raw);
+}
+
+// Cash needed for the buy or upgrade currently on the sheet
+function landOffer(state: GameState, player: PlayerState): { cost: number; levels: 1 | 2; shortfall: number } {
+  if (state.pending?.kind === "buy") {
+    return { cost: state.pending.price, levels: 1, shortfall: Math.max(0, state.pending.price - player.cash) };
+  }
+  if (state.pending?.kind === "upgrade") {
+    const prop = propertyAt(state, state.pending.nodeId);
+    const one = state.pending.cost;
+    const two =
+      state.pending.maxLevels >= 2 && prop
+        ? one + upgradeCost(player, nodeById(prop.nodeId).basePrice ?? 0, prop.level + 2)
+        : one;
+    const levels: 1 | 2 = state.pending.maxLevels >= 2 && player.cash >= two ? 2 : 1;
+    const cost = levels === 2 ? two : one;
+    return { cost, levels, shortfall: Math.max(0, cost - player.cash) };
+  }
+  return { cost: 0, levels: 1, shortfall: 0 };
 }
 
 // Rent a rival would pay after this lot reaches the offered level
