@@ -24,6 +24,8 @@ import { DEFAULT_AUDIO, readAudioSettings, writeAudioSettings } from "../src/ui/
 import { existsSync } from "node:fs";
 import { audioExtFromCanPlay, fallbackAudioExt } from "../src/audio/audioFormat.ts";
 import { clampForkArrow } from "../src/ui/forkClamp.ts";
+import { getForkArrows, hitForkArrow } from "../src/ui/forkArrows.ts";
+import { hudInsetsFromRects } from "../src/ui/hudAvoid.ts";
 import { normalizeCheat } from "../src/engine/index.ts";
 
 const t0 = performance.now();
@@ -603,6 +605,45 @@ for (let i = 0; i < 50; i++) {
   check(clamped.moved === true, "clamped fork draws a leader");
   const inside = clampForkArrow(200, 400, { left: 0, top: 40, right: 430, bottom: 932 }, 40, 32);
   check(inside.moved === false && inside.x === 200 && inside.y === 400, "on-tile fork stays put");
+  const avoided = clampForkArrow(200, 860, { left: 0, top: 40, right: 430, bottom: 932 }, 40, 32, [
+    { left: 0, top: 800, right: 430, bottom: 932 },
+  ]);
+  check(avoided.y <= 764, "fork arrow stays above the floating dock");
+  const camera = { x: 640, y: 360, scale: 1.15 };
+  const viewport = {
+    width: 932,
+    height: 390,
+    canvasLeft: 0,
+    canvasTop: 40,
+    bounds: { left: 0, top: 40, right: 932, bottom: 430 },
+    avoid: [
+      { left: 12, top: 52, right: 96, bottom: 320 },
+      { left: 780, top: 292, right: 920, bottom: 418 },
+    ],
+  };
+  const insets = hudInsetsFromRects(
+    { left: 0, top: 40, right: 932, bottom: 430 },
+    viewport.avoid,
+  );
+  check(insets.left >= 80 && insets.right >= 12 && insets.bottom >= 12, "camera insets cover floating controls");
+  const locate = (id) => {
+    const node = nodeById(id);
+    return { x: node.x * 12.8, y: node.y * 7.2 };
+  };
+  for (const node of MAP_V2) {
+    if (node.neighbors.length < 3) continue;
+    const fork = match(11, ["guojing", "huangrong"]);
+    fork.players[0].isAI = false;
+    fork.currentPlayer = 0;
+    fork.players[0].nodeId = node.id;
+    fork.phase = "AWAITING_DIRECTION";
+    fork.pending = { kind: "direction", choices: node.neighbors.slice() };
+    const arrows = getForkArrows(fork, camera, viewport, locate);
+    check(arrows.length === fork.pending.choices.length, "fork arrows match choices at " + node.id);
+    check(arrows.every((arrow) => arrow.rect.right - arrow.rect.left >= 56 && arrow.rect.bottom - arrow.rect.top >= 56), "fork tap area at " + node.id);
+    const hit = hitForkArrow(arrows, arrows[0].x, arrows[0].y);
+    check(hit === arrows[0].id, "css hit-test picks the clamped arrow at " + node.id);
+  }
 }
 
 const ms = performance.now() - t0;

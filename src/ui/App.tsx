@@ -6,11 +6,11 @@ import { itemById } from "../data/items.ts";
 import { BUILDING_NAMES, nodeById } from "../data/mapV2.ts";
 import { computeToll, propertyAt } from "../engine/characters.ts";
 import { nodeWorld } from "../world/tilemap.ts";
-import { applyCommand, chooseAiCommand, createGame, startMatch } from "../engine/index.ts";
+import { applyCommand, chooseAiCommand, createGame, hopDistance, startMatch } from "../engine/index.ts";
 import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
 import type { LayoutMode } from "./layoutMode.ts";
 import { playArcade } from "../minigames/arcade.ts";
-import { chestClosedUrl, chestOpenUrl, portraitUrl, preloadAssets, preloadSecondaryAssets } from "../renderer/assetLoader.ts";
+import { chestClosedUrl, chestOpenUrl, portraitUrl, preloadAssets, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets } from "../renderer/assetLoader.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
 import { ItemGlyph, Portrait } from "./portraits.tsx";
@@ -19,7 +19,7 @@ import { TitleScreen } from "./TitleScreen.tsx";
 import { AudioMenu } from "./AudioMenu.tsx";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 import { useLayoutMode } from "./useLayoutMode.ts";
-import { clampForkArrow } from "./forkClamp.ts";
+import { getForkArrows, hitForkArrow, readForkViewport, readHudAvoidRects } from "./forkArrows.ts";
 import { loadUiKit } from "./kitLoader.ts";
 
 const UNLOCK_KEY = "jy_dongfang_unlocked";
@@ -296,6 +296,7 @@ function GameScreen({
       }
     };
     fitBuffer();
+    void preloadMiniLqip();
     const observer = typeof ResizeObserver !== "undefined" && wrap ? new ResizeObserver(() => fitBuffer()) : null;
     observer?.observe(wrap!);
     window.addEventListener("resize", fitBuffer);
@@ -309,6 +310,8 @@ function GameScreen({
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const ctx = canvas.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const box = canvas.getBoundingClientRect();
+      board.setHudAvoid(readHudAvoidRects(), { left: box.left, top: box.top, right: box.right, bottom: box.bottom });
       board.tick(stateRef.current, dt, viewW, viewH);
       board.draw(ctx, stateRef.current, viewW, viewH);
       raf = requestAnimationFrame(loop);
@@ -369,6 +372,13 @@ function GameScreen({
     }, Math.round(600 / speed));
     return () => window.clearTimeout(timer);
   }, [state, speed, presenting]);
+
+  useEffect(() => {
+    const nearMini = state.players.some(
+      (seat) => seat.alive && (hopDistance(seat.nodeId, "M9") <= 12 || hopDistance(seat.nodeId, "M22") <= 12),
+    );
+    if (nearMini || state.phase === "AWAITING_MINIGAME" || demo === "mini") void preloadMiniStage();
+  }, [state.turnSerial, state.phase, state.players, demo]);
 
   useEffect(() => {
     const demoMini = demo === "mini";
@@ -450,10 +460,6 @@ function GameScreen({
           boardRef.current.setPeeking(true);
         }}
         onPointerMove={(event) => {
-          const canvas = canvasRef.current!;
-          const rect = canvas.getBoundingClientRect();
-          const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
-          boardRef.current.forkHover = boardRef.current.hitArrow(state, world.x, world.y);
           if (!pointers.current.has(event.pointerId)) return;
           pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
           if (boardRef.current.isAnimating()) return;
@@ -480,7 +486,8 @@ function GameScreen({
           const canvas = canvasRef.current!;
           const rect = canvas.getBoundingClientRect();
           const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
-          const arrow = boardRef.current.hitArrow(state, world.x, world.y);
+          const arrows = getForkArrows(state, boardRef.current.camera, readForkViewport(canvas, readSafeInsets()), nodeWorld);
+          const arrow = hitForkArrow(arrows, event.clientX, event.clientY);
           if (arrow && humanTurn && actionReady) {
             dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: arrow });
             return;
@@ -619,8 +626,7 @@ function GameScreen({
           <ForkArrowButtons
             board={boardRef.current}
             canvas={canvasRef.current}
-            fromId={state.players[state.currentPlayer]!.nodeId}
-            choices={state.pending.choices}
+            state={state}
             onPick={(nextNodeId) => dispatch({ type: "CHOOSE_DIRECTION", nextNodeId })}
           />
           <ScrollSheet title="请选择前进方向" open>
@@ -900,52 +906,40 @@ function outcomeToast(state: GameState, events: GameEvent[]): string {
 function ForkArrowButtons({
   board,
   canvas,
-  fromId,
-  choices,
+  state,
   onPick,
 }: {
   board: WorldBoard;
   canvas: HTMLCanvasElement | null;
-  fromId: string;
-  choices: string[];
+  state: GameState;
   onPick: (nextNodeId: string) => void;
 }) {
   const [spots, setSpots] = useState<
     { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[]
   >([]);
+  const choiceKey = state.pending?.kind === "direction" ? state.pending.choices.join(",") : "";
   useEffect(() => {
     let raf = 0;
     const tick = () => {
       if (canvas) {
-        const rect = canvas.getBoundingClientRect();
-        const from = nodeWorld(fromId);
-        const insets = readSafeInsets();
-        const strip = document.querySelector(".score-strip")?.getBoundingClientRect();
-        const bounds = {
-          left: insets.left,
-          top: Math.max(insets.top, strip ? strip.bottom : insets.top),
-          right: window.innerWidth - insets.right,
-          bottom: window.innerHeight - insets.bottom,
-        };
-        const next = choices.map((id) => {
-          const to = nodeWorld(id);
-          const dx = to.x - from.x;
-          const dy = to.y - from.y;
-          const len = Math.hypot(dx, dy) || 1;
-          const screen = board.worldToScreen(from.x + (dx / len) * 58, from.y + (dy / len) * 58, rect.width, rect.height);
-          const originX = rect.left + screen.x;
-          const originY = rect.top + screen.y;
-          const clamped = clampForkArrow(originX, originY, bounds, 40, 32);
-          const dir = Math.abs(dx) > Math.abs(dy) ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "down" : "up";
-          return { id, x: clamped.x, y: clamped.y, originX, originY, moved: clamped.moved, dir };
-        });
+        const next = getForkArrows(state, board.camera, readForkViewport(canvas, readSafeInsets()), nodeWorld).map((arrow) => ({
+          id: arrow.id,
+          x: arrow.x,
+          y: arrow.y,
+          originX: arrow.originX,
+          originY: arrow.originY,
+          moved: arrow.moved,
+          dir: arrow.dir,
+        }));
         setSpots((prev) => (sameSpots(prev, next) ? prev : next));
+      } else {
+        setSpots([]);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [board, canvas, fromId, choices]);
+  }, [board, canvas, state, choiceKey]);
 
   return (
     <>

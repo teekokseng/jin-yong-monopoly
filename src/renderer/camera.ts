@@ -1,5 +1,9 @@
 import { MAP_ZOOM, WORLD_H, WORLD_W, clamp } from "../world/tilemap.ts";
 import { TILE_SPAN } from "../ui/layoutMode.ts";
+import { hudInsetsFromRects, type HudAvoidRect } from "../ui/hudAvoid.ts";
+
+export type { HudAvoidRect, HudInsets } from "../ui/hudAvoid.ts";
+export { hudInsetsFromRects } from "../ui/hudAvoid.ts";
 
 export interface FollowCamera {
   x: number;
@@ -141,6 +145,28 @@ export function clampCamera(camera: FollowCamera, viewW: number, viewH: number):
   const maxY = Math.max(WORLD_H - halfH, WORLD_H / 2);
   camera.x = clamp(camera.x, minX, maxX);
   camera.y = clamp(camera.y, minY, maxY);
+}
+
+// Shift follow so the hero sits in the clear area beside floating controls
+export function applyHudAvoid(
+  camera: FollowCamera,
+  focusX: number,
+  focusY: number,
+  viewW: number,
+  viewH: number,
+  canvas: HudAvoidRect,
+  avoid: HudAvoidRect[],
+): void {
+  if (camera.overview || avoid.length === 0) {
+    clampCamera(camera, viewW, viewH);
+    return;
+  }
+  const insets = hudInsetsFromRects(canvas, avoid);
+  const shiftX = (insets.left - insets.right) / 2;
+  const shiftY = (insets.top - insets.bottom) / 2;
+  camera.x = focusX + camera.dragX - shiftX / Math.max(0.4, camera.scale);
+  camera.y = focusY + camera.dragY - shiftY / Math.max(0.4, camera.scale);
+  clampCamera(camera, viewW, viewH);
 }
 
 // Top-left of the camera window in world pixels

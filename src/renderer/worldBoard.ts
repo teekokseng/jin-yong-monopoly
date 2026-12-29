@@ -1,11 +1,9 @@
 import { MAP_V2, nodeById } from "../data/mapV2.ts";
 import type { Expression, GameEvent, GameState, HeroId } from "../engine/types.ts";
 import { soundEngine } from "../audio/soundEngine.ts";
-import { inlineForkUrl } from "../inlineAssets.ts";
 import { WORLD_H, WORLD_W, isInnerStreet, nodeWorld, ownerFlagUrl, plotAnchorWorld, roofColor, xiangyangMapUrl } from "../world/tilemap.ts";
 import {
   dustStripUrl,
-  forkArrowUrl,
   getImage,
   getItemIcon,
   getSaodiseng,
@@ -20,7 +18,7 @@ import {
   type HeroId as AnimHeroId,
 } from "./animation-runtime-v2.ts";
 import { deadzonePx } from "../ui/layoutMode.ts";
-import { cartoonScale, clampCamera, makeFollowCamera, panCamera, pinchCamera, tickFollowCamera, type FollowCamera } from "./camera.ts";
+import { cartoonScale, clampCamera, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickFollowCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
 import { drawHero4DirSprite, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
 import { clampDt, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
@@ -72,7 +70,6 @@ export class WorldBoard {
   time = 0;
   speed: GameSpeed = 1;
   air = new TownAtmosphere();
-  forkHover: string | null = null;
   assets = new AnimationAssets("/assets/");
   coins = new YuanbaoShowerSystem(this.assets);
   heroPose = new Map<number, GuojingPose>();
@@ -86,6 +83,8 @@ export class WorldBoard {
   showTurnMark = false;
   tilesAcross = 0;
   fps = 60;
+  hudAvoid: HudAvoidRect[] = [];
+  canvasRect: HudAvoidRect = { left: 0, top: 0, right: 1, bottom: 1 };
 
   constructor() {
     const monkPos = nodeWorld("M18");
@@ -371,7 +370,11 @@ export class WorldBoard {
     this.camera.tilesAcross = this.tilesAcross;
     this.camera.deadzone = deadzonePx(viewW, viewH);
     this.camera.locked = this.isAnimating();
-    tickFollowCamera(this.camera, tx, ty, viewW, viewH, dt);
+    const insets = this.camera.overview ? { left: 0, top: 0, right: 0, bottom: 0 } : hudInsetsFromRects(this.canvasRect, this.hudAvoid);
+    const scale = Math.max(0.4, this.camera.scale);
+    const followX = tx - (insets.left - insets.right) / 2 / scale;
+    const followY = ty - (insets.top - insets.bottom) / 2 / scale;
+    tickFollowCamera(this.camera, followX, followY, viewW, viewH, dt);
     this.camera.zoom = this.camera.scale;
   }
 
@@ -409,7 +412,6 @@ export class WorldBoard {
       this.air.drawLanterns(ctx, this.time);
     }
     this.drawRoadItems(ctx, state);
-    this.drawForkArrows(ctx, state);
     this.drawSortedCast(ctx, state);
     if (this.fps >= 45) this.air.drawPetals(ctx);
     this.drawGuojingBubble(ctx, state);
@@ -596,29 +598,6 @@ export class WorldBoard {
       const coin = getImage(yuanbaoStripUrl());
       const frame = Math.floor(this.time * 10) % 8;
       if (coin) ctx.drawImage(coin, frame * 64, 0, 64, 64, pos.x - 14, pos.y - 28, 28, 28);
-    }
-  }
-
-  // Glowing wooden arrows at a waiting fork
-  drawForkArrows(ctx: CanvasRenderingContext2D, state: GameState): void {
-    if (state.phase !== "AWAITING_DIRECTION" || state.pending?.kind !== "direction") return;
-    if (state.players[state.currentPlayer]!.isAI) return;
-    const from = nodeWorld(state.players[state.currentPlayer]!.nodeId);
-    for (const next of state.pending.choices) {
-      const to = nodeWorld(next);
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const pulse = 1 + 0.16 * Math.sin(this.time * 7);
-      const x = from.x + (dx / len) * 58;
-      const y = from.y + (dy / len) * 58;
-      const dir = Math.abs(dx) > Math.abs(dy) ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "down" : "up";
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(pulse, pulse);
-      const arrow = getImage(inlineForkUrl(dir)) ?? getImage(forkArrowUrl(this.forkHover === next));
-      if (arrow) ctx.drawImage(arrow, -28, -28, 56, 56);
-      ctx.restore();
     }
   }
 
@@ -831,21 +810,10 @@ export class WorldBoard {
     return best;
   }
 
-  // Hit-test a fork arrow in world space
-  hitArrow(state: GameState, worldX: number, worldY: number): string | null {
-    if (state.phase !== "AWAITING_DIRECTION" || state.pending?.kind !== "direction") return null;
-    if (state.players[state.currentPlayer]!.isAI) return null;
-    const from = nodeWorld(state.players[state.currentPlayer]!.nodeId);
-    for (const next of state.pending.choices) {
-      const to = nodeWorld(next);
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const x = from.x + (dx / len) * 58;
-      const y = from.y + (dy / len) * 58;
-      if (Math.hypot(worldX - x, worldY - y) < 36) return next;
-    }
-    return null;
+  // Remember the floating HUD rectangles the camera should keep clear
+  setHudAvoid(avoid: HudAvoidRect[], canvasRect: HudAvoidRect): void {
+    this.hudAvoid = avoid;
+    this.canvasRect = canvasRect;
   }
 
   // Project a world point onto the current camera view

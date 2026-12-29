@@ -1,4 +1,4 @@
-import { getStandee, getImage, miniStageUrl } from "../renderer/assetLoader.ts";
+import { getStandee, getImage, miniStageLqipUrl, miniStageUrl } from "../renderer/assetLoader.ts";
 import { clampDt, makeMotion, tickFacing, type SpriteMotionState } from "../renderer/motionRig.ts";
 import { wuxiaFont } from "../renderer/wuxiaFont.ts";
 import type { GameState, MiniGameId } from "../engine/types.ts";
@@ -130,9 +130,15 @@ export function playArcade(
     const h = canvas.height;
     ctx.setTransform(w / 1600, 0, 0, h / 900, 0, 0);
     const stage = getImage(miniStageUrl());
+    const lqip = getImage(miniStageLqipUrl());
     if (stage) ctx.drawImage(stage, 0, 0, 1600, 900);
-    else {
-      ctx.fillStyle = "#c9842a";
+    else if (lqip) {
+      ctx.save();
+      ctx.filter = "blur(18px)";
+      ctx.drawImage(lqip, -24, -24, 1648, 948);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#1a120c";
       ctx.fillRect(0, 0, 1600, 900);
     }
 

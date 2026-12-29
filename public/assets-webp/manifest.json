@@ -709,6 +709,20 @@
       "w": 1280,
       "h": 720,
       "bytes": 416960
+    },
+    "ui/minigame-stage-portrait.webp": {
+      "path": "ui/minigame-stage-portrait.webp",
+      "width": 540,
+      "height": 960,
+      "mode": "RGB",
+      "bytes": 46716
+    },
+    "ui/minigame-stage-lqip.webp": {
+      "path": "ui/minigame-stage-lqip.webp",
+      "width": 32,
+      "height": 18,
+      "mode": "RGB",
+      "bytes": 282
     }
   },
   "categories": {
@@ -1604,5 +1618,10 @@
       "p3": "ui/signifiers/owner-flag-p3.webp",
       "p4": "ui/signifiers/owner-flag-p4.webp"
     }
+  },
+  "minigameStage": {
+    "landscape": "ui/minigame-stage.webp",
+    "portrait": "ui/minigame-stage-portrait.webp",
+    "lqip": "ui/minigame-stage-lqip.webp"
   }
 }

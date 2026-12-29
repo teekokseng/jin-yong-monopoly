@@ -87,6 +87,7 @@ export function ClassicHud({
   onOpenScoreboard: () => void;
 }) {
   const phone = layout === "phone-portrait" || layout === "phone-landscape";
+  const landscape = layout === "phone-landscape";
   const compact = layout !== "desktop";
   const leftSeats = state.players.slice(0, Math.ceil(state.players.length / 2));
   const rightSeats = state.players.slice(Math.ceil(state.players.length / 2));
@@ -159,43 +160,45 @@ export function ClassicHud({
         </div>
       ) : null}
 
-      <div className="classic-left">
-        <button
-          type="button"
-          className={"dice-roll-btn" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
-          onClick={() => canRoll && onRoll()}
-          disabled={!canRoll}
-        >
-          <img src={diceCupUrl()} alt="" />
-          <span>掷骰子</span>
-        </button>
-        <button type="button" className="item-btn" onClick={onToggleBag}>
-          道具
-        </button>
-        {compact ? (
-          <button type="button" className="item-btn" onClick={onOverview}>
-            {overview ? "跟随" : "全景"}
+      <div className="classic-dock">
+        <div className="classic-left">
+          <button
+            type="button"
+            className={"dice-roll-btn" + (canRoll ? " pulse" : "") + (rolling ? " shake" : "")}
+            onClick={() => canRoll && onRoll()}
+            disabled={!canRoll}
+          >
+            <img src={diceCupUrl()} alt="" />
+            <span>{landscape ? "掷骰" : "掷骰子"}</span>
           </button>
-        ) : null}
-        {compact ? (
-          <button type="button" className="item-btn gear-btn" onClick={onOpenMenu} aria-label="设置">
-            ⚙
+          <button type="button" className="item-btn" onClick={onToggleBag}>
+            道具
           </button>
-        ) : null}
-      </div>
-
-      <div className="classic-right">
-        <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
-          <HeroMedallion heroId={player.heroId} seatId={player.id} />
-        </button>
-        <div className="hero-nameplate">{player.name}</div>
-        <div className="cash-bar">
-          <span>现银 {silverOf(player).toLocaleString("zh-CN")}两</span>
-          <span>钱庄 {player.bank.toLocaleString("zh-CN")}两</span>
+          {compact ? (
+            <button type="button" className="item-btn" onClick={onOverview}>
+              {overview ? "跟随" : "全景"}
+            </button>
+          ) : null}
+          {compact ? (
+            <button type="button" className="item-btn gear-btn" onClick={onOpenMenu} aria-label="设置">
+              ⚙
+            </button>
+          ) : null}
         </div>
-        {dicePick ? <div className="dice-hint">点一个步数</div> : null}
-        {humanTurn ? null : <div className="dice-hint">电脑回合</div>}
-        {compact && !phone ? <div className="speed-read">速度 {speed === 1 ? "常速" : speed === 2 ? "加快" : "飞快"}</div> : null}
+
+        <div className="classic-right">
+          <button type="button" className="hero-medallion" onClick={() => onOpenProfile(player.id)} aria-label={player.name + "的侠客谱"}>
+            <HeroMedallion heroId={player.heroId} seatId={player.id} />
+          </button>
+          <div className="hero-nameplate">{player.name}</div>
+          <div className="cash-bar">
+            <span>现银 {silverOf(player).toLocaleString("zh-CN")}两</span>
+            <span>钱庄 {player.bank.toLocaleString("zh-CN")}两</span>
+          </div>
+          {dicePick ? <div className="dice-hint">点一个步数</div> : null}
+          {humanTurn ? null : <div className="dice-hint">电脑回合</div>}
+          {compact && !phone ? <div className="speed-read">速度 {speed === 1 ? "常速" : speed === 2 ? "加快" : "飞快"}</div> : null}
+        </div>
       </div>
     </>
   );

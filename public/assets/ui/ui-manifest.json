@@ -338,6 +338,30 @@
         "w": 160,
         "h": 90
       }
+    },
+    "minigame_stage_portrait": {
+      "path": "assets/ui/minigame-stage-portrait.webp",
+      "size": [
+        540,
+        960
+      ],
+      "bytes": 46716,
+      "kb": 45.6,
+      "alpha": false,
+      "usage": "Portrait crop of the 4P mini-game wooden stage.",
+      "opaque": true
+    },
+    "minigame_stage_lqip": {
+      "path": "assets/ui/minigame-stage-lqip.webp",
+      "size": [
+        32,
+        18
+      ],
+      "bytes": 282,
+      "kb": 0.3,
+      "alpha": false,
+      "usage": "Blurred placeholder shown while the mini-game stage loads.",
+      "opaque": true
     }
   },
   "items": {

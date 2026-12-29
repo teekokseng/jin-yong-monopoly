@@ -252,7 +252,25 @@ export function chestOpenUrl(): string {
   return "/assets/ui/chest-open.webp";
 }
 export function miniStageUrl(): string {
+  if (typeof window !== "undefined" && window.innerHeight > window.innerWidth) {
+    return "/assets/ui/minigame-stage-portrait.webp";
+  }
   return "/assets/ui/minigame-stage.webp";
+}
+
+// Tiny blurred stand-in shown while the full mini-game stage loads
+export function miniStageLqipUrl(): string {
+  return "/assets/ui/minigame-stage-lqip.webp";
+}
+
+// Decode the 282-byte stage placeholder as soon as a match opens
+export function preloadMiniLqip(): Promise<void> {
+  return loadOne(miniStageLqipUrl());
+}
+
+// Start the full portrait or landscape stage on the turn before a mini-game
+export function preloadMiniStage(): Promise<void> {
+  return Promise.all([loadOne(miniStageLqipUrl()), loadOne(miniStageUrl())]).then(() => undefined);
 }
 export function badgeUrl(name: "ingot" | "safe" | "deed" | "bomb" | "tiyunzong" | "douzhuan" | "sleep" | "clone"): string {
   return "/assets/ui/badges/" + name + ".webp";
