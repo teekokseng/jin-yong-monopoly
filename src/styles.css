@@ -2044,6 +2044,13 @@ button { cursor: pointer; }
   .setup-sheet .seat-setup-row,
   .setup-sheet .seat-setup .player-chip { min-height: 48px; }
   .setup-sheet .seat-setup-row.on { padding: 0; }
+  .shop-item-block .item-full,
+  .bag-item-block .item-full {
+    max-height: var(--sheet-body-h, 100%);
+    min-height: 0;
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
 }
 
 .bag-rows { display: grid; gap: 8px; }

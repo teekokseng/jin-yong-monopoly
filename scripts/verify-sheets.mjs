@@ -118,9 +118,16 @@ try {
     });
   }
   async function open(url) {
-    await client.send("Page.navigate", { url });
-    await waitFor(`document.readyState === "complete"`);
-    await waitFor(`!!document.querySelector(".start-game, .game-stage")`);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await client.send("Page.navigate", { url });
+      try {
+        await waitFor(`document.readyState === "complete"`);
+        await waitFor(`!!document.querySelector(".start-game, .game-stage")`);
+        return;
+      } catch (error) {
+        if (attempt === 2) throw error;
+      }
+    }
   }
   async function assertType(name, view) {
     const report = await evalExpr(`(() => {
@@ -265,6 +272,77 @@ try {
     await delay(80);
     await evalExpr(`document.querySelector(".cheat-scroll .seal-btn")?.click()`);
     await delay(200);
+  }
+
+  // Submit one debug cheat from the in-game scroll
+  async function cheat(code) {
+    await evalExpr(`(() => {
+      const input = document.querySelector(".cheat-scroll input");
+      if (!input) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      setter.call(input, ${JSON.stringify(code)});
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector(".cheat-scroll .seal-btn")?.click();
+      return true;
+    })()`);
+    await delay(200);
+  }
+  // Expanded shop or bag text stays inside the viewport
+  async function assertExpandedItem(where, view) {
+    const report = await evalExpr(`(() => {
+      const full = document.querySelector(".shop-item-block .item-full, .bag-item-block .item-full");
+      const body = full?.closest(".sheet-body");
+      if (!full || !body) return { ok: false, reason: "missing expanded description" };
+      full.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const box = full.getBoundingClientRect();
+      const bodyBox = body.getBoundingClientRect();
+      const style = getComputedStyle(full);
+      const landscape = window.innerWidth > window.innerHeight && window.innerHeight <= 500;
+      const capped = !landscape || (box.height <= bodyBox.height + 1 && (style.overflowY === "auto" || style.overflowY === "scroll"));
+      const onScreen = box.top >= -1 && box.bottom <= window.innerHeight + 1 && box.left >= -1 && box.right <= window.innerWidth + 1;
+      return { ok: capped && onScreen, landscape, capped, onScreen, top: box.top, bottom: box.bottom, height: box.height, body: bodyBox.height, text: full.textContent };
+    })()`);
+    check(report && report.ok, where + " 左右互搏 description at " + view.width + "x" + view.height + " " + JSON.stringify(report));
+  }
+
+  for (const view of VIEWPORTS) {
+    let found = false;
+    for (let attempt = 0; attempt < 16 && !found; attempt++) {
+      await setViewport(view);
+      await open(BASE + "/?debug=1");
+      await evalExpr(`localStorage.removeItem("jy_match_save")`);
+      await open(BASE + "/?debug=1");
+      await evalExpr(`document.querySelector(".start-game")?.click()`);
+      await waitFor(`!!document.querySelector(".game-stage")`);
+      await delay(500);
+      await cheat("GO2DOCTOR2");
+      await waitFor(`!!document.querySelector(".step-strip")`);
+      await evalExpr(`[...document.querySelectorAll(".step-strip button")].find((btn) => btn.textContent.trim() === "3")?.click()`);
+      const shopReady = await waitFor(`!!document.querySelector(".shop-row")`, 20000).then(() => true).catch(() => false);
+      if (!shopReady) continue;
+      found = await evalExpr(`[...document.querySelectorAll(".shop-row b")].some((el) => el.textContent === "左右互搏")`);
+      if (!found) continue;
+      await evalExpr(`[...document.querySelectorAll(".shop-row")].find((row) => row.textContent.includes("左右互搏"))?.click()`);
+      await waitFor(`!!document.querySelector(".shop-item-block .item-full")`);
+      await assertExpandedItem("道具铺", view);
+    }
+    check(found, "shop offers 左右互搏 at " + view.width + "x" + view.height);
+
+    await setViewport(view);
+    await open(BASE + "/?debug=1");
+    await evalExpr(`localStorage.removeItem("jy_match_save")`);
+    await open(BASE + "/?debug=1");
+    await evalExpr(`document.querySelector(".start-game")?.click()`);
+    await waitFor(`!!document.querySelector(".game-stage")`);
+    await delay(500);
+    await cheat("GO2ALLTOOLS");
+    await evalExpr(`document.querySelector(".hero-medallion")?.click()`);
+    await waitFor(`[...document.querySelectorAll("button")].some((btn) => (btn.textContent || "").includes("打开行囊"))`);
+    await evalExpr(`[...document.querySelectorAll("button")].find((btn) => (btn.textContent || "").includes("打开行囊"))?.click()`);
+    await waitFor(`!!document.querySelector(".bag-row")`);
+    await evalExpr(`[...document.querySelectorAll(".bag-row")].find((row) => row.textContent.includes("左右互搏"))?.querySelector(".bag-row-main")?.click()`);
+    await waitFor(`!!document.querySelector(".bag-item-block .item-full")`);
+    await assertExpandedItem("行囊", view);
   }
 
   console.log("verify-sheets passed", passed, "checks");

@@ -31,6 +31,19 @@ export function ScrollSheet({
     ? placePromptNearHero(anchor, { w: Math.min(392, (typeof window === "undefined" ? 392 : window.innerWidth) - 16), h: 240 }, { left: 0, top: 0, right: typeof window === "undefined" ? 430 : window.innerWidth, bottom: typeof window === "undefined" ? 932 : window.innerHeight })
     : null;
   const [nearStyle, setNearStyle] = useState<CSSProperties | undefined>(guess ? { left: guess.left, top: guess.top, width: guess.right - guess.left, right: "auto", bottom: "auto", height: "auto" } : undefined);
+  // Keep the sheet body height available so landscape item text can cap to it
+  useLayoutEffect(() => {
+    if (!open || !sheetRef.current) return;
+    const sheet = sheetRef.current;
+    // Publish the current sheet body height for the landscape description cap
+    const syncBodyHeight = () => {
+      const body = sheet.querySelector(".sheet-body");
+      if (body) sheet.style.setProperty("--sheet-body-h", body.clientHeight + "px");
+    };
+    syncBodyHeight();
+    window.addEventListener("resize", syncBodyHeight);
+    return () => window.removeEventListener("resize", syncBodyHeight);
+  }, [open, title, sheetClass, anchor?.x, anchor?.y, nearStyle]);
   useLayoutEffect(() => {
     if (!open || !anchor || !sheetRef.current) {
       setNearStyle(undefined);
