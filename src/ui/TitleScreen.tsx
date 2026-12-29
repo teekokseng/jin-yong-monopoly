@@ -6,6 +6,7 @@ import type { GameMode, HeroId } from "../engine/types.ts";
 import { normalizeCheat } from "../engine/index.ts";
 import { curtainUrl, lockedStandeeUrl, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
 import { skillBlurb } from "./pass15Copy.ts";
+import { onlineRoomReachable } from "./onlineRoom.ts";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
 import { P12Icon } from "./p12Icon.tsx";
 import {
@@ -48,6 +49,7 @@ export function TitleScreen({
   const [cardIndex, setCardIndex] = useState(0);
   const [hopKey, setHopKey] = useState(0);
   const [landscape, setLandscape] = useState(() => typeof window !== "undefined" && window.innerWidth > window.innerHeight && window.innerHeight < 500);
+  const [onlineReady, setOnlineReady] = useState(true);
   const [swapHeroId, setSwapHeroId] = useState<HeroId | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
   const activeSeats = seats.slice(0, playerCount);
@@ -174,6 +176,24 @@ export function TitleScreen({
 
   const swapSeat = swapHeroId ? holderSeat(activeSeats, swapHeroId, seatIndex) : -1;
 
+  // Hide online-room controls when this host cannot reach the room API
+  useEffect(() => {
+    let cancelled = false;
+    void onlineRoomReachable().then((ready) => {
+      if (cancelled) return;
+      setOnlineReady(ready);
+      if (!ready) {
+        for (const button of document.querySelectorAll<HTMLButtonElement>(".online-room")) {
+          button.hidden = true;
+          button.disabled = true;
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="title-stage curtain-stage" style={{ backgroundImage: "url(" + curtainUrl(landscape) + ")" }}>
       <div className="title-top">
@@ -279,6 +299,7 @@ export function TitleScreen({
         <button type="button" className="setup-open p12-btn jade" onClick={() => setSetupOpen(true)}>
           {setupSummary}
         </button>
+        {onlineReady ? null : <p className="online-room-note">线上房间暂不可用。</p>}
         <button type="button" className="start-game p12-btn vermilion" onClick={startMatchNow}>
           {startGameLabel(chosenHero.name)}
         </button>
