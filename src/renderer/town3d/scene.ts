@@ -34,7 +34,6 @@ export interface RoadThing {
 }
 
 const U = V5_UNIT;
-const LEVEL_GLYPH = ["", "茅", "瓦", "酒", "塔"];
 const KIND_FACE: Partial<Record<NodeKind, { glyph: string; color: string }>> = {
   start: { glyph: "起", color: "#D8382B" },
   shop: { glyph: "铺", color: "#8E4CB8" },
@@ -138,14 +137,15 @@ export class Town3D {
   // ---------------------------------------------------------------- building the town
 
   // Add a finished pile with its ink outline and shadow
-  private raise(pile: Pile, matrix?: THREE.Matrix4, shadow = true): THREE.Group {
+  private raise(pile: Pile, matrix?: THREE.Matrix4, shadow = true, inked = true): THREE.Group {
     const group = new THREE.Group();
     const geometry = pile.build();
     const body = new THREE.Mesh(geometry, this.solid);
     body.castShadow = shadow;
     body.receiveShadow = true;
     const line = new THREE.Mesh(geometry, this.outline);
-    group.add(body, line);
+    group.add(body);
+    if (inked) group.add(line);
     if (matrix) group.applyMatrix4(matrix);
     this.scene.add(group);
     return group;
@@ -189,7 +189,7 @@ export class Town3D {
       ctx.fillStyle = "#93C464";
       ctx.fillRect(0, 0, size, size);
       for (let i = 0; i < 90; i++) {
-        ctx.fillStyle = i % 2 ? "rgba(120, 178, 82, 0.35)" : "rgba(176, 214, 120, 0.35)";
+        ctx.fillStyle = i % 2 ? "rgba(128, 184, 92, 0.22)" : "rgba(168, 208, 118, 0.22)";
         const x = rnd() * size;
         const y = rnd() * size;
         const r = 18 + rnd() * 46;
@@ -198,23 +198,6 @@ export class Town3D {
           ctx.ellipse(x + ox, y + oy, r, r * 0.6, i, 0, Math.PI * 2);
           ctx.fill();
         }
-      }
-      ctx.lineCap = "round";
-      for (let i = 0; i < 260; i++) {
-        const x = rnd() * size;
-        const y = 8 + rnd() * (size - 12);
-        ctx.strokeStyle = i % 3 ? "rgba(74, 130, 52, 0.55)" : "rgba(208, 236, 150, 0.7)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(x + 1, y - 5, x + (rnd() - 0.5) * 9, y - 8);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 26; i++) {
-        ctx.fillStyle = ["#FFF6DC", "#F7B7C8", "#F6D55C"][i % 3]!;
-        ctx.beginPath();
-        ctx.arc(rnd() * size, rnd() * size, 2.6, 0, Math.PI * 2);
-        ctx.fill();
       }
     });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ map: grass, gradientMap: toonRamp() }));
@@ -248,68 +231,44 @@ export class Town3D {
 
   // Paved streets with kerbs, laid slab by slab
   private layRoads(): void {
-    const paving = new Pile();
-    const kerbs = new Pile();
-    const rnd = dice(77);
-    const wide = 86;
-    const tones = ["#E3CFA4", "#DCC596", "#E9D8B2", "#D8BE8E", "#E5CD9C"];
-    const strip = (x0: number, z0: number, x1: number, z1: number) => {
-      const along = x1 > x0 ? "x" : "z";
-      const len = along === "x" ? x1 - x0 : z1 - z0;
-      const count = Math.round(len / 30);
-      for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) {
-        const a = (i + 0.5) * (len / count) + (k % 2 ? 7 : -7);
-        const b = (k - 1) * (wide / 3);
-        const tone = tones[Math.floor(rnd() * tones.length)]!;
-        const l = len / count - 1.6;
-        const w = wide / 3 - 1.6;
-        if (along === "x") paving.box(l, 2 + rnd() * 0.5, w, x0 + a, 0.4, z0 + b, tone, 0, 0.99);
-        else paving.box(w, 2 + rnd() * 0.5, l, x0 + b, 0.4, z0 + a, tone, 0, 0.99);
+    // Bluestone, clearly apart from grass and land; the joints are only a hint
+    const stone = this.swatch(256, 1, (ctx, size, rnd) => {
+      ctx.fillStyle = "#9DB0C0";
+      ctx.fillRect(0, 0, size, size);
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
+        const v = rnd();
+        ctx.fillStyle = v > 0.5 ? "rgba(255, 255, 255, " + (v - 0.5) * 0.1 + ")" : "rgba(60, 76, 88, " + (0.5 - v) * 0.1 + ")";
+        ctx.fillRect(c * 128 + (r % 2) * 64, r * 64, 128, 64);
+        ctx.strokeStyle = "rgba(76, 92, 104, 0.2)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(c * 128 + (r % 2) * 64, r * 64, 128, 64);
       }
+    });
+    stone.repeat.set(1 / 120, 1 / 120);
+    const lay = (x0: number, z0: number, x1: number, z1: number) => {
+      const box = (grow: number): Array<[number, number]> => [[x0 - grow, z0 - grow], [x1 + grow, z0 - grow], [x1 + grow, z1 + grow], [x0 - grow, z1 + grow]];
+      this.slab(box(54), 1.2, "#5E6A72");
+      this.slab(box(51), 2.2, "#F3E9CF");
+      const road = this.slab(box(44), 3.2, "#FFFFFF").material as THREE.MeshToonMaterial;
+      road.map = stone;
     };
-    const pad = 0;
-    for (const gy of V5_ROWS) {
-      const a = v5Ground(0, gy);
-      const b = v5Ground(13, gy);
-      this.slab([[a.x - 48, a.y - 48], [b.x + 48, a.y - 48], [b.x + 48, a.y + 48], [a.x - 48, a.y + 48]], 1.4, "#8D7754");
-      strip(a.x + pad, a.y, b.x, b.y);
-    }
-    for (const gx of V5_COLS) {
-      const a = v5Ground(gx, 0);
-      const b = v5Ground(gx, 9);
-      this.slab([[a.x - 48, a.y - 48], [a.x + 48, a.y - 48], [a.x + 48, b.y + 48], [a.x - 48, b.y + 48]], 1.3, "#8D7754");
-      strip(a.x, a.y, b.x, b.y);
-    }
-    // Kerb stones stop short of each crossing
-    const kerb = (x: number, z: number, len: number, along: "x" | "z") => {
-      const n = Math.round(len / 40);
-      for (let i = 0; i < n; i++) {
-        const o = -len / 2 + (i + 0.5) * (len / n);
-        kerbs.box(along === "x" ? len / n - 1.5 : 7, 6, along === "x" ? 7 : len / n - 1.5, x + (along === "x" ? o : 0), 0, z + (along === "z" ? o : 0), i % 2 ? "#BFB49E" : "#CFC5B0");
-      }
-    };
-    for (const gy of V5_ROWS) for (let c = 0; c < 3; c++) {
-      const a = v5Ground(V5_COLS[c]!, gy);
-      const b = v5Ground(V5_COLS[c + 1]!, gy);
-      for (const s of [-1, 1]) kerb((a.x + b.x) / 2, a.y + s * 48, b.x - a.x - 100, "x");
-    }
-    for (const gx of V5_COLS) for (let r = 0; r < 2; r++) {
-      const a = v5Ground(gx, V5_ROWS[r]!);
-      const b = v5Ground(gx, V5_ROWS[r + 1]!);
-      for (const s of [-1, 1]) kerb(a.x + s * 48, (a.y + b.y) / 2, b.y - a.y - 100, "z");
-    }
-    // Stone discs that heroes stand on, ringed in their street's colour
+    for (const gy of V5_ROWS) lay(v5Ground(0, gy).x, v5Ground(0, gy).y, v5Ground(13, gy).x, v5Ground(13, gy).y);
+    for (const gx of V5_COLS) lay(v5Ground(gx, 0).x, v5Ground(gx, 0).y, v5Ground(gx, 9).x, v5Ground(gx, 9).y);
+    // Round and coloured means something happens here; a pale stone is only a step beside some land
+    const steps = new Pile();
+    const events = new Pile();
     for (const node of MAP_V2) {
       const p = v5WorldPoint(node.id);
-      if (!p) continue;
-      const cross = node.type === "crossroads";
-      const ring = node.type === "property" ? V5_DISTRICT_COLOR[node.district!] : KIND_FACE[node.type]?.color ?? "#A79A80";
-      const r = cross ? 33 : 41;
-      paving.add(new THREE.CylinderGeometry(r, r + 2.5, 6, 28), ring, place(p.x, 3.6, p.y), 0.8);
-      paving.add(new THREE.CylinderGeometry(r - 5.5, r - 5.5, 7, 28), "#FBF1DA", place(p.x, 3.7, p.y), 1);
+      if (!p || node.type === "crossroads") continue;
+      const kind = KIND_FACE[node.type];
+      if (kind) {
+        events.add(new THREE.CylinderGeometry(43, 44, 5, 36), "#2B1E17", place(p.x, 3.4, p.y), 1);
+        events.add(new THREE.CylinderGeometry(40.5, 40.5, 6, 36), "#FFFDF2", place(p.x, 3.6, p.y), 1);
+        events.add(new THREE.CylinderGeometry(35.5, 35.5, 7, 32), kind.color, place(p.x, 3.7, p.y), 1);
+      } else steps.add(new THREE.CylinderGeometry(29, 30, 4, 28), "#C6CED1", place(p.x, 2.8, p.y), 1);
     }
-    this.raise(paving, undefined, false);
-    this.raise(kerbs, undefined, false);
+    this.raise(steps, undefined, false, false);
+    this.raise(events, undefined, false, false);
   }
 
   // Slow rippling water shared by lake, river and sea
@@ -525,30 +484,26 @@ export class Town3D {
       const p = v5Ground(gx, gy);
       const pad = new Pile();
       pad.box(w * U, 2.6, d * U, p.x, 0, p.y, edge, 0, 1);
-      const cols = Math.round((w * U) / 34);
-      const rows = Math.round((d * U) / 34);
-      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-        pad.box((w * U - 14) / cols - 1.5, 3.4, (d * U - 14) / rows - 1.5, p.x - (w * U - 14) / 2 + (i + 0.5) * ((w * U - 14) / cols), 0, p.y - (d * U - 14) / 2 + (j + 0.5) * ((d * U - 14) / rows), (i + j) % 2 ? tone : tint(tone, 0.03), 0, 1);
-      }
+      pad.box(w * U - 14, 3.4, d * U - 14, p.x, 0, p.y, tone, 0, 1);
       this.raise(pad, undefined, false);
     };
     // 钟楼 square
-    court(6.5, 7.05, 3.5, 2.7, "#DCCFB2", "#A7977A");
+    court(6.5, 7.05, 3.5, 2.7, "#E4E1D8", "#A9A79E");
     this.raiseSight("bell", bellTower(), 6.5, 7.0, 92, 0.92);
-    const stalls = ["#E8453C", "#2E86DE", "#F4B400", "#27AE60", "#E58FB0", "#8E4CB8"];
-    [[5.1, 6.05], [5.1, 7.0], [5.1, 7.95], [7.9, 6.05], [7.9, 7.0], [7.9, 7.95]].forEach(([gx, gy], i) => this.raise(marketStall(stalls[i]!), at(gx!, gy!, i < 3 ? Math.PI / 2 : -Math.PI / 2, 1.1)));
+    const stalls = ["#E8453C", "#2E86DE"];
+    [[5.1, 7.0], [7.9, 7.0]].forEach(([gx, gy], i) => this.raise(marketStall(stalls[i]!), at(gx!, gy!, i < 1 ? Math.PI / 2 : -Math.PI / 2, 1.1)));
     // Temple quarter
-    court(1.5, 6.5, 2.0, 3.0, "#D6D2C4", "#9FA39A");
+    court(1.5, 6.5, 2.0, 3.0, "#E4E1D8", "#A9A79E");
     this.raiseSight("pagoda", templePagoda(), 1.5, 6.25, 66, 0.95);
     this.raise(archway("#C9402F", "#B5382B", 92), at(1.5, 7.75));
     // Scholars' garden
     this.raise(gardenPavilion("#C94F7C"), at(10.35, 1.45, 0.3, 1.1));
     // Parade ground
-    court(11.5, 6.6, 1.9, 3.3, "#E6CB94", "#B58E55");
+    court(11.5, 6.6, 1.9, 3.3, "#E4E1D8", "#A9A79E");
     const drill = new Pile();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 4; i++) {
       const x = i % 2 ? 62 : -62;
-      const z = -140 + Math.floor(i / 2) * 138;
+      const z = -140 + Math.floor(i / 2) * 276;
       drill.post(2.4, 78, x, 0, z, RED_POLE);
       drill.box(30, 36, 1.8, x + 16, 40, z, i % 2 ? "#2E6FB0" : "#C9402F");
       drill.box(12, 12, 2.6, x + 16, 52, z, "#FFF0D0");
@@ -559,10 +514,6 @@ export class Town3D {
       drill.add(new THREE.CylinderGeometry(10, 10, 5, 18), "#E8453C", m.clone(), 1);
       drill.add(new THREE.CylinderGeometry(4, 4, 6, 12), "#F2BE3E", m, 1);
       drill.box(3, 26, 3, -44 + i * 44, 0, -170, "#7A4A2A");
-    }
-    for (const x of [-52, 52]) {
-      drill.add(new THREE.ConeGeometry(44, 54, 6), "#F1E4C6", place(x, 27, 150, 0.3), 0.8);
-      drill.add(new THREE.ConeGeometry(17, 21, 6), "#C9402F", place(x, 46, 150, 0.3), 0.9);
     }
     this.raise(drill, at(11.5, 6.6));
 
@@ -631,7 +582,7 @@ export class Town3D {
       const gx = -1.5 + rnd() * 15.9;
       const gy = -1.5 + rnd() * 12;
       const nearLake = gx > 0 && gx < 8 && gy < 4;
-      const kind = nearLake ? (rnd() < 0.6 ? "willow" : "peach") : gx > 9.3 && gy < 4 ? (rnd() < 0.5 ? "bamboo" : "cherry") : ["leaf", "peach", "pine", "leaf", "rock"][Math.floor(rnd() * 5)]!;
+      const kind = nearLake ? (rnd() < 0.6 ? "willow" : "peach") : gx > 9.3 && gy < 4 ? (rnd() < 0.7 ? "bamboo" : "cherry") : ["leaf", "leaf", "pine", "leaf", "peach"][Math.floor(rnd() * 5)]!;
       drop(kind, gx, gy, 0.62 + rnd() * 0.3);
     }
     // Woods outside the north and south walls
@@ -654,7 +605,7 @@ export class Town3D {
     this.scatter(boulder("#9B9A92", 2), groups.rock!);
     // Lamps at the corners of every crossing
     const lamps: THREE.Matrix4[] = [];
-    for (const gx of V5_COLS) for (const gy of V5_ROWS) for (const [sx, sy, turn] of [[-1, -1, -Math.PI / 4], [1, 1, (Math.PI * 3) / 4]] as const) {
+    for (const gx of V5_COLS) for (const gy of V5_ROWS) for (const [sx, sy, turn] of [[-1, -1, -Math.PI / 4]] as const) {
       const p = v5Ground(gx + sx * 0.47, gy + sy * 0.47);
       lamps.push(place(p.x, 0, p.y, turn, 1.1));
     }
@@ -695,7 +646,7 @@ export class Town3D {
   // Drifting blossom across the whole town
   private makePetals(): THREE.Points {
     const rnd = dice(6);
-    const n = 420;
+    const n = 130;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) pos.set([rnd() * V5_WIDTH, rnd() * 260, rnd() * V5_HEIGHT], i * 3);
     const geometry = new THREE.BufferGeometry();
@@ -783,7 +734,7 @@ export class Town3D {
     let changed = false;
     this.faceIds.forEach((id, i) => {
       const plot = plots.get(id);
-      const look = plot ? plot.owner + ":" + plot.level + ":" + (plot.price ?? "") : "x";
+      const look = plot ? plot.owner + ":" + plot.level : "x";
       if (this.faceLook.get(id) === look) return;
       this.faceLook.set(id, look);
       changed = true;
@@ -797,45 +748,15 @@ export class Town3D {
       ctx.textBaseline = "middle";
       const kind = KIND_FACE[node.type];
       if (plot && plot.owner !== null) {
-        disc(ctx, 62, SEAT_COLOR[plot.owner]!);
-        ctx.fillStyle = "#FFFDF2";
-        ctx.strokeStyle = "rgba(43, 30, 23, 0.85)";
-        ctx.lineWidth = 9;
-        ctx.lineJoin = "round";
-        ctx.font = wuxiaFont(62);
-        const glyph = LEVEL_GLYPH[Math.min(4, plot.level)] ?? "地";
-        ctx.strokeText(glyph, 0, -8);
-        ctx.fillText(glyph, 0, -8);
-        for (let k = 0; k < 4; k++) {
-          ctx.beginPath();
-          ctx.arc(-27 + k * 18, 40, 6.5, 0, Math.PI * 2);
-          ctx.fillStyle = k < plot.level ? "#FFE66B" : "rgba(43, 30, 23, 0.45)";
-          ctx.fill();
-        }
-      } else if (plot) {
-        ctx.fillStyle = "#2B1E17";
-        ctx.font = wuxiaFont(44);
-        ctx.fillText(String(plot.price ?? node.basePrice ?? ""), 0, -6);
-        ctx.font = wuxiaFont(24);
-        ctx.fillStyle = tint(V5_DISTRICT_COLOR[node.district!], -0.12);
-        ctx.fillText("待售", 0, 32);
+        // Owner's ring; the building beside it shows the level
+        ctx.strokeStyle = SEAT_COLOR[plot.owner]!;
+        ctx.lineWidth = 13;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.stroke();
       } else if (kind) {
-        // Cream face and coloured sign: a filled disc always means an owned plot
-        disc(ctx, 62, "#FBF1DA");
-        ctx.fillStyle = kind.color;
-        ctx.font = wuxiaFont(78);
-        ctx.fillText(kind.glyph, 0, 3);
-      } else {
-        // Crossing: a plain compass star
-        ctx.fillStyle = "#B7A078";
-        for (let k = 0; k < 4; k++) {
-          ctx.rotate(Math.PI / 2);
-          ctx.beginPath();
-          ctx.moveTo(0, -46);
-          ctx.lineTo(12, -12);
-          ctx.lineTo(-12, -12);
-          ctx.fill();
-        }
+        ctx.fillStyle = ctx.strokeStyle = "#FFFDF2";
+        drawSign(ctx, node.type, kind.color);
       }
       ctx.restore();
     });
@@ -845,15 +766,17 @@ export class Town3D {
   // ---------------------------------------------------------------- live state
 
   // Shared shape for an owner and level, or an unsold plot in its street colour
-  private plotShape(look: PlotLook): { body: THREE.BufferGeometry; height: number } {
+  private plotShape(look: PlotLook, forDeed = false): { body: THREE.BufferGeometry; height: number } {
     const node = nodeById(look.nodeId);
-    const key = look.owner === null ? "sale:" + node.district : look.owner + ":" + look.level;
+    const key = look.owner === null ? (forDeed ? "deed:" : "sale:") + node.district : look.owner + ":" + look.level;
     const known = this.plotGeo.get(key);
     if (known) return known;
     const size = LOT_SIZE * U;
     const color = look.owner === null ? V5_DISTRICT_COLOR[node.district!] : SEAT_COLOR[look.owner]!;
     const pile = plotPad(color, look.owner !== null, size);
-    pile.merge(look.owner === null ? plotForSale(color) : plotBuilding(look.owner, look.level), place(0, 4, 0, 0, look.owner === null ? 1 : 0.95));
+    // Empty land stays flat, so buildings are what stands out
+    if (look.owner !== null) pile.merge(plotBuilding(look.owner, look.level), place(0, 4, 0, 0, 0.95));
+    else if (forDeed) pile.merge(plotForSale(color), place(0, 4, 0));
     const made = { body: pile.build(), height: heightOf(pile) };
     this.plotGeo.set(key, made);
     return made;
@@ -904,7 +827,7 @@ export class Town3D {
     const key = (look.owner ?? nodeById(look.nodeId).district) + ":" + look.level;
     const kept = this.pictures.get(key);
     if (kept) return kept;
-    const shape = this.plotShape(look);
+    const shape = this.plotShape(look, true);
     const stage = new THREE.Scene();
     stage.background = new THREE.Color("#BFE3E6");
     const sun = new THREE.DirectionalLight("#FFE9C2", 2.6);
@@ -1068,9 +991,9 @@ export class Town3D {
   private raiseFolk(): void {
     const p = (gx: number, gy: number) => v5Ground(gx, gy);
     const loops: Array<{ x: number; y: number; rx: number; ry: number; n: number; pace: number }> = [
-      { ...p(6.5, 7.02), rx: 1.02 * U, ry: 1.06 * U, n: 6, pace: 17 },
-      { ...p(1.5, 6.5), rx: 0.82 * U, ry: 1.2 * U, n: 4, pace: 13 },
-      { ...p(11.5, 6.6), rx: 0.4 * U, ry: 0.8 * U, n: 5, pace: 26 },
+      { ...p(6.5, 7.02), rx: 1.02 * U, ry: 1.06 * U, n: 3, pace: 17 },
+      { ...p(1.5, 6.5), rx: 0.82 * U, ry: 1.2 * U, n: 2, pace: 13 },
+      { ...p(11.5, 6.6), rx: 0.4 * U, ry: 0.8 * U, n: 3, pace: 26 },
     ];
     loops.forEach((loop, l) => {
       for (let i = 0; i < loop.n; i++) {
@@ -1137,4 +1060,81 @@ function heightOf(pile: Pile): number {
   const high = geometry.boundingBox!.max.y;
   geometry.dispose();
   return high;
+}
+
+// One plain white picture for each kind of stop, readable from any distance
+function drawSign(ctx: CanvasRenderingContext2D, type: NodeKind, back: string): void {
+  const path = (points: number[][], close = true) => {
+    ctx.beginPath();
+    points.forEach(([x, y]) => ctx.lineTo(x!, y!));
+    if (close) ctx.closePath();
+  };
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (type === "shop") {
+    // Tied bag of goods
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 34, 28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    path([[-20, -36], [20, -36], [11, -14], [-11, -14]]);
+    ctx.fill();
+    ctx.strokeStyle = back;
+    path([[-14, -12], [14, -12]], false);
+    ctx.stroke();
+  } else if (type === "bank") {
+    // Silver ingot
+    ctx.beginPath();
+    ctx.moveTo(-46, -12);
+    ctx.quadraticCurveTo(0, 14, 46, -12);
+    ctx.quadraticCurveTo(38, 32, 22, 32);
+    ctx.lineTo(-22, 32);
+    ctx.quadraticCurveTo(-38, 32, -46, -12);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, -12, 20, 18, 0, Math.PI, 0);
+    ctx.fill();
+  } else if (type === "minigame") {
+    // Crossed swords
+    ctx.lineWidth = 12;
+    for (const s of [-1, 1]) {
+      path([[-36 * s, -40], [22 * s, 20]], false);
+      ctx.stroke();
+      path([[6 * s, 30], [34 * s, 4]], false);
+      ctx.stroke();
+      path([[22 * s, 20], [38 * s, 38]], false);
+      ctx.stroke();
+    }
+  } else if (type === "shrine") {
+    // Four-petal blossom of good luck
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 23, Math.sin(a) * 23, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    disc(ctx, 10, back);
+  } else if (type === "trap") {
+    // Warning mark
+    path([[-11, -42], [11, -42], [6, 12], [-6, 12]]);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 32, 10, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === "jail") {
+    ctx.strokeRect(-34, -32, 68, 64);
+    for (const x of [-12, 12]) {
+      path([[x, -32], [x, 32]], false);
+      ctx.stroke();
+    }
+  } else if (type === "start") {
+    // Flag
+    path([[-22, 40], [-22, -40]], false);
+    ctx.stroke();
+    path([[-18, -40], [36, -22], [-18, -2]]);
+    ctx.fill();
+  } else {
+    ctx.font = wuxiaFont(78);
+    ctx.fillText(KIND_FACE[type]?.glyph ?? "", 0, 3);
+  }
 }

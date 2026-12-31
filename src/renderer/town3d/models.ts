@@ -171,9 +171,7 @@ export function plotForSale(color: string): Pile {
 export function plotPad(color: string, owned: boolean, size: number): Pile {
   const pile = new Pile();
   pile.box(size, 3.4, size, 0, 0, 0, color, 0, 0.95);
-  pile.box(size - 11, 4.4, size - 11, 0, 0, 0, owned ? "#E9DCC0" : "#CDA873", 0, 0.98);
-  if (owned) return pile;
-  for (let i = -3; i <= 3; i++) pile.box(size - 20, 5, 4, 0, 0, i * 11, "#BC9560", 0, 0.98);
+  pile.box(size - 20, 4.4, size - 20, 0, 0, 0, owned ? "#E9DCC0" : "#D9BE8C", 0, 0.98);
   return pile;
 }
 

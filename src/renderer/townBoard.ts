@@ -700,6 +700,13 @@ export class TownBoard extends WorldBoard {
     this.drawStatus(ctx, player, { ...actor.rig, x: base.x, y: base.y });
   }
 
+  // Places walked past stay silent; only where the walk ends is announced
+  override drawLandPopup(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const end = this.hopPreview[this.hopPreview.length - 1];
+    if (end && nodeById(end).name !== this.landPopup) return;
+    super.drawLandPopup(ctx, state);
+  }
+
   override drawMonk(ctx: CanvasRenderingContext2D): void {
     if (!this.town) super.drawMonk(ctx);
   }
@@ -791,17 +798,26 @@ export class TownBoard extends WorldBoard {
     }
   }
 
-  // Name and price boards over the plots around the hero
+  // Words only where they matter now: where the hero stands or will land, the choices at a fork, and what rivals would charge nearby
   private drawSigns(ctx: CanvasRenderingContext2D, state: GameState, view: TownView): void {
     const compact = view.width < 700 || view.height < 500;
     const size = compact ? 12.5 : 15;
     const hero = this.actors.get(String(this.followSeat));
     const focus = { x: this.camera.x, y: this.camera.y };
     const me = state.players[this.viewSeat] ?? state.players[state.currentPlayer]!;
+    const walking = !!hero?.animator.busy;
+    const named = new Set<string>([...this.hopPreview.slice(-1), ...(state.phase === "AWAITING_DIRECTION" ? this.forkEnds : [])]);
+    if (this.aimNode) named.add(this.aimNode);
+    if (hero && !walking) named.add(hero.nodeId);
+    const rival = (id: string) => {
+      const owner = this.shownPlots.get(id)?.owner;
+      return owner !== null && owner !== undefined && owner !== me.id;
+    };
     const spots = v5Stops()
+      .filter((stop) => named.has(stop.id) || rival(stop.id))
       .map((stop) => ({ stop, lot: v5PlotAnchor(stop.id) ?? (stop.type === "crossroads" ? null : v5WorldPoint(stop.id)) }))
       .filter((entry): entry is { stop: (typeof entry)["stop"]; lot: { x: number; y: number } } => !!entry.lot)
-      .map((entry) => ({ ...entry, far: entry.stop.id === hero?.nodeId ? -1 : Math.hypot(entry.lot.x - focus.x, entry.lot.y - focus.y) }))
+      .map((entry) => ({ ...entry, far: named.has(entry.stop.id) ? -1 : Math.hypot(entry.lot.x - focus.x, entry.lot.y - focus.y) }))
       .filter((entry) => entry.far < V5_UNIT * (compact ? 3.6 : 5))
       .sort((a, b) => a.far - b.far);
     const boxes: Array<{ l: number; t: number; r: number; b: number }> = [];
@@ -835,8 +851,12 @@ export class TownBoard extends WorldBoard {
           second = prop && prop.owner !== null ? "过路 " + computeToll(state, lander, prop) + "两" : "";
         }
       }
+      // Rival land shows its price alone
+      const title = named.has(stop.id) ? stop.name : second;
+      if (title === second) second = "";
+      if (!title) continue;
       ctx.font = wuxiaFont(size);
-      const w = Math.max(ctx.measureText(stop.name).width, second ? ctx.measureText(second).width * 0.92 : 0) + 16;
+      const w = Math.max(ctx.measureText(title).width, second ? ctx.measureText(second).width * 0.92 : 0) + 16;
       const h = second ? size * 2.85 : size * 1.85;
       const box = { l: top.x - w / 2, r: top.x + w / 2, t: top.y - h, b: top.y };
       if (box.r < 0 || box.l > view.width || box.b < 40 || box.t > view.height) continue;
@@ -857,7 +877,7 @@ export class TownBoard extends WorldBoard {
       ctx.fillStyle = bar;
       ctx.fillRect(box.l + 6, box.b - 4.5, w - 12, 2.2);
       ctx.fillStyle = text;
-      ctx.fillText(stop.name, top.x, box.t + size * (second ? 0.86 : 0.8));
+      ctx.fillText(title, top.x, box.t + size * (second ? 0.86 : 0.8));
       if (second) {
         ctx.font = wuxiaFont(size * 0.92);
         ctx.fillText(second, top.x, box.t + size * 1.85);
@@ -929,11 +949,11 @@ export class TownBoard extends WorldBoard {
     };
     for (const gy of V5_ROWS) {
       const a = v5Ground(6.5, gy);
-      quad(a.x, a.y, 6.9 * V5_UNIT, 48, "#E3CFA4");
+      quad(a.x, a.y, 6.9 * V5_UNIT, 48, "#A3ADB3");
     }
     for (const gx of V5_COLS) {
       const a = v5Ground(gx, 4.5);
-      quad(a.x, a.y, 48, 4.9 * V5_UNIT, "#E3CFA4");
+      quad(a.x, a.y, 48, 4.9 * V5_UNIT, "#A3ADB3");
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -944,7 +964,7 @@ export class TownBoard extends WorldBoard {
       const color = plot?.owner != null ? roofColor(plot.owner) : node.district ? V5_DISTRICT_COLOR[node.district] : "#A79A80";
       if (lot) {
         quad(lot.x, lot.y, 48, 48, color);
-        if (plot?.owner == null) quad(lot.x, lot.y, 41, 41, "#CDA873");
+        if (plot?.owner == null) quad(lot.x, lot.y, 41, 41, "#D9BE8C");
       }
       const p = projectTown(view, at.x, at.y);
       ctx.fillStyle = "#FBF1DA";
@@ -956,7 +976,7 @@ export class TownBoard extends WorldBoard {
       ctx.stroke();
       ctx.fillStyle = "#2B1E17";
       ctx.font = wuxiaFont(20 * p.k);
-      ctx.fillText(node.type === "property" ? (plot?.owner == null ? String(node.basePrice) : "租") : node.name.slice(-2), p.x, p.y);
+      if (node.type !== "property" && node.type !== "crossroads") ctx.fillText(node.name.slice(-2), p.x, p.y);
     }
     ctx.restore();
     if (!this.flat) return;

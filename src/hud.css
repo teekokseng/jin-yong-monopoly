@@ -116,7 +116,12 @@
 }
 .seat-card.out { filter: grayscale(1); opacity: 0.62; }
 .seat-card:active { transform: scale(0.97); }
-.roomy .seat-card.acting { width: 226px; }
+/* Face and money are enough on the board; the rest is one tap away */
+.roomy .seat-list { gap: 11px; }
+.roomy .seat-card { width: 166px; height: 48px; }
+.roomy .seat-card.acting { width: 182px; }
+.roomy .seat-face { flex-basis: 48px; }
+.roomy .seat-name { display: none; }
 .roomy .gear-btn { position: fixed; right: 14px; top: 14px; }
 .game-stage .classic-tools { position: fixed; right: 74px; left: auto; top: 14px; bottom: auto; display: flex; gap: 8px; }
 .game-stage .score-strip .round-pill { position: fixed; right: 14px; top: 74px; margin: 0; }
