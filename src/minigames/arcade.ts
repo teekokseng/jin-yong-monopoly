@@ -1,19 +1,25 @@
-import { getStandee, getImage, miniStageLqipUrl, miniStageUrl } from "../renderer/assetLoader.ts";
-import { clampDt } from "../renderer/motionRig.ts";
-import { wuxiaFont } from "../renderer/wuxiaFont.ts";
+import { soundEngine } from "../audio/soundEngine.ts";
+import { scaledPayout } from "../engine/minigames.ts";
 import type { GameState, MiniGameId } from "../engine/types.ts";
+import { portraitUrl } from "../renderer/assetLoader.ts";
+import { clampDt } from "../renderer/motionRig.ts";
 import {
   applyArcadeKey,
   applyArcadePointer,
   applyArcadePointerX,
   finishArcade,
   makeArcadeSim,
+  MINI_INTRO_SEC,
+  MINI_OUTRO_SEC,
+  MINI_SPLASH_SEC,
   miniTimeoutSec,
+  RACE_LENGTH,
   tickArcade,
   type ArcadeControl,
+  type ArcadeEvent,
   type ArcadeSim,
 } from "./arcadeSim.ts";
-import { dpadHit, dpadToSide, TAP_ZONE_IDLE_OPACITY, TAP_ZONE_MAX_PX, TAP_ZONE_MIN_PX } from "./dpadHit.ts";
+import { FlatStage } from "./flatStage.ts";
 
 export interface ArcadeResult {
   rankings: string[];
@@ -24,332 +30,323 @@ export interface ArcadeHandle {
   press: (control: ArcadeControl, down: boolean) => void;
 }
 
-let miniStageScale = 1;
-
-interface MiniLayout {
-  cssW: number;
-  cssH: number;
-  scale: number;
-  ox: number;
-  oy: number;
+// The picture behind a mini-game, in 3D or flat
+export interface MiniStage {
+  draw(time: number, dt: number): void;
+  react(events: ArcadeEvent[], time: number): void;
+  podium(rankings: string[], time: number): void;
+  logicalX(clientX: number): number;
+  screenOf(id: number): { x: number; y: number } | null;
+  dispose(): void;
 }
 
-// Uniform letterbox of the 1600×900 stage inside the viewport
-function layoutOf(canvas: HTMLCanvasElement): MiniLayout {
-  const cssW = Math.max(1, canvas.clientWidth);
-  const cssH = Math.max(1, canvas.clientHeight);
-  const scale = Math.min(cssW / 1600, cssH / 900);
-  return { cssW, cssH, scale, ox: (cssW - 1600 * scale) / 2, oy: (cssH - 900 * scale) / 2 };
+const GAME: Record<MiniGameId, { title: string; goal: string; rules: Array<[string, string]> }> = {
+  catch_gold: {
+    title: "天降元宝",
+    goal: "接住掉下来的宝贝，躲开火药！",
+    rules: [["元宝 +100", "gold"], ["大元宝 +300", "big"], ["叫花鸡 +200", "food"], ["火药 −150", "bomb"]],
+  },
+  flag_reflex: {
+    title: "武林旗令",
+    goal: "听口令举旗，越快分越高！",
+    rules: [["举对 +100~200", "gold"], ["叫「别举」就不动", "food"], ["举错 −60", "bomb"]],
+  },
+  qinggong_sprint: {
+    title: "轻功百米",
+    goal: "左右脚轮流踩，遇栏就跃！",
+    rules: [["左右交替才加速", "gold"], ["看准竹栏按跃", "food"], ["撞栏会摔慢", "bomb"]],
+  },
+};
+const HOW: Record<MiniGameId, string> = {
+  catch_gold: "拖动屏幕，或按住左右键",
+  flag_reflex: "左键红旗，右键蓝旗",
+  qinggong_sprint: "左右键交替，上键或空格起跃",
+};
+const PLACE = ["一", "二", "三", "四"];
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent?: HTMLElement, text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  parent?.appendChild(node);
+  return node;
 }
 
-// Map a screen point back onto the logical 1600-wide stage
-function logicalX(canvas: HTMLCanvasElement, clientX: number): number {
-  const rect = canvas.getBoundingClientRect();
-  const layout = layoutOf(canvas);
-  return (clientX - rect.left - layout.ox) / layout.scale;
-}
-
-// Run one 4P arcade mini-game on a full-screen canvas and resolve rankings
-export function playArcade(
-  canvas: HTMLCanvasElement,
-  state: GameState,
-  gameId: MiniGameId,
-  onDone: (result: ArcadeResult) => void,
-): ArcadeHandle {
-  const ctx = canvas.getContext("2d")!;
+// Run one arcade mini-game: rules card, countdown, play, podium, then hand back the rankings
+export function playArcade(canvas: HTMLCanvasElement, state: GameState, gameId: MiniGameId, onDone: (result: ArcadeResult) => void): ArcadeHandle {
   const sim = makeArcadeSim(state, gameId);
-  let running = true;
+  let stage: MiniStage | null = null;
+  let phase: "intro" | "play" | "podium" | "closed" = "intro";
   let last = performance.now();
-  let finished = false;
+  const born = last;
+  let raf = 0;
+  let timer = 0;
 
-  // Resize the canvas backing store to the viewport
-  function fit(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-    canvas.height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
-  }
-  fit();
+  void import("./stage3d.ts")
+    .then(({ Stage3D }) => new Stage3D(canvas, sim))
+    .catch((error: unknown) => {
+      console.warn("3D stage unavailable, drawing the flat one", error);
+      return new FlatStage(canvas, sim);
+    })
+    .then((made: MiniStage) => {
+      if (phase === "closed") made.dispose();
+      else stage = made;
+    });
 
-  // Keyboard press for human seats
-  function onKey(event: KeyboardEvent, down: boolean): void {
-    applyArcadeKey(sim, event.key, down);
-  }
-  const keyDown = (event: KeyboardEvent) => onKey(event, true);
-  const keyUp = (event: KeyboardEvent) => onKey(event, false);
-  const move = (event: PointerEvent) => {
-    applyArcadePointerX(sim, logicalX(canvas, event.clientX));
+  const hud = mountHud(state, sim);
+  const pad = mountPad(gameId, (control, down) => {
+    if (phase === "play") applyArcadePointer(sim, control, down);
+  });
+  pad.hidden = true;
+  const intro = mountIntro(gameId, begin);
+
+  const keyDown = (event: KeyboardEvent) => {
+    const go = event.key === " " || event.key === "Enter";
+    if (go || event.key.startsWith("Arrow")) event.preventDefault();
+    if (event.repeat) return;
+    if (go && phase === "intro") begin();
+    else if (go && phase === "podium") close();
+    else if (phase === "play") applyArcadeKey(sim, event.key, true);
+  };
+  const keyUp = (event: KeyboardEvent) => applyArcadeKey(sim, event.key, false);
+  const point = (event: PointerEvent) => {
+    if (stage && phase === "play" && gameId === "catch_gold") applyArcadePointerX(sim, stage.logicalX(event.clientX));
   };
   window.addEventListener("keydown", keyDown);
   window.addEventListener("keyup", keyUp);
-  canvas.addEventListener("pointermove", move);
-  canvas.addEventListener("pointerdown", move);
+  canvas.addEventListener("pointermove", point);
+  canvas.addEventListener("pointerdown", point);
 
-  const pad = mountMiniPad(gameId, (control, down) => applyArcadePointer(sim, control, down));
-  const hud = mountMiniHud(sim);
-
-  // One 60fps frame
-  function frame(now: number): void {
-    if (!running) return;
-    const dt = clampDt((now - last) / 1000);
-    last = now;
-    fit();
-    tickArcade(sim, dt);
-    drawArcade(ctx, canvas, sim);
-    hud.update(sim);
-    if (sim.done) {
-      finish();
-      return;
-    }
-    requestAnimationFrame(frame);
+  // Close the rules card and start counting down
+  function begin(): void {
+    if (phase !== "intro") return;
+    phase = "play";
+    intro.remove();
+    pad.hidden = false;
+    hud.root.classList.add("on");
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      finishArcade(sim, true);
+      award();
+    }, miniTimeoutSec(gameId) * 1000 + 1500);
   }
 
-  // Rank by score or finish time
-  function finish(): void {
-    if (finished) return;
-    finished = true;
-    running = false;
-    const rankings = sim.rankings.length > 0 ? sim.rankings : finishArcade(sim, true);
-    cleanup();
-    onDone({ rankings });
-  }
-
-  // Remove listeners, pad, HUD, and the hard timeout
-  function cleanup(): void {
-    window.removeEventListener("keydown", keyDown);
-    window.removeEventListener("keyup", keyUp);
-    canvas.removeEventListener("pointermove", move);
-    canvas.removeEventListener("pointerdown", move);
+  // Everyone up on the steps with their prize money
+  function award(): void {
+    if (phase !== "play") return;
+    phase = "podium";
     pad.remove();
     hud.root.remove();
-    window.clearTimeout(watchdog);
+    stage?.podium(sim.rankings, (performance.now() - born) / 1000);
+    const mine = state.players.find((player) => !player.isAI && sim.rankings.includes(String(player.id)));
+    soundEngine.play(mine && sim.rankings.indexOf(String(mine.id)) < 2 ? "minigame_win" : "minigame_lose");
+    result = mountResult(state, sim, close);
+    window.clearTimeout(timer);
+    timer = window.setTimeout(close, MINI_OUTRO_SEC * 1000);
+  }
+  let result: HTMLElement | null = null;
+
+  function close(): void {
+    if (phase === "closed") return;
+    cleanup();
+    onDone({ rankings: sim.rankings });
   }
 
-  const watchdog = window.setTimeout(() => {
-    if (!finished) {
-      finishArcade(sim, true);
-      finish();
+  function frame(now: number): void {
+    if (phase === "closed") return;
+    raf = requestAnimationFrame(frame);
+    const dt = clampDt((now - last) / 1000);
+    last = now;
+    const time = (now - born) / 1000;
+    if (phase === "play" && stage) {
+      tickArcade(sim, dt);
+      const events = sim.events.splice(0);
+      stage.react(events, time);
+      hud.update(events, stage);
+      chime(sim, events);
+      if (sim.done) award();
     }
-  }, Math.round(miniTimeoutSec(gameId) * 1000));
+    stage?.draw(time, dt);
+  }
 
-  requestAnimationFrame(frame);
+  function cleanup(): void {
+    phase = "closed";
+    cancelAnimationFrame(raf);
+    window.clearTimeout(timer);
+    window.removeEventListener("keydown", keyDown);
+    window.removeEventListener("keyup", keyUp);
+    canvas.removeEventListener("pointermove", point);
+    canvas.removeEventListener("pointerdown", point);
+    for (const node of [pad, hud.root, intro, result]) node?.remove();
+    stage?.dispose();
+    stage = null;
+  }
+
+  timer = window.setTimeout(begin, MINI_INTRO_SEC * 1000);
+  raf = requestAnimationFrame(frame);
   return {
-    stop: () => {
-      running = false;
-      cleanup();
-    },
+    stop: cleanup,
     press: (control, down) => applyArcadePointer(sim, control, down),
   };
 }
 
-// Draw the current arcade sim onto a letterboxed stage
-function drawArcade(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: ArcadeSim): void {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const layout = layoutOf(canvas);
-  miniStageScale = layout.scale;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#1a120c";
-  ctx.fillRect(0, 0, layout.cssW, layout.cssH);
-  ctx.setTransform(dpr * layout.scale, 0, 0, dpr * layout.scale, dpr * layout.ox, dpr * layout.oy);
-  const stage = getImage(miniStageUrl());
-  const lqip = getImage(miniStageLqipUrl());
-  if (stage) ctx.drawImage(stage, 0, 0, 1600, 900);
-  else if (lqip) {
-    ctx.save();
-    ctx.filter = "blur(18px)";
-    ctx.drawImage(lqip, -24, -24, 1648, 948);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = "#1a120c";
-    ctx.fillRect(0, 0, 1600, 900);
+// Sounds for the person playing, not for every rival
+function chime(sim: ArcadeSim, events: ArcadeEvent[]): void {
+  const me = sim.racers.find((racer) => !racer.isAI)?.id;
+  for (const event of events) {
+    if (event.type === "call") soundEngine.play("step_hop");
+    if (!("id" in event) || event.id !== me) continue;
+    if (event.type === "catch") soundEngine.play(event.kind === "bomb" ? "unlucky_hit" : "collect_gold");
+    else if (event.type === "answer") {
+      if (event.points !== 0) soundEngine.play(event.ok ? "collect_gold" : "unlucky_hit");
+    } else if (event.type === "trip") soundEngine.play("unlucky_hit");
+    else if (event.type === "jump") soundEngine.play("step_hop");
   }
-  for (const racer of sim.racers) drawRacer(ctx, sim, racer);
-  if (sim.gameId === "catch_gold") {
-    for (const drop of sim.drops) {
-      ctx.fillStyle = drop.kind === "gold" ? "#f2b830" : drop.kind === "chicken" ? "#c9842a" : "#6a5344";
-      ctx.beginPath();
-      ctx.arc(drop.x, drop.y, 12, 0, Math.PI * 2);
-      ctx.fill();
+}
+
+// Card that says what to do before the clock starts
+function mountIntro(gameId: MiniGameId, onStart: () => void): HTMLElement {
+  const game = GAME[gameId];
+  const layer = el("div", "mini-layer", document.body);
+  const card = el("div", "mini-card", layer);
+  el("div", "mini-card-title", card, game.title);
+  el("p", "mini-goal", card, game.goal);
+  const list = el("div", "mini-rules", card);
+  for (const [text, look] of game.rules) el("span", "mini-rule " + look, list, text);
+  el("p", "mini-how", card, HOW[gameId]);
+  const button = el("button", "mini-start", card, "开始比武");
+  button.type = "button";
+  button.addEventListener("click", onStart);
+  return layer;
+}
+
+// Placings and prize money over the podium
+function mountResult(state: GameState, sim: ArcadeSim, onClose: () => void): HTMLElement {
+  const layer = el("div", "mini-layer low", document.body);
+  const card = el("div", "mini-card result", layer);
+  el("div", "mini-card-title", card, GAME[sim.gameId].title + " · 揭榜");
+  const list = el("div", "mini-ranks", card);
+  sim.rankings.forEach((id, rank) => {
+    const player = state.players[Number(id)]!;
+    const racer = sim.racers.find((row) => row.id === player.id)!;
+    const row = el("div", "mini-rank s" + player.id + (player.isAI ? "" : " me"), list);
+    row.style.animationDelay = 0.25 + (sim.rankings.length - 1 - rank) * 0.22 + "s";
+    el("i", "r" + (rank + 1), row, PLACE[rank]);
+    const face = el("img", "", row);
+    face.src = portraitUrl(player.heroId);
+    face.alt = "";
+    el("b", "", row, player.name);
+    el("small", "", row, sim.gameId !== "qinggong_sprint" ? racer.score + "分" : racer.finished !== null ? racer.finished.toFixed(2) + "秒" : Math.round((racer.x / RACE_LENGTH) * 100) + "米");
+    el("strong", "", row, "+" + scaledPayout(player, rank) + "两");
+  });
+  const button = el("button", "mini-start", card, "领赏");
+  button.type = "button";
+  button.addEventListener("click", onClose);
+  return layer;
+}
+
+// Clock, score chips, the flag order, the countdown and the points that float up
+function mountHud(state: GameState, sim: ArcadeSim): { root: HTMLElement; update: (events: ArcadeEvent[], stage: MiniStage) => void } {
+  const root = el("div", "mini-hud", document.body);
+  const top = el("div", "mini-hud-top", root);
+  el("div", "mini-title", top, GAME[sim.gameId].title);
+  const clock = el("div", "mini-timer", top);
+  const row = el("div", "mini-scores", root);
+  const chips = sim.racers.map((racer) => {
+    const chip = el("div", "mini-score s" + racer.id + (racer.isAI ? "" : " me"), row);
+    const face = el("img", "", chip);
+    face.src = portraitUrl(racer.heroId);
+    face.alt = state.players[racer.id]!.name;
+    return { chip, value: el("b", "", chip, "0"), racer };
+  });
+  const order = el("div", "mini-callout", root);
+  order.hidden = true;
+  const count = el("div", "mini-count", root);
+  let said = "";
+  let shown = "";
+
+  const pop = (text: string, look: string, at: { x: number; y: number } | null) => {
+    if (!at) return;
+    const node = el("div", "mini-pop " + look, root, text);
+    node.style.left = Math.max(46, Math.min(window.innerWidth - 46, at.x)) + "px";
+    node.style.top = Math.max(110, at.y) + "px";
+    window.setTimeout(() => node.remove(), 900);
+  };
+
+  function update(events: ArcadeEvent[], stage: MiniStage): void {
+    const left = Math.max(0, Math.min(sim.duration, sim.duration - (sim.elapsed - MINI_SPLASH_SEC)));
+    clock.textContent = String(Math.ceil(left));
+    clock.classList.toggle("late", left <= 5);
+    const race = sim.gameId === "qinggong_sprint";
+    const best = Math.max(...sim.racers.map((racer) => (race ? racer.x : racer.score)));
+    for (const { chip, value, racer } of chips) {
+      const text = race ? (racer.finished !== null ? racer.finished.toFixed(1) + "秒" : Math.min(100, Math.floor((racer.x / RACE_LENGTH) * 100)) + "米") : String(racer.score);
+      if (value.textContent !== text) value.textContent = text;
+      chip.classList.toggle("lead", best > 0 && (race ? racer.x : racer.score) === best);
+      if (race) chip.style.setProperty("--run", Math.min(100, (racer.x / RACE_LENGTH) * 100) + "%");
+    }
+    const beat = sim.splash > 1.5 ? "3" : sim.splash > 0.8 ? "2" : sim.splash > 0.1 ? "1" : sim.elapsed < MINI_SPLASH_SEC + 0.7 ? "开始！" : "";
+    if (beat !== said) {
+      said = beat;
+      count.textContent = beat;
+      count.classList.remove("beat");
+      void count.offsetWidth;
+      if (beat) {
+        count.classList.add("beat");
+        soundEngine.play("step_hop");
+      }
+    }
+    if (sim.gameId === "flag_reflex" && sim.splash <= 0) {
+      const key = sim.flagRound + sim.flagCmd.text;
+      if (key !== shown) {
+        shown = key;
+        order.hidden = false;
+        order.textContent = sim.flagCmd.text;
+        order.dataset.show = sim.flagCmd.show;
+        order.classList.remove("beat");
+        void order.offsetWidth;
+        order.classList.add("beat");
+      }
+    }
+    for (const event of events) {
+      if (!("id" in event)) continue;
+      const mine = !sim.racers.find((racer) => racer.id === event.id)!.isAI;
+      const at = stage.screenOf(event.id);
+      const size = mine ? " mine" : "";
+      if (event.type === "catch") {
+        pop((event.points > 0 ? "+" : "−") + Math.abs(event.points), (event.points > 0 ? "good" : "bad") + size, at);
+        if (mine && event.combo >= 3 && event.combo % 3 === 0) pop(event.combo + "连接！", "combo", at && { x: at.x, y: at.y - 42 });
+      } else if (event.type === "answer") {
+        if (event.points > 0) pop((mine && event.points >= 160 ? "神速 +" : "+") + event.points, "good" + size, at);
+        else if (event.points < 0) pop("举错了 −60", "bad" + size, at);
+        else if (mine) pop("慢了", "bad" + size, at);
+      } else if (event.type === "trip") pop("哎哟！", "bad" + size, at);
+      else if (event.type === "finish") pop("第" + PLACE[event.place - 1] + "名！", "combo", at);
     }
   }
-  if (sim.splash > 0) drawSplash(ctx, sim);
-}
-
-// Draw one racing standee at a uniform scale
-function drawRacer(ctx: CanvasRenderingContext2D, sim: ArcadeSim, racer: ArcadeSim["racers"][number]): void {
-  const img = getStandee(racer.heroId);
-  const x = racer.x;
-  const y = sim.gameId === "flag_reflex" ? 640 : sim.gameId === "qinggong_sprint" ? 560 + racer.id * 40 : 720;
-  ctx.fillStyle = "rgba(45,28,16,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(x, y, 22, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  if (img) ctx.drawImage(img, x - 28, y - 72 - racer.jumpZ, 56, 72);
-  if (racer.dizzy > 0) {
-    ctx.fillStyle = "#f2b830";
-    const starPx = Math.max(16, 14 / Math.max(0.15, miniStageScale));
-    ctx.font = wuxiaFont(starPx);
-    ctx.textAlign = "center";
-    ctx.fillText("★★★", x, y - 84);
-  }
-}
-
-// 3-2-1 splash
-function drawSplash(ctx: CanvasRenderingContext2D, sim: ArcadeSim): void {
-  ctx.fillStyle = "rgba(15,10,6,0.28)";
-  ctx.fillRect(0, 0, 1600, 900);
-  ctx.fillStyle = "#f2b830";
-  ctx.font = wuxiaFont(84);
-  ctx.textAlign = "center";
-  const n = sim.splash > 1.4 ? "3" : sim.splash > 0.7 ? "2" : sim.splash > 0.2 ? "1" : "开打!";
-  ctx.fillText(n, 800, 460);
-  ctx.textAlign = "left";
-}
-
-// DOM HUD with nameplate title, timer, scores, and flag callout
-function mountMiniHud(sim: ArcadeSim): { root: HTMLElement; update: (sim: ArcadeSim) => void } {
-  const root = document.createElement("div");
-  root.className = "mini-hud";
-  root.innerHTML =
-    '<div class="mini-hud-top"><div class="p12-nameplate mini-title"></div><div class="p12-nameplate mini-timer"></div></div>' +
-    '<div class="mini-scores"></div>' +
-    '<div class="p12-scroll mini-callout" hidden></div>';
-  document.body.appendChild(root);
-  const title = root.querySelector(".mini-title") as HTMLElement;
-  const timer = root.querySelector(".mini-timer") as HTMLElement;
-  const scores = root.querySelector(".mini-scores") as HTMLElement;
-  const callout = root.querySelector(".mini-callout") as HTMLElement;
-  title.textContent = sim.gameId === "catch_gold" ? "天降元宝" : sim.gameId === "flag_reflex" ? "武林旗令" : "轻功百米";
-
-  // Refresh timer, scores, and the flag command
-  function update(next: ArcadeSim): void {
-    const left = Math.max(0, next.duration - Math.max(0, next.elapsed - 2.2));
-    timer.textContent = left.toFixed(1) + "s";
-    timer.classList.toggle("late", left <= 3);
-    scores.innerHTML = next.racers
-      .map((racer) => '<span class="mini-score' + (racer.isAI ? "" : " human") + '">' + Math.round(racer.score) + "</span>")
-      .join("");
-    if (next.gameId === "flag_reflex" && next.splash <= 0) {
-      callout.hidden = false;
-      callout.textContent = next.flagCmd.text;
-      callout.dataset.show = next.flagCmd.show;
-    } else {
-      callout.hidden = true;
-    }
-  }
-  update(sim);
   return { root, update };
 }
 
-// Painted touch pad: d-pad, round action buttons, or tap zones
-function mountMiniPad(gameId: MiniGameId, onControl: (control: ArcadeControl, down: boolean) => void): HTMLElement {
-  const pad = document.createElement("div");
-  pad.className = "mini-pad mini-pad-" + gameId;
+// Big thumb buttons for whichever game this is
+function mountPad(gameId: MiniGameId, onControl: (control: ArcadeControl, down: boolean) => void): HTMLElement {
+  const pad = el("div", "mini-pad mini-pad-" + gameId, document.body);
   pad.setAttribute("role", "group");
   pad.setAttribute("aria-label", "比武操作");
-  if (gameId === "flag_reflex") {
-    pad.appendChild(roundButton("red", "红旗", onControl));
-    pad.appendChild(roundButton("blue", "蓝旗", onControl));
-  } else if (gameId === "qinggong_sprint") {
-    pad.appendChild(mountDpad(onControl));
-  } else {
-    pad.appendChild(tapZone("left", "左", onControl));
-    pad.appendChild(tapZone("right", "右", onControl));
+  const keys: Array<[ArcadeControl, string, string]> =
+    gameId === "flag_reflex" ? [["red", "红旗", "red"], ["blue", "蓝旗", "blue"]] : gameId === "qinggong_sprint" ? [["left", "左脚", "gold"], ["jump", "跃", "green"], ["right", "右脚", "gold"]] : [["left", "◀", "gold"], ["right", "▶", "gold"]];
+  for (const [control, label, look] of keys) {
+    const button = el("button", "mini-pad-btn " + look, pad, label);
+    button.type = "button";
+    button.setAttribute("aria-label", control === "left" && gameId === "catch_gold" ? "左" : control === "right" && gameId === "catch_gold" ? "右" : label);
+    const press = (down: boolean) => (event: PointerEvent) => {
+      event.preventDefault();
+      if (down) button.setPointerCapture(event.pointerId);
+      button.classList.toggle("pressed", down);
+      onControl(control, down);
+    };
+    button.addEventListener("pointerdown", press(true));
+    button.addEventListener("pointerup", press(false));
+    button.addEventListener("pointercancel", press(false));
   }
-  document.body.appendChild(pad);
-  return pad;
-}
-
-// Round action button that swaps to the pressed painting
-function roundButton(control: ArcadeControl, label: string, onControl: (control: ArcadeControl, down: boolean) => void): HTMLButtonElement {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "mini-pad-btn mini-action-round";
-  btn.setAttribute("aria-label", label);
-  btn.textContent = label;
-  const down = (event: PointerEvent) => {
-    event.preventDefault();
-    btn.setPointerCapture(event.pointerId);
-    btn.classList.add("pressed");
-    onControl(control, true);
-    onControl(control, false);
-  };
-  const up = (event: PointerEvent) => {
-    event.preventDefault();
-    btn.classList.remove("pressed");
-  };
-  btn.addEventListener("pointerdown", down);
-  btn.addEventListener("pointerup", up);
-  btn.addEventListener("pointercancel", up);
-  return btn;
-}
-
-// Large tap zone at 85% idle opacity
-function tapZone(control: ArcadeControl, label: string, onControl: (control: ArcadeControl, down: boolean) => void): HTMLButtonElement {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "mini-pad-btn mini-tap-zone";
-  btn.setAttribute("aria-label", label);
-  btn.textContent = label;
-  btn.style.opacity = String(TAP_ZONE_IDLE_OPACITY);
-  btn.style.width = TAP_ZONE_MIN_PX + 20 + "px";
-  btn.style.height = TAP_ZONE_MIN_PX + 20 + "px";
-  const down = (event: PointerEvent) => {
-    event.preventDefault();
-    btn.setPointerCapture(event.pointerId);
-    btn.style.opacity = "1";
-    onControl(control, true);
-  };
-  const up = (event: PointerEvent) => {
-    event.preventDefault();
-    btn.style.opacity = String(TAP_ZONE_IDLE_OPACITY);
-    onControl(control, false);
-  };
-  btn.addEventListener("pointerdown", down);
-  btn.addEventListener("pointerup", up);
-  btn.addEventListener("pointercancel", up);
-  void TAP_ZONE_MAX_PX;
-  return btn;
-}
-
-// Four-wedge d-pad with a 22% centre dead zone and pointer capture
-function mountDpad(onControl: (control: ArcadeControl, down: boolean) => void): HTMLElement {
-  const pad = document.createElement("div");
-  pad.className = "mini-dpad";
-  pad.setAttribute("aria-label", "方向键");
-  let held: "left" | "right" | null = null;
-  const size = 160;
-  pad.style.width = size + "px";
-  pad.style.height = size + "px";
-
-  // Read the wedge under the pointer and hold that side
-  function apply(event: PointerEvent, down: boolean): void {
-    const rect = pad.getBoundingClientRect();
-    const dir = dpadHit(event.clientX - rect.left, event.clientY - rect.top, rect.width);
-    const side = dir ? dpadToSide(dir) : null;
-    if (!down) {
-      if (held) onControl(held, false);
-      held = null;
-      return;
-    }
-    if (held && held !== side) onControl(held, false);
-    held = side;
-    if (side) onControl(side, true);
-  }
-
-  pad.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    pad.setPointerCapture(event.pointerId);
-    apply(event, true);
-  });
-  pad.addEventListener("pointermove", (event) => {
-    if (!pad.hasPointerCapture(event.pointerId)) return;
-    apply(event, true);
-  });
-  const release = (event: PointerEvent) => {
-    event.preventDefault();
-    apply(event, false);
-  };
-  pad.addEventListener("pointerup", release);
-  pad.addEventListener("pointercancel", release);
   return pad;
 }

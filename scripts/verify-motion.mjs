@@ -53,11 +53,11 @@ try {
     check(slow > fast * 0.75, "the hero never brakes between tiles" + tag);
     check(landed.length === ROUTE.length - 1, "every tile reports its landing" + tag);
     check(landed.every((hit) => hit.x === ROUTE[hit.at].x && hit.y === ROUTE[hit.at].y), "the curve passes through every tile" + tag);
-    check(Math.max(...frames.slice(0, end).map((frame) => frame.z)) > 28, "the last tile ends in a leap" + tag);
+    check(Math.max(...frames.slice(0, end).map((frame) => frame.z)) < 4, "the feet stay on the ground to the last tile" + tag);
     const last = frames.at(-1);
     check(last.x === 240 && last.y === -230 && last.z === 0, "the hero rests on the landing tile" + tag);
-    const settle = frames.slice(end);
-    check(Math.min(...settle.map((frame) => frame.scaleY)) < 0.93 && Math.max(...settle.map((frame) => frame.scaleY)) > 1.01, "the landing compresses and rebounds" + tag);
+    const settle = frames.slice(end, end + 40);
+    check(Math.min(...settle.map((frame) => frame.scaleY)) < 0.99 && Math.min(...settle.map((frame) => frame.scaleY)) > 0.9, "the hero settles softly on arrival" + tag);
     check(frames.every((frame) => frame.scaleY > 0.7 && frame.scaleY < 1.3 && Math.abs(frame.bend) <= 16), "springs stay stable" + tag);
     check(frames[Math.ceil(0.1 * fps)].x > 0, "the hero is moving within 100ms of the tap" + tag);
   }

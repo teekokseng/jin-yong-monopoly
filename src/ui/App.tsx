@@ -3,18 +3,20 @@ import { soundEngine } from "../audio/soundEngine.ts";
 import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { heroById } from "../data/characters.ts";
 import { itemById } from "../data/items.ts";
-import { activateBoard, boardFromSearch, boardIdFromSaved, boardViewOf } from "../data/board.ts";
+import { activateBoard, boardFromSearch, boardIdFromSaved, boardViewOf, type BoardId } from "../data/board.ts";
 import { clearMatch, loadMatch, loadRoom, saveMatch, saveRoom } from "./matchStore.ts";
 import { createOnlineRoom, fetchOnlineRoom, onlineEnabled, saveOnlineRoom } from "./onlineRoom.ts";
 import { BUILDING_NAMES, MAP_V2, mainNodeIds, nodeById, startNodeId } from "../data/mapV2.ts";
 import { startExitNodeId } from "../data/boardGraph.ts";
-import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, upgradeCost } from "../engine/characters.ts";
-import { nodeWorld, setBoardView } from "../world/tilemap.ts";
-import { applyCommand, chooseAiCommand, createGame, hopDistance, resolveMiniGame, startMatch } from "../engine/index.ts";
-import type { GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState } from "../engine/types.ts";
+import { computeToll, landWorth, netWorth, ownsDistrict, propertyAt, shopQuote, upgradeCost } from "../engine/characters.ts";
+import { isTown3d, nodeWorld, setBoardView } from "../world/tilemap.ts";
+import { COIN_VALUE, DEFAULT_MATCH_DAYS, isCalendar } from "../engine/calendar.ts";
+import { applyCommand, chooseAiCommand, createGame, diceSpan, hopDistance, machineFor, resolveMiniGame, startMatch } from "../engine/index.ts";
+import type { AimGrip, GameCommand, GameEvent, GameState, HeroId, ItemId, PlayerState, Spin } from "../engine/types.ts";
 import type { LayoutMode } from "./layoutMode.ts";
+import { turnBetween } from "../renderer/town3d/projection.ts";
 import { playArcade, type ArcadeHandle } from "../minigames/arcade.ts";
-import { miniTimeoutSec } from "../minigames/arcadeSim.ts";
+import { miniVisitSec } from "../minigames/arcadeSim.ts";
 import {
   enqueuePresentation,
   eventSeqOf,
@@ -35,16 +37,24 @@ import { heroQuip } from "./pass15Copy.ts";
 import { buildingLevelName } from "../renderer/buildingManifest.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
 import { WorldBoard } from "../renderer/worldBoard.ts";
+import { TownBoard } from "../renderer/townBoard.ts";
+import { TownControls } from "./TownControls.tsx";
 import { ItemGlyph, Portrait } from "./portraits.tsx";
 import { ClassicHud } from "./ClassicHud.tsx";
 import { TitleScreen } from "./TitleScreen.tsx";
 import { AudioMenu } from "./AudioMenu.tsx";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
+import { AimGauge, ParryPanel, type AimHandle } from "./SkillGauge.tsx";
+import { MachinePlay, warmMachines } from "./MachinePlay.tsx";
 import { placePromptNearHero } from "./promptPlace.ts";
 import { useLayoutMode } from "./useLayoutMode.ts";
-import { getForkArrows, hitForkArrow, readForkViewport, readHudAvoidRects } from "./forkArrows.ts";
+import { getForkArrows, hitForkArrow, readForkViewport, readHudAvoidRects, type ForkArrow } from "./forkArrows.ts";
 import { loadUiKit } from "./kitLoader.ts";
 import { P12Icon, P12Medal } from "./p12Icon.tsx";
+import { HERO_ART } from "../renderer/town3d/heroArt.ts";
+import { clearPaper } from "../renderer/town3d/paperCut.ts";
+import { buyCost } from "../engine/characters.ts";
+import { forkOutcome } from "../engine/graph.ts";
 
 interface OutcomeToast {
   text: string;
@@ -55,6 +65,11 @@ interface OutcomeToast {
 
 const UNLOCK_KEY = "jy_dongfang_unlocked";
 
+// True when a person, not an AI seat, took the match
+function humanWon(state: GameState): boolean {
+  return state.winnerIds.some((id) => state.players[id] && !state.players[id]!.isAI);
+}
+
 // Root client: title, match, and victory
 export function App() {
   const [screen, setScreen] = useState<"title" | "game">("title");
@@ -62,6 +77,7 @@ export function App() {
   const [state, setState] = useState<GameState | null>(null);
   const [assetsReady, setAssetsReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [matchKey, setMatchKey] = useState(0);
   const layout = useLayoutMode();
 
   useEffect(() => {
@@ -97,7 +113,7 @@ export function App() {
   }
 
   // Point the painted board and camera at a saved or newly chosen board
-  function openBoard(boardId: "v3" | "v4") {
+  function openBoard(boardId: BoardId) {
     activateBoard(boardId);
     const view = boardViewOf(boardId);
     setBoardView(boardId, view.width, view.height);
@@ -168,7 +184,7 @@ export function App() {
           unlocked={unlocked}
           onUnlock={unlockDongfang}
           onOpenMenu={() => setMenuOpen(true)}
-          onStart={(draft, mode, seed) => {
+          onStart={(draft, days, seed) => {
             soundEngine.unlock();
             wuxiaAudio.setMood("board");
             const params = new URLSearchParams(window.location.search);
@@ -185,7 +201,8 @@ export function App() {
             openBoard(boardId);
             const created = createGame({
               seed,
-              mode,
+              mode: "calendar",
+              days,
               dongfangUnlocked: unlocked,
               debugCheats: params.get("debug") === "1" && !onlineRoom,
               onlineRoom,
@@ -198,14 +215,15 @@ export function App() {
             setState(started);
             setScreen("game");
           }}
-          onCreateRoom={(draft, mode, seed) => {
+          onCreateRoom={(draft, days, seed) => {
             soundEngine.unlock();
             wuxiaAudio.setMood("board");
             const boardId = boardFromSearch(window.location.search);
             openBoard(boardId);
             const created = createGame({
               seed,
-              mode,
+              mode: "calendar",
+              days,
               dongfangUnlocked: unlocked,
               debugCheats: false,
               onlineRoom: true,
@@ -246,12 +264,29 @@ export function App() {
 
   return (
     <GameScreen
+      key={matchKey}
       state={state}
       layout={layout.mode}
       tiles={layout.tiles}
       onState={setState}
       onWin={() => unlockDongfang()}
       onUnlock={unlockDongfang}
+      onRematch={() => {
+        // Same heroes and length, fresh dice
+        openBoard(boardIdFromSaved(state));
+        const created = createGame({
+          seed: Date.now() % 100000,
+          mode: "calendar",
+          days: isCalendar(state) ? state.maxRounds : DEFAULT_MATCH_DAYS,
+          dongfangUnlocked: unlocked,
+          debugCheats: state.debugCheats,
+          boardId: boardIdFromSaved(state),
+          players: state.players.map((seat) => ({ heroId: seat.heroId, isAI: seat.isAI })),
+        });
+        wuxiaAudio.setMood("board");
+        setState(startMatch(created).state);
+        setMatchKey((key) => key + 1);
+      }}
       onExit={() => {
         wuxiaAudio.setMood("title");
         clearMatch();
@@ -270,6 +305,7 @@ function GameScreen({
   onState,
   onWin,
   onUnlock,
+  onRematch,
   onExit,
 }: {
   state: GameState;
@@ -278,11 +314,17 @@ function GameScreen({
   onState: (state: GameState) => void;
   onWin: () => void;
   onUnlock: () => void;
+  onRematch: () => void;
   onExit: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
-  const boardRef = useRef(new WorldBoard());
+  const glRef = useRef<HTMLCanvasElement | null>(null);
+  const [firstBoard] = useState(() => (isTown3d() ? new TownBoard() : new WorldBoard()));
+  const boardRef = useRef<WorldBoard>(firstBoard);
+  // Redraws an open deed sheet once the 3D pictures exist
+  const [, setTownReady] = useState(false);
+  const townBoard = firstBoard instanceof TownBoard ? firstBoard : null;
   const stateRef = useRef(state);
   const presenterRef = useRef(makePresenter(state.seq));
   const presentedSeqRef = useRef(state.seq);
@@ -291,6 +333,7 @@ function GameScreen({
   const settledRef = useRef(true);
   const [speed, setSpeed] = useState<1 | 2 | 3>(1);
   const [rolling, setRolling] = useState(false);
+  const [diceShown, setDiceShown] = useState(false);
   const [diceFace, setDiceFace] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -305,9 +348,14 @@ function GameScreen({
   const diceTimer = useRef(0);
   const holdTimer = useRef(0);
   const toastLock = useRef(false);
+  const holdingRef = useRef(false);
   const pendingToast = useRef<OutcomeToast | null>(null);
   const pendingChest = useRef("");
   const promptReadyAt = useRef(0);
+  const [dayBanner, setDayBanner] = useState("");
+  const dayBannerTimer = useRef(0);
+  const [shownDay, setShownDay] = useState(state.round);
+  const [watching, setWatching] = useState(false);
   const [targetItem, setTargetItem] = useState<ItemId | null>(null);
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
@@ -340,16 +388,47 @@ function GameScreen({
   const [tileId, setTileId] = useState<string | null>(null);
   const [presentedSeq, setPresentedSeq] = useState(state.seq);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const drag = useRef({ active: false, moved: false, x: 0, y: 0, pinch: 0, zoom: 1 });
+  const drag = useRef({ active: false, moved: false, x: 0, y: 0, pinch: 0, zoom: 1, angle: 0, turning: false });
   const player = state.players[shownSeat] ?? state.players[state.currentPlayer]!;
   const humanTurn = !state.players[state.currentPlayer]!.isAI && state.phase !== "GAME_OVER";
   const caughtUp = presentedSeq >= eventSeqOf(state);
   const presenting = busy || rolling || holding || !caughtUp;
+  // The big die leaves shortly after it lands, so it never covers the walk
+  useEffect(() => {
+    if (rolling) {
+      setDiceShown(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setDiceShown(false), 420);
+    return () => window.clearTimeout(timer);
+  }, [rolling]);
   const canRoll = humanTurn && state.phase === "PRE_ROLL" && !presenting;
+  const [aiming, setAiming] = useState(false);
+  const aimHandle = useRef<AimHandle | null>(null);
+  // Which way of throwing this turn brought
+  const seated = state.players[state.currentPlayer]!;
+  const machine = machineFor(state, seated, diceSpan(seated));
+  const machineOpen = useRef(false);
+  machineOpen.current = aiming && canRoll && machine !== "bar";
+  const [spinShown, setSpinShown] = useState<Spin | null>(null);
+  useEffect(() => {
+    if (!isCalendar(state) || state.onlineRoom) return;
+    const timer = window.setTimeout(warmMachines, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const aimSince = useRef(0);
+  // The needle stops counting the moment anything else needs the player
+  useEffect(() => {
+    if (!canRoll || bagOpen || menuOpen || profileSeat !== null || scoreOpen) setAiming(false);
+  }, [canRoll, bagOpen, menuOpen, profileSeat, scoreOpen]);
   const heroOnTile = boardRef.current.heroOnLandingTile(state);
+  // The board timer outlives many renders, so it reads the hold from here and never from its own old copy
+  holdingRef.current = holding;
   const poseReady = performance.now() >= promptReadyAt.current && !holding && !busy && !rolling;
   const promptOpen = canShowPrompt(presentedSeq, eventSeqOf(state), heroOnTile, poseReady, cameraReady);
   const actionReady = promptOpen;
+  const humans = state.players.filter((seat) => !seat.isAI);
+  const humansOut = humans.length > 0 && humans.every((seat) => !seat.alive) && state.phase !== "GAME_OVER";
   const chestLocked = chestPickLocked(state.phase, chestUi.index);
   const debugOn = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "1" && !state.onlineRoom;
 
@@ -369,6 +448,11 @@ function GameScreen({
     };
   }, [state, debugOn]);
 
+  // Turn the calendar page only after the last hero of the day has finished walking
+  useEffect(() => {
+    if (!presenting) setShownDay(state.round);
+  }, [presenting, state.round]);
+
   // Chime once when the fork prompt itself appears
   useEffect(() => {
     if (!(state.phase === "AWAITING_DIRECTION" && humanTurn && actionReady && state.pending?.kind === "direction")) return;
@@ -380,8 +464,11 @@ function GameScreen({
 
   stateRef.current = state;
   dispatchRef.current = dispatch;
-  speedRef.current = speed;
-  boardRef.current.speed = speed;
+  // Computers hurry along so the wait between your turns stays short
+  // A long walk goes quicker too
+  const pace = Math.min(3, speed + (player.isAI ? 1 : 0) + (state.lastSteps > 6 ? 1 : 0)) as 1 | 2 | 3;
+  speedRef.current = pace;
+  boardRef.current.speed = pace;
   boardRef.current.camera.overview = overview;
   boardRef.current.showTurnMark = canRoll;
   boardRef.current.tilesAcross = tiles;
@@ -416,8 +503,20 @@ function GameScreen({
 
   // Keep every prompt closed until the landing pose has played
   function armPromptPose() {
-    promptReadyAt.current = performance.now() + PROMPT_POSE_MS;
-    holdFor(PROMPT_POSE_MS);
+    const wait = Math.max(PROMPT_POSE_MS / (stateRef.current.players[boardRef.current.followSeat]?.isAI ? speedRef.current : 1), promptReadyAt.current - performance.now());
+    promptReadyAt.current = performance.now() + wait;
+    holdFor(wait);
+  }
+
+  // Announce the day and hold every prompt until the banner has been read
+  function announceDay(message: string, day: number) {
+    const wait = Math.round(1700 / speedRef.current) + 200;
+    setDayBanner(message);
+    setShownDay(day);
+    window.clearTimeout(dayBannerTimer.current);
+    dayBannerTimer.current = window.setTimeout(() => setDayBanner(""), wait);
+    promptReadyAt.current = performance.now() + wait;
+    holdFor(wait);
   }
 
   // Drive the board, footsteps, and juice from one presented event
@@ -435,6 +534,7 @@ function GameScreen({
       return;
     }
     if (event.type === "dice_roll") return;
+    if (event.type === "day_event") announceDay(event.message, event.amount ?? stateRef.current.round);
     soundEngine.playEvent(event.type);
     if (event.type === "buy_land" || event.type === "upgrade_land") soundEngine.play("collect_gold");
     board.presentEvent(live, event);
@@ -525,6 +625,7 @@ function GameScreen({
     if (dice) {
       setRolling(true);
       setDiceFace(dice.amount ?? result.state.lastSteps);
+      setSpinShown(result.state.lastSpin ?? null);
       setBusy(true);
       pendingSync.current = { state: result.state, events: result.events };
       window.clearTimeout(diceTimer.current);
@@ -533,16 +634,17 @@ function GameScreen({
         pendingSync.current = null;
         setRolling(false);
         if (queued) playBoard(queued.state, queued.events);
-      }, Math.round(600 / speed));
+      }, Math.round(600 / speedRef.current));
     } else {
       playBoard(result.state, result.events);
     }
     maybeCutin(result.state, result.events);
+    // A second tap in the same frame must meet the new state, not the old one
+    stateRef.current = result.state;
     onState(result.state);
     if (result.state.dongfangUnlocked) onUnlock();
     if (result.state.phase === "GAME_OVER") {
-      wuxiaAudio.setMood("victory");
-      onWin();
+      if (humanWon(result.state)) onWin();
     }
     return true;
   }
@@ -554,12 +656,12 @@ function GameScreen({
     const heroId = next.players[hit.playerId ?? next.currentPlayer]?.heroId;
     if (!heroId) return;
     setCutin({ heroId, title: hit.message });
-    window.setTimeout(() => setCutin(null), speed === 3 ? 280 : speed === 2 ? 450 : 800);
+    window.setTimeout(() => setCutin(null), speedRef.current === 3 ? 280 : speedRef.current === 2 ? 450 : 800);
   }
 
   useEffect(() => {
     if (state.phase === "GAME_OVER") {
-      wuxiaAudio.setMood("victory");
+      wuxiaAudio.setMood(humanWon(state) ? "victory" : "title");
       setScoreOpen(false);
       setProfileSeat(null);
       setBagOpen(false);
@@ -582,6 +684,7 @@ function GameScreen({
     const board = boardRef.current;
     board.sync(stateRef.current, []);
     board.followSeat = stateRef.current.currentPlayer;
+    const detach = board instanceof TownBoard && glRef.current ? board.attach(glRef.current, () => setTownReady(true)) : null;
     let raf = 0;
     let last = performance.now();
     let bufW = 0;
@@ -610,6 +713,11 @@ function GameScreen({
     const loop = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
+      // The town rests while a mini-game fills the screen
+      if (arcadeRef.current || machineOpen.current) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
       fitBuffer();
       const viewW = Math.max(1, wrap?.clientWidth || canvas.clientWidth);
       const viewH = Math.max(1, wrap?.clientHeight || canvas.clientHeight);
@@ -635,8 +743,8 @@ function GameScreen({
             players: board.presentedHeroes().map((hero) => ({
               id: hero.id,
               tile: hero.tile,
-              x: rect.left + (hero.x - board.camera.x) * board.camera.scale + rect.width / 2,
-              y: rect.top + (hero.y - board.camera.y) * board.camera.scale + rect.height / 2,
+              x: rect.left + board.worldToScreen(hero.x, hero.y, rect.width, rect.height).x,
+              y: rect.top + board.worldToScreen(hero.x, hero.y, rect.width, rect.height).y,
             })),
           },
         };
@@ -646,6 +754,7 @@ function GameScreen({
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
+      detach?.();
       observer?.disconnect();
       window.removeEventListener("resize", fitBuffer);
       window.removeEventListener("orientationchange", fitBuffer);
@@ -695,20 +804,23 @@ function GameScreen({
           boardRef.current.flyToSeat(seat);
         setShownSeat((prev) => (prev === seat ? prev : seat));
       }
-      const poseReadyNow = performance.now() >= promptReadyAt.current && !holding;
+      const poseReadyNow = performance.now() >= promptReadyAt.current && !holdingRef.current;
       const cameraReadyNow = boardRef.current.landingCameraReady(stateRef.current);
       setCameraReady((prev) => (prev === cameraReadyNow ? prev : cameraReadyNow));
       const canvas = canvasRef.current;
       if (canvas) {
         const box = canvas.getBoundingClientRect();
-        const nextAnchor = boardRef.current.heroScreenPoint(box, stateRef.current.currentPlayer);
+        const nextAnchor = boardRef.current.heroScreenPoint(box, boardRef.current.followSeat);
         setHeroAnchor((prev) => {
           if (!nextAnchor) return prev;
           if (prev && Math.abs(prev.x - nextAnchor.x) < 0.5 && Math.abs(prev.y - nextAnchor.y) < 0.5) return prev;
           return nextAnchor;
         });
       }
-      if (!animating && !rolling && canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow, cameraReadyNow)) {
+      // A banner belongs to the hero in view. The camera only moves to the next seat once it has gone, so it must not wait for that seat.
+      const inView = { ...stateRef.current, currentPlayer: boardRef.current.followSeat };
+      const viewSettled = boardRef.current.heroOnLandingTile(inView) && (boardRef.current.landingCameraReady(inView) || inView.currentPlayer !== stateRef.current.currentPlayer);
+      if (!animating && !rolling && canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), viewSettled, poseReadyNow, true)) {
           if (pendingChest.current) {
             const message = pendingChest.current;
             pendingChest.current = "";
@@ -722,9 +834,13 @@ function GameScreen({
           }
           if (pendingToast.current && !toastLock.current) {
           toastLock.current = true;
-          setToast(pendingToast.current);
+          const shown = pendingToast.current;
+          setToast(shown);
           pendingToast.current = null;
-          const wait = 1300;
+          // News between computers only needs a glance
+          const live = stateRef.current;
+          const mine = live.players[live.currentPlayer]?.isAI === false || live.players[boardRef.current.followSeat]?.isAI === false;
+          const wait = mine ? 1300 : 850;
           holdFor(wait);
           window.setTimeout(() => {
             setToast(null);
@@ -784,14 +900,19 @@ function GameScreen({
     if (state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI) return;
     if (!state.players[state.currentPlayer]!.isAI) return;
     if (presenting) return;
+    if (humansOut && !watching) return;
     if (state.onlineRoom) {
       const roomId = new URLSearchParams(window.location.search).get("room");
       if (!roomId || sessionStorage.getItem("jy_room_host") !== roomId) return;
     }
     boardRef.current.flyToSeat(state.currentPlayer);
-    const timer = window.setTimeout(() => {
-      if (boardRef.current.isAnimating() || pendingSync.current) return;
-      if (!presentationCaughtUp(presenterRef.current, eventSeqOf(stateRef.current))) return;
+    // Keep asking until the board is still: a close-up may outlast the thinking time
+    let timer = 0;
+    const act = () => {
+      if (boardRef.current.isAnimating() || pendingSync.current || !presentationCaughtUp(presenterRef.current, eventSeqOf(stateRef.current))) {
+        timer = window.setTimeout(act, 100);
+        return;
+      }
       const cmd = chooseAiCommand(stateRef.current);
       if (!dispatch(cmd)) {
         const phase = stateRef.current.phase;
@@ -799,13 +920,15 @@ function GameScreen({
         else if (phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
         else if (phase === "AWAITING_LAND_CHOICE") dispatch({ type: "BUY_OR_UPGRADE", accept: false });
         else if (phase === "AWAITING_JAIL") dispatch({ type: "JAIL_ESCAPE", accept: true });
+        else if (phase === "AWAITING_PARRY") dispatch({ type: "PARRY", grade: "none" });
         else if (phase === "AWAITING_DIRECTION" && stateRef.current.pending?.kind === "direction") {
           dispatch({ type: "CHOOSE_DIRECTION", nextNodeId: stateRef.current.pending.choices[0]! });
         } else if (phase === "PRE_ROLL") dispatch({ type: "ROLL_DICE" });
       }
-    }, Math.round(600 / speed) + 400);
+    };
+    timer = window.setTimeout(act, Math.round(350 / speedRef.current) + 60);
     return () => window.clearTimeout(timer);
-  }, [state, speed, presenting]);
+  }, [state, speed, presenting, humansOut, watching]);
 
   useEffect(() => {
     const miniIds = MAP_V2.filter((node) => node.type === "minigame").map((node) => node.id);
@@ -837,7 +960,7 @@ function GameScreen({
       arcadeRef.current = null;
       if (demoMini) setDemo(null);
       else dispatch({ type: "MINIGAME_COMPLETE", gameId, rankings: resolveMiniGame(stateRef.current, gameId) });
-    }, Math.round(miniTimeoutSec(gameId) * 1000) + 400);
+    }, Math.round(miniVisitSec(gameId) * 1000) + 6000);
     return () => {
       window.clearTimeout(timeout);
       soundEngine.setMini(false);
@@ -851,9 +974,11 @@ function GameScreen({
     function onKey(event: KeyboardEvent) {
       if (event.key === " " && canRoll) {
         event.preventDefault();
-        roll();
+        if (!event.repeat) pressDice();
       }
       if (event.key === "m" || event.key === "M") setOverview((open) => !open);
+      if (townBoard && (event.key === "q" || event.key === "Q")) townBoard.turnBy(-1);
+      if (townBoard && (event.key === "e" || event.key === "E")) townBoard.turnBy(1);
       if (event.key === "c" || event.key === "C") {
         boardRef.current.camera.dragX = 0;
         boardRef.current.camera.dragY = 0;
@@ -863,13 +988,48 @@ function GameScreen({
         if (state.phase === "AWAITING_PASS_SHOP") dispatch({ type: "PASS_SHOP", action: "SKIP" });
       }
       if (humanTurn && actionReady && state.phase === "AWAITING_DIRECTION" && state.pending?.kind === "direction") {
-        const pick = arrowPick(state, event.key);
+        const pick = arrowPick(state, event.key, boardRef.current);
         if (pick) pickFork(pick);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [state, humanTurn, canRoll, actionReady]);
+
+  // First press starts the needle, the next one stops it; a locked number needs no aim
+  function pressDice() {
+    if (!canRoll) return;
+    if (player.controlSteps !== null || state.stepControl || state.debugRoll !== null) {
+      roll();
+      return;
+    }
+    soundEngine.unlock();
+    if (aiming) aimHandle.current?.stop();
+    else {
+      aimSince.current = performance.now();
+      setDicePick(false);
+      setAiming(true);
+    }
+  }
+
+  // Letting go after a real hold throws at once
+  function releaseDice(held: number) {
+    if (aiming && held > 260 && performance.now() - aimSince.current > 260) aimHandle.current?.stop();
+  }
+
+  // Walk what the machine showed
+  function spinDone(spin: Spin) {
+    setAiming(false);
+    if (canRoll) dispatch({ type: "ROLL_DICE", spin });
+  }
+
+  // Throw at the number under the needle
+  function throwAt(aim: number, grip: AimGrip) {
+    setAiming(false);
+    if (!canRoll) return;
+    soundEngine.play("dice_roll");
+    dispatch({ type: "ROLL_DICE", aim, grip });
+  }
 
   // Roll after the dice callout; the board walk starts once the number is shown
   function roll(steps?: number) {
@@ -900,6 +1060,7 @@ function GameScreen({
   return (
     <div className={"game-stage layout-" + layout + (state.phase === "GAME_OVER" ? " game-over" : "")}>
       <div className="world-canvas-wrap">
+      {townBoard ? <canvas ref={glRef} className="town-canvas" aria-hidden="true" /> : null}
       <canvas
         ref={canvasRef}
         className="world-canvas"
@@ -908,10 +1069,11 @@ function GameScreen({
           const canvas = canvasRef.current!;
           canvas.setPointerCapture(event.pointerId);
           pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          drag.current = { active: true, moved: false, x: event.clientX, y: event.clientY, pinch: 0, zoom: boardRef.current.camera.zoomMul };
+          drag.current = { active: true, moved: false, x: event.clientX, y: event.clientY, pinch: 0, zoom: boardRef.current.camera.zoomMul, angle: 0, turning: event.button === 2 || event.shiftKey };
           if (pointers.current.size === 2) {
             const pts = [...pointers.current.values()];
             drag.current.pinch = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+            drag.current.angle = Math.atan2(pts[1]!.y - pts[0]!.y, pts[1]!.x - pts[0]!.x);
           }
           boardRef.current.setPeeking(true);
         }}
@@ -921,6 +1083,16 @@ function GameScreen({
           if (pointers.current.size >= 2) {
             const pts = [...pointers.current.values()];
             const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+            const angle = Math.atan2(pts[1]!.y - pts[0]!.y, pts[1]!.x - pts[0]!.x);
+            if (townBoard) {
+              const twist = turnBetween(drag.current.angle, angle);
+              // Ignore the small wobble of a plain pinch
+              if (drag.current.turning || Math.abs(twist) > 0.14) {
+                if (drag.current.turning) townBoard.twistBy(twist);
+                drag.current.turning = true;
+                drag.current.angle = angle;
+              }
+            }
             if (drag.current.pinch > 0) boardRef.current.pinchTo(drag.current.zoom * (dist / drag.current.pinch));
             drag.current.moved = true;
             return;
@@ -929,7 +1101,8 @@ function GameScreen({
           const dy = event.clientY - drag.current.y;
           if (Math.hypot(dx, dy) > 8) drag.current.moved = true;
           if (drag.current.moved) {
-            boardRef.current.panBy(event.clientX - drag.current.x, event.clientY - drag.current.y);
+            if (townBoard && drag.current.turning) townBoard.twistBy(-(event.clientX - drag.current.x) * 0.008);
+            else boardRef.current.panBy(event.clientX - drag.current.x, event.clientY - drag.current.y);
             drag.current.x = event.clientX;
             drag.current.y = event.clientY;
           }
@@ -940,16 +1113,17 @@ function GameScreen({
           if (drag.current.moved || pointers.current.size > 0) return;
           const canvas = canvasRef.current!;
           const rect = canvas.getBoundingClientRect();
-          const world = boardRef.current.screenToWorld(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
-          const arrows = getForkArrows(state, boardRef.current.camera, readForkViewport(canvas, readSafeInsets()), nodeWorld);
+          const arrows = boardForkArrows(boardRef.current, state, canvas);
           const arrow = hitForkArrow(arrows, event.clientX, event.clientY);
           if (arrow && humanTurn && actionReady) {
             pickFork(arrow);
             return;
           }
-          const nodeId = boardRef.current.hitNode(world.x, world.y);
+          const nodeId = boardRef.current.tapNode(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
           if (nodeId) setTileId(nodeId);
         }}
+        onContextMenu={(event) => event.preventDefault()}
+        onWheel={(event) => boardRef.current.pinchTo(boardRef.current.camera.zoomMul * Math.exp(-event.deltaY * 0.0012))}
         onPointerCancel={(event) => {
           pointers.current.delete(event.pointerId);
           boardRef.current.setPeeking(false);
@@ -979,8 +1153,11 @@ function GameScreen({
         overview={overview}
         status={turnStatus(state, player, canRoll, rolling, diceFace, presenting)}
         layout={layout}
-        actingId={state.currentPlayer}
-        onRoll={() => roll()}
+        actingId={player.id}
+        aiming={aiming}
+        day={shownDay}
+        onRoll={pressDice}
+        onRelease={releaseDice}
         onToggleBag={() => setBagOpen((open) => !open)}
         onOpenMenu={() => setMenuOpen(true)}
         onOverviewHold={setOverview}
@@ -989,12 +1166,28 @@ function GameScreen({
         onOpenScoreboard={() => setScoreOpen(true)}
       />
 
-      {diceFace !== null && (rolling || busy) ? (
+      {townBoard ? <TownControls board={townBoard} stateRef={stateRef} overview={overview} onOverview={setOverview} speed={speed} onSpeed={setSpeed} /> : null}
+
+      {diceFace !== null && (rolling || diceShown) ? (
         <div className="dice-callout">
-          <DiceCube face={diceFace} ms={Math.round(600 / speed)} />
+          {spinShown ? <SpinFace spin={spinShown} /> : <DiceCube face={diceFace} ms={Math.round(600 / speed)} />}
           <span className={rolling ? "dice-result" : "dice-result shown"}>掷出 {diceFace} 点！</span>
         </div>
       ) : null}
+
+      {aiming && canRoll && machine !== "bar" ? (
+        <MachinePlay key={state.turnSerial} state={state} player={seated} machine={machine} onDone={spinDone} onLeave={() => setAiming(false)} onFail={() => roll()} />
+      ) : null}
+
+      {aiming && canRoll && machine === "bar" ? (
+        <AimGauge state={state} player={state.players[state.currentPlayer]!} handle={aimHandle} onLook={(nodeId) => { boardRef.current.aimNode = nodeId; }} onDone={throwAt} />
+      ) : null}
+
+      {state.phase === "AWAITING_PARRY" && humanTurn && actionReady ? (
+        <ParryPanel key={state.turnSerial} state={state} player={state.players[state.currentPlayer]!} onDone={(grade) => dispatch({ type: "PARRY", grade })} />
+      ) : null}
+
+      {dayBanner ? <div className="day-banner p12-scroll" role="status">{dayBanner}</div> : null}
 
       {toast ? (
         <div className="rent-toast p12-scroll near-hero" style={heroAnchor ? (() => {
@@ -1007,7 +1200,7 @@ function GameScreen({
           <span>{toast.text}</span>
           {toast.amount !== undefined ? (
             <b className={toast.gain ? "gain" : "loss"}>
-              <i className="p12-coin" />
+              <i className="p12-ingot" />
               {(toast.amount > 0 ? "+" : "−") + Math.abs(toast.amount) + "两"}
             </b>
           ) : null}
@@ -1053,7 +1246,7 @@ function GameScreen({
       >
         <div className="bank-balances">
           <div className="p12-inset">
-            <i className="p12-coin" />
+            <i className="p12-ingot" />
             <span>随身现银</span>
             <b className="p12-num">{player.cash.toLocaleString("zh-CN")} 两</b>
           </div>
@@ -1125,8 +1318,9 @@ function GameScreen({
           return (
             <>
               <p className="shop-wallet">
-                <i className="p12-coin" /> 现银 {buyer.cash.toLocaleString("zh-CN")}两 · 行囊 {buyer.items.length}/{slots}
+                <i className="p12-ingot" /> 现银 {buyer.cash.toLocaleString("zh-CN")}两 · 行囊 {buyer.items.length}/{slots}
                 {full ? " · 行囊已满" : ""}
+                {(buyer.coins ?? 0) > 0 ? <span className="shop-coins"> · 铜钱 {buyer.coins}枚</span> : null}
               </p>
               <div className="shop-rows">
                 {state.pending?.kind === "shop"
@@ -1147,6 +1341,11 @@ function GameScreen({
                             <div>
                               <b>{itemById(itemId).name}</b>
                               <p>{itemById(itemId).text}</p>
+                              {shopQuote(buyer, itemById(itemId).price).coins > 0 ? (
+                                <p className="shop-coins">
+                                  铜钱抵{shopQuote(buyer, itemById(itemId).price).coins * COIN_VALUE}两
+                                </p>
+                              ) : null}
                             </div>
                             <button
                               type="button"
@@ -1191,7 +1390,7 @@ function GameScreen({
           state.pending?.kind === "buy"
             ? "空地 · 可买"
             : state.pending?.kind === "upgrade"
-              ? "你的产业 · " + state.pending.nextLevel + "级"
+              ? "你的产业 · 可升到" + state.pending.nextLevel + "级"
               : undefined
         }
         open={state.phase === "AWAITING_LAND_CHOICE" && !!state.pending && humanTurn && actionReady}
@@ -1237,12 +1436,12 @@ function GameScreen({
             <>
               <div className="land-art">
                 <div className="building-stand">
-                  <img src={level <= 0 ? "/assets/props/deed-neutral.webp" : playerBuildingUrl(buyer.id, Math.min(4, Math.max(1, level)))} alt="" />
+                  <img className={townBoard ? "town-shot" : ""} src={townBoard?.deedPicture(nodeId, prop?.owner ?? null, prop?.owner == null ? 0 : Math.max(1, level)) ?? (level <= 0 ? "/assets/props/deed-neutral.webp" : playerBuildingUrl(buyer.id, Math.min(4, Math.max(1, level))))} alt="" />
                   <i className="building-plinth" />
                 </div>
-                {state.pending?.kind === "upgrade" ? (
-                  <div className="building-stand next">
-                    <img src={playerBuildingUrl(buyer.id, Math.min(4, Math.max(1, nextLevel)))} alt="" />
+                {state.pending?.kind === "upgrade" || (townBoard && state.pending?.kind === "buy") ? (
+                  <div className={"building-stand next" + (state.pending?.kind === "upgrade" ? " upgrade" : "")}>
+                    <img className={townBoard ? "town-shot" : ""} src={townBoard?.deedPicture(nodeId, buyer.id, Math.min(4, Math.max(1, nextLevel))) ?? playerBuildingUrl(buyer.id, Math.min(4, Math.max(1, nextLevel)))} alt="" />
                     <i className="building-plinth" />
                   </div>
                 ) : null}
@@ -1284,14 +1483,14 @@ function GameScreen({
 
       {state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady && state.pending?.kind === "direction" ? (
         <>
-          <ForkArrowButtons
+          {menuOpen || profileSeat !== null || bagOpen || scoreOpen || overview || tileId ? null : <ForkArrowButtons
             board={boardRef.current}
             canvas={canvasRef.current}
             state={state}
             flashId={forkFlash}
             onPick={pickFork}
-          />
-          <ScrollSheet title="请选择前进方向" open scrim={false} sheetClass="fork-sheet" anchor={heroAnchor}>
+          />}
+          {townBoard ? null : <ScrollSheet title="请选择前进方向" open scrim={false} sheetClass="fork-sheet" anchor={heroAnchor}>
             <div className="fork-choices">
               {state.pending.choices.map((nodeId) => (
                 <SheetButton key={nodeId} kind="parchment" className={forkFlash === nodeId ? "picked" : ""} onClick={() => pickFork(nodeId)}>
@@ -1302,13 +1501,13 @@ function GameScreen({
                 </SheetButton>
               ))}
             </div>
-          </ScrollSheet>
+          </ScrollSheet>}
         </>
       ) : null}
 
       <ScrollSheet
-        title="奇遇宝箱"
-        subtitle="仙人圈"
+        title={state.dayEvent?.kind === "sage" ? "扫地僧赠宝" : "奇遇宝箱"}
+        subtitle={state.dayEvent?.kind === "sage" ? "周日" : "仙人圈"}
         open={chestSheetStaysOpen(state.phase, chestLatched, humanTurn) || demo === "chest" || (!!chestReward && state.phase !== "AWAITING_CHEST")}
         anchor={heroAnchor}
       >
@@ -1328,7 +1527,7 @@ function GameScreen({
           </button>
         ) : (
           <>
-            <p>{chestLocked && chestUi.index !== null ? chestOpenPrompt(chestUi.index) : "选一口宝箱打开，福祸各安天命。"}</p>
+            <p>{chestLocked && chestUi.index !== null ? chestOpenPrompt(chestUi.index) : state.dayEvent?.kind === "sage" ? "选一口宝箱打开：两福一祸。" : "选一口宝箱打开，福祸各安天命。"}</p>
             <div className="chest-stage sheet-chests">
               {([0, 1, 2] as const).map((index) => (
                 <button
@@ -1409,7 +1608,22 @@ function GameScreen({
 
       {(state.phase === "AWAITING_MINIGAME" && !state.players[state.currentPlayer]!.isAI && actionReady) || demo === "mini" ? <canvas ref={miniRef} className="mini-canvas" /> : null}
 
-      {state.phase === "GAME_OVER" ? <VictoryScreen state={state} onExit={onExit} /> : null}
+      {state.phase === "GAME_OVER" ? <VictoryScreen state={state} onRematch={state.onlineRoom ? null : onRematch} onExit={onExit} /> : null}
+
+      <ScrollSheet
+        title="退出江湖"
+        open={humansOut && !watching && !presenting && cameraReady && !!heroAnchor}
+        anchor={heroAnchor}
+        footer={
+          <>
+            {state.onlineRoom ? null : <SheetButton onClick={onRematch}>再来一局</SheetButton>}
+            <SheetButton kind="parchment" onClick={() => setWatching(true)}>继续观战</SheetButton>
+            <SheetButton kind="parchment" onClick={onExit}>回到标题</SheetButton>
+          </>
+        }
+      >
+        <p>{humans.map((seat) => seat.name).join("、")}银两散尽，地契归公，本局到此为止。胜败乃兵家常事，大侠可重新来过。</p>
+      </ScrollSheet>
 
       <AudioMenu
         open={menuOpen}
@@ -1533,7 +1747,29 @@ function GameScreen({
   );
 }
 
-// Profile sheet listing cash, lots, items, and quirks
+// The hero's full painting with leftover white paper cleared
+function HeroPicture({ heroId }: { heroId: HeroId }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const image = new Image();
+    image.onload = () => {
+      if (!canvas) return;
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(image, 0, 0);
+      clearPaper(ctx, canvas.width, canvas.height, HERO_ART[heroId].rest.holes ?? []);
+    };
+    image.src = standeeUrl(heroId);
+    return () => {
+      image.onload = null;
+    };
+  }, [heroId]);
+  return <canvas ref={ref} className="who-art" aria-hidden="true" />;
+}
+
+// Everything about one seat: who they are, what they are worth, and what they hold
 function ProfileBody({ state, seatId, onOpenBag }: { state: GameState; seatId: number; onOpenBag?: () => void }) {
   const [openItem, setOpenItem] = useState<string | null>(null);
   const seat = state.players[seatId];
@@ -1542,56 +1778,41 @@ function ProfileBody({ state, seatId, onOpenBag }: { state: GameState; seatId: n
   const lots = state.properties.filter((prop) => prop.owner === seat.id);
   const worth = landWorth(state, seat);
   return (
-    <div className="profile-sheet">
-      <div className="profile-col profile-main">
-        <div className="profile-hero">
-          <div className="profile-stand">
-            <img src={standeeUrl(seat.heroId)} alt="" />
-            <img className="hero-plinth" src="/assets/ui/hero-plinth.webp" alt="" />
-          </div>
-          <div className="profile-copy">
-            <P12Medal seatId={seat.id} size={44}>
-              <img className="portrait" src={portraitUrl(seat.heroId)} alt="" />
-            </P12Medal>
-            <div className="p12-nameplate">{seat.name}</div>
-            <em className="profile-title">{hero.title}</em>
-            <p className="profile-banter">「{seat.banter || hero.banter[0]}」</p>
-          </div>
+    <div className={"profile-sheet who s" + seat.id}>
+      <div className="who-card">
+        <i className="who-title">{hero.title}</i>
+        <HeroPicture heroId={seat.heroId} />
+        <b className="who-name">{seat.name}</b>
+        <p className="who-quip">「{seat.banter || hero.banter[0]}」</p>
+      </div>
+      <div className="who-main">
+        <div className="who-wallet">
+          {([["icon-ingot", "现银", seat.cash], ["icon-seal", "钱庄", seat.bank], ["icon-signboard", "地产", worth.land + worth.buildings]] as const).map(([icon, label, value]) => (
+            <div key={label} className="who-sum">
+              <img src={"/assets/ui/kit/" + icon + ".webp"} alt="" />
+              <span>{label}</span>
+              <b>{value.toLocaleString("zh-CN")}</b>
+            </div>
+          ))}
         </div>
-        <div className="profile-wallet">
-          <div className="value-tile">
-            <span>现银</span>
-            <b className="p12-num">{seat.cash.toLocaleString("zh-CN")}</b>
-          </div>
-          <div className="value-tile">
-            <span>钱庄</span>
-            <b className="p12-num">{seat.bank.toLocaleString("zh-CN")}</b>
-          </div>
-          <div className="value-tile">
-            <span>地产</span>
-            <b className="p12-num">{(worth.land + worth.buildings).toLocaleString("zh-CN")}</b>
-          </div>
-        </div>
-        <div className="profile-ability perk">
-          <p className="p12-section">绝技 · {hero.buffName}</p>
+        <div className="who-trait good">
+          <i>绝技</i>
+          <b>{hero.buffName}</b>
           <p>{hero.buffText}</p>
         </div>
-        <div className="profile-ability quirk">
-          <p className="p12-section">怪癖 · {hero.debuffName}</p>
+        <div className="who-trait bad">
+          <i>怪癖</i>
+          <b>{hero.debuffName}</b>
           <p>{hero.debuffText}</p>
         </div>
-      </div>
-      <div className="profile-col profile-side">
-        <div className="profile-bag-head">
-          <p className="p12-section">所持秘籍（{seat.items.length}）</p>
-          {onOpenBag ? (
-            <SheetButton kind="parchment" onClick={onOpenBag}>
-              打开行囊
-            </SheetButton>
+        <div className="who-head">
+          <b>秘籍 {seat.items.length}</b>
+          {onOpenBag && seat.items.length > 0 ? (
+            <button type="button" className="who-more" onClick={onOpenBag}>打开行囊</button>
           ) : null}
+          {seat.items.length === 0 ? <span>行囊空空</span> : null}
         </div>
         <div className="bag-rows">
-          {seat.items.length === 0 ? <span>行囊空空</span> : null}
           {seat.items.map((itemId, index) => {
             const item = itemById(itemId);
             const key = itemId + index;
@@ -1617,9 +1838,11 @@ function ProfileBody({ state, seatId, onOpenBag }: { state: GameState; seatId: n
             );
           })}
         </div>
-        <p className="p12-section">名下地产（{lots.length}）</p>
-        <div className="profile-lots">
+        <div className="who-head">
+          <b>地产 {lots.length}</b>
           {lots.length === 0 ? <span>尚未置地</span> : null}
+        </div>
+        <div className="profile-lots">
           {lots.map((prop) => (
             <span key={prop.nodeId} className="profile-lot">
               <img src={playerBuildingUrl(seat.id, Math.min(4, Math.max(1, prop.level)))} alt="" />
@@ -1633,14 +1856,17 @@ function ProfileBody({ state, seatId, onOpenBag }: { state: GameState; seatId: n
 }
 
 // Full-screen victory with rays, plinth, scroll, medals, and coin burst
-function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void }) {
+function VictoryScreen({ state, onRematch, onExit }: { state: GameState; onRematch: (() => void) | null; onExit: () => void }) {
   const winner = state.players.find((seat) => seat.id === state.winnerIds[0]) ?? state.players[0]!;
   const rest = state.players
     .filter((seat) => seat.id !== winner.id)
     .sort((a, b) => netWorth(state, b) - netWorth(state, a));
   const rows = [winner, ...rest];
   const moods: Array<"sad" | "angry"> = ["sad", "angry", "sad"];
-  const reason = state.maxRounds ? "二十回合已满 · 身家最高者夺魁" : "身家最高者夺魁";
+  const reason = endReasonText(state);
+  const humans = rows.filter((seat) => !seat.isAI);
+  // One person against AI seats gets a personal verdict; a shared table just sees the champion
+  const verdict = humans.length !== 1 ? "" : humans[0]!.id === winner.id ? "恭喜大侠，你赢了！" : "你惜败，位列第" + (rows.indexOf(humans[0]!) + 1);
   return (
     <div className="victory-layer" role="dialog" aria-label="武林盟主">
       <div className="victory-curtain" aria-hidden="true" />
@@ -1660,6 +1886,7 @@ function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void
           <img className="victory-seal" src="/assets/ui/kit/icon-seal.webp" alt="" />
         </div>
         <div className="victory-scroll">武林盟主</div>
+        {verdict ? <p className={"victory-verdict" + (humans[0]!.id === winner.id ? " won" : "")}>{verdict}</p> : null}
         <p className="victory-reason">{reason}</p>
       </div>
       <div className="victory-side">
@@ -1684,7 +1911,7 @@ function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void
               </P12Medal>
               <span>{seat.name}</span>
               <em>
-                <i className="p12-coin" />
+                <i className="p12-ingot" />
                 {netWorth(state, seat).toLocaleString("zh-CN")}
                 <small>
                   现银 {seat.cash.toLocaleString("zh-CN")} · 地产 {(landWorth(state, seat).land + landWorth(state, seat).buildings).toLocaleString("zh-CN")} · 存款 {seat.bank.toLocaleString("zh-CN")}
@@ -1693,12 +1920,29 @@ function VictoryScreen({ state, onExit }: { state: GameState; onExit: () => void
             </div>
           ))}
         </div>
-        <button type="button" className="p12-btn vermilion victory-restart" onClick={onExit}>
-          再入江湖
-        </button>
+        <div className="victory-actions">
+          {onRematch ? (
+            <button type="button" className="p12-btn vermilion victory-restart" onClick={onRematch}>
+              再来一局
+            </button>
+          ) : null}
+          <button type="button" className={"p12-btn victory-restart " + (onRematch ? "jade" : "vermilion")} onClick={onExit}>
+            回到标题
+          </button>
+        </div>
       </div>
     </div>
   );
+}
+
+// Say why the match stopped, in the words of the rule that ended it
+function endReasonText(state: GameState): string {
+  if (state.endReason === "last") return "群雄尽退 · 独步江湖";
+  if (state.endReason === "goal") return "攒够一万五千两 · 一统江湖";
+  if (state.endReason === "bankrupt") return "有人破产 · 身家最高者夺魁";
+  if (state.endReason === "time" && isCalendar(state)) return state.maxRounds + "天期满 · 身家最高者夺魁";
+  if (state.endReason === "time") return "回合已满 · 身家最高者夺魁";
+  return "身家最高者夺魁";
 }
 
 // Tile sheet for a tapped road stop
@@ -1724,6 +1968,15 @@ function TileBody({ state, nodeId }: { state: GameState; nodeId: string }) {
 
 // Rotation that turns each face of the cube toward the player
 const DICE_TURN: Record<number, [number, number]> = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+
+// Symbols the dice machine stopped on
+function SpinFace({ spin }: { spin: Spin }) {
+  return (
+    <div className={"spin-face " + spin.machine} role="img" aria-label={spin.symbols.join(" ")}>
+      {spin.symbols.map((symbol, i) => <b key={i}>{symbol}</b>)}
+    </div>
+  );
+}
 
 // Tumbling 3D die that settles on the rolled face
 function DiceCube({ face, ms }: { face: number; ms: number }) {
@@ -1752,13 +2005,15 @@ function turnStatus(
 ): string {
   if (rolling && diceFace !== null) return player.name + " 掷出 " + diceFace + " 点！";
   if (presenting) return (player.isAI ? "电脑·" : "") + player.name + " 正在赶路…";
-  if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "请选择前进方向！";
+  if (state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI) return "还剩 " + state.remainingSteps + " 步，选个方向！";
   if (player.isAI) return "电脑·" + player.name + " 行动中";
-  if (canRoll) return player.id === 0 ? "轮到你 · " + player.name + "，点「掷骰子」" : "轮到" + player.name + "，点「掷骰子」出发";
+  if (canRoll) return player.id === 0 ? "轮到你 · " + player.name + "，按「掷骰」瞄准" : "轮到" + player.name + "，点「掷骰子」出发";
   if (state.phase === "AWAITING_LAND_CHOICE") return "停在地产上：买下、升级，或先放弃。";
   if (state.phase === "AWAITING_PASS_BANK") return "大宋银库：存钱、取钱，或继续赶路。";
   if (state.phase === "AWAITING_PASS_SHOP") return "路过店铺：买一件道具，或继续赶路。";
+  if (state.phase === "AWAITING_MINIGAME") return "比武大会：群侠同台。";
   if (state.phase === "AWAITING_CHEST") return "奇遇宝箱：点一只箱子打开。";
+  if (state.phase === "AWAITING_PARRY") return "拦路收租：看准指针，化解一招！";
   if (state.phase === "AWAITING_JAIL") return "大牢：用缩骨功，或停一回合。";
   return "轮到" + player.name + "行动";
 }
@@ -1772,6 +2027,7 @@ function silverDelta(amount: number | undefined): string {
 // Clear outcome line for silver, property, chest, and rent beats
 function outcomeToast(state: GameState, events: GameEvent[]): OutcomeToast | null {
   const toll = events.find((event) => event.type === "pay_toll");
+  const dodge = events.find((event) => event.type === "parry_win" || event.type === "parry_miss");
   if (toll) {
     const payer = toll.playerId !== undefined ? state.players[toll.playerId] : state.players[state.currentPlayer];
     const owner = state.properties.find((prop) => prop.nodeId === toll.nodeId);
@@ -1780,9 +2036,10 @@ function outcomeToast(state: GameState, events: GameEvent[]): OutcomeToast | nul
     const ownerSeat = owner && owner.owner !== null ? state.players[owner.owner] : undefined;
     const bits = ["过路费 " + Math.abs(toll.amount ?? 0) + "两"];
     if (owner && owner.owner !== null && toll.nodeId && ownsDistrict(state, owner.owner, toll.nodeId)) bits.push("街区 +50%");
-    if (payer?.heroId === "linghuchong") bits.push("令狐冲 -25%");
-    if (ownerSeat?.heroId === "huangrong") bits.push("黄蓉 +25%");
+    if (payer?.heroId === "linghuchong") bits.push("令狐冲减半");
+    if (ownerSeat?.heroId === "huangrong") bits.push("黄蓉 +60%");
     if (ownerSeat?.heroId === "dongfang" && owner && owner.level >= 4) bits.push("东方不败 +35%");
+    if (dodge) bits.push(dodge.type === "parry_win" ? "化解 " + dodge.amount + "两" : "失手多付");
     return {
       text: bits.join(" · ") + " · " + (payer?.name ?? "侠客") + " 路过「" + tile + "」",
       amount: toll.amount ?? 0,
@@ -1802,6 +2059,8 @@ function outcomeToast(state: GameState, events: GameEvent[]): OutcomeToast | nul
     const tile = buy.nodeId ? nodeById(buy.nodeId).name : "地产";
     return { text: who + (buy.type === "buy_land" ? " 买下 " : " 升级 ") + "「" + tile + "」", amount: buy.amount, payerId: buy.playerId, gain: (buy.amount ?? 0) > 0 };
   }
+  const raised = events.find((event) => event.type === "build_day" && event.playerId !== undefined && !state.players[event.playerId]?.isAI);
+  if (raised) return { text: raised.message, payerId: raised.playerId, gain: true };
   const shopBuy = events.find((event) => event.type === "shop_buy");
   if (shopBuy) {
     const itemName = shopBuy.itemId ? itemById(shopBuy.itemId).name : "秘籍";
@@ -1818,9 +2077,10 @@ function outcomeToast(state: GameState, events: GameEvent[]): OutcomeToast | nul
     event.type === "valley_enter" ||
     event.type === "heaven_enter" ||
     event.type === "heaven_reward" ||
-    event.type === "wine" ||
     event.type === "debuff_trigger" ||
     event.type === "pass_start" ||
+    event.type === "spin_jackpot" ||
+    event.type === "spin_slip" ||
     event.type === "collect_gold" ||
     event.type === "steal" ||
     event.type === "gift" ||
@@ -1850,6 +2110,34 @@ function highestBoardRent(state: GameState): number {
   return max;
 }
 
+// Fork arrows for either kind of board, in window pixels
+function boardForkArrows(board: WorldBoard, state: GameState, canvas: HTMLCanvasElement): ForkArrow[] {
+  const viewport = readForkViewport(canvas, readSafeInsets());
+  if (!isTown3d()) return getForkArrows(state, board.camera, viewport, nodeWorld);
+  const flat = { x: viewport.width / 2, y: viewport.height / 2, scale: 1 };
+  return getForkArrows(state, flat, viewport, (id) => board.forkSpot(id, viewport.width, viewport.height)!);
+}
+
+// Lean each label outward along its own road so neighbours do not cover each other, and stay on screen
+function forkLabelShift(x: number, angle: number): number {
+  const lean = x + Math.sin((angle * Math.PI) / 180) * 76;
+  return Math.round(Math.max(98, Math.min(window.innerWidth - 98, lean)) - x);
+}
+
+// What waits at the end of a road, for the label under its arrow
+function forkNote(state: GameState, choiceId: string): string {
+  const player = state.players[state.currentPlayer]!;
+  const end = forkOutcome(player.nodeId, choiceId, state.remainingSteps);
+  const node = nodeById(end.nodeId);
+  if (end.again) return "到" + node.name + "再选";
+  const stop = end.nodeId === choiceId ? "停在这里" : "停在" + node.name;
+  const prop = propertyAt(state, end.nodeId);
+  if (!prop) return stop;
+  if (prop.owner === null) return stop + " · " + buyCost(player, node.basePrice ?? 0) + "两可买";
+  if (prop.owner === player.id) return stop + " · 自家";
+  return stop + " · 付" + computeToll(state, player, prop) + "两";
+}
+
 // Pulsing fork arrows pinned over the road branches
 function ForkArrowButtons({
   board,
@@ -1865,14 +2153,22 @@ function ForkArrowButtons({
   onPick: (nextNodeId: string) => void;
 }) {
   const [spots, setSpots] = useState<
-    { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[]
+    { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string; angle: number }[]
   >([]);
   const choiceKey = state.pending?.kind === "direction" ? state.pending.choices.join(",") : "";
+  useEffect(() => {
+    if (!(board instanceof TownBoard) || state.pending?.kind !== "direction") return;
+    const from = state.players[state.currentPlayer]!.nodeId;
+    board.forkEnds = state.pending.choices.map((id) => forkOutcome(from, id, state.remainingSteps).nodeId);
+    return () => {
+      board.forkEnds = [];
+    };
+  }, [board, state, choiceKey]);
   useEffect(() => {
     let raf = 0;
     const tick = () => {
       if (canvas) {
-        const next = getForkArrows(state, board.camera, readForkViewport(canvas, readSafeInsets()), nodeWorld).map((arrow) => ({
+        const next = boardForkArrows(board, state, canvas).map((arrow) => ({
           id: arrow.id,
           x: arrow.x,
           y: arrow.y,
@@ -1880,6 +2176,7 @@ function ForkArrowButtons({
           originY: arrow.originY,
           moved: arrow.moved,
           dir: arrow.dir,
+          angle: arrow.angle ?? 0,
         }));
         setSpots((prev) => (sameSpots(prev, next) ? prev : next));
       } else {
@@ -1911,7 +2208,8 @@ function ForkArrowButtons({
           aria-label="向这个方向前进"
           onClick={() => onPick(spot.id)}
         >
-          <img src={inlineForkUrl(spot.dir)} alt="前进方向" />
+          <img src={inlineForkUrl(isTown3d() ? "up" : spot.dir)} alt="前进方向" style={isTown3d() ? { transform: "rotate(" + spot.angle + "deg)" } : undefined} />
+          {isTown3d() ? <span className={"fork-name" + (Math.abs(spot.angle) > 90 ? " below" : "")} style={{ left: "calc(50% + " + forkLabelShift(spot.x, spot.angle) + "px)" }}>{nodeById(spot.id).name}<small>{forkNote(state, spot.id).split(" · ").map((part) => <i key={part}>{part}</i>)}</small></span> : null}
         </button>
       ))}
     </>
@@ -1943,8 +2241,8 @@ function readSafeInsets(): { top: number; right: number; bottom: number; left: n
 
 // True when fork arrow screen spots have not moved
 function sameSpots(
-  prev: { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[],
-  next: { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string }[],
+  prev: { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string; angle: number }[],
+  next: { id: string; x: number; y: number; originX: number; originY: number; moved: boolean; dir: string; angle: number }[],
 ): boolean {
   if (prev.length !== next.length) return false;
   return prev.every((spot, index) => {
@@ -1962,8 +2260,7 @@ function sameSpots(
 
 // Shop price after 黄蓉's discount
 function shopAskPrice(player: PlayerState, itemId: ItemId): number {
-  const raw = itemById(itemId).price;
-  return Math.round(player.heroId === "huangrong" ? raw * 0.75 : raw);
+  return shopQuote(player, itemById(itemId).price).silver;
 }
 
 // Cash needed for the buy or upgrade currently on the sheet
@@ -1993,13 +2290,14 @@ function nextRent(state: GameState, nodeId: string, level: number): number {
 }
 
 // Map arrow keys onto the fork choice closest to that heading
-function arrowPick(state: GameState, key: string): string | null {
+function arrowPick(state: GameState, key: string, board: WorldBoard): string | null {
   if (state.pending?.kind !== "direction") return null;
-  const from = nodeWorld(state.players[state.currentPlayer]!.nodeId);
+  const locate = (id: string) => board.forkSpot(id, window.innerWidth, window.innerHeight) ?? nodeWorld(id);
+  const from = locate(state.players[state.currentPlayer]!.nodeId);
   let best: string | null = null;
   let bestScore = -1e9;
   for (const id of state.pending.choices) {
-    const node = nodeWorld(id);
+    const node = locate(id);
     const dx = node.x - from.x;
     const dy = node.y - from.y;
     let score = 0;

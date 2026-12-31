@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
 import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { HEROES, heroById } from "../data/characters.ts";
-import type { GameMode, HeroId } from "../engine/types.ts";
-import { normalizeCheat } from "../engine/index.ts";
+import type { HeroId } from "../engine/types.ts";
+import { DEFAULT_MATCH_DAYS, MATCH_LENGTHS, normalizeCheat } from "../engine/index.ts";
 import { curtainUrl, lockedStandeeUrl, portraitUrl, standeeUrl } from "../renderer/assetLoader.ts";
 import { skillBlurb } from "./pass15Copy.ts";
 import { onlineEnabled } from "./onlineFlag.ts";
@@ -35,14 +35,14 @@ export function TitleScreen({
 }: {
   unlocked: boolean;
   onUnlock: () => void;
-  onStart: (seats: SeatDraft[], mode: GameMode, seed: number) => void;
-  onCreateRoom: (seats: SeatDraft[], mode: GameMode, seed: number) => void;
+  onStart: (seats: SeatDraft[], days: number | null, seed: number) => void;
+  onCreateRoom: (seats: SeatDraft[], days: number | null, seed: number) => void;
   onJoinRoom: (roomId: string) => void;
   onOpenMenu: () => void;
 }) {
   const [focusSeat, setFocusSeat] = useState(0);
   const [playerCount, setPlayerCount] = useState(4);
-  const [mode, setMode] = useState<GameMode>("bankruptcy");
+  const [days, setDays] = useState<number | null>(DEFAULT_MATCH_DAYS);
   const [cheat, setCheat] = useState("");
   const [cheatOpen, setCheatOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -62,14 +62,14 @@ export function TitleScreen({
   const chosen = activeSeats[seatIndex]!;
   const humanCount = activeSeats.filter((seat) => !seat.isAI).length;
   const aiCount = activeSeats.length - humanCount;
-  const setupSummary = playerCount + "人 · " + humanCount + "玩家 " + aiCount + "电脑 ▸";
+  const setupSummary = playerCount + "人 · " + humanCount + "玩家 " + aiCount + "电脑 · " + (MATCH_LENGTHS.find((entry) => entry.days === days)?.label ?? "") + " ▸";
   const chosenHero = heroById(chosen.heroId);
 
   // Start the match from the seal, Enter, or Space
   function startMatchNow() {
     soundEngine.unlock();
     wuxiaAudio.setMood("board");
-    onStart(activeSeats, mode, Date.now() % 100000);
+    onStart(activeSeats, days, Date.now() % 100000);
   }
 
   // Assign a free hero, or offer a swap when another seat holds it
@@ -127,7 +127,7 @@ export function TitleScreen({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cheatOpen, setupOpen, seats, mode, playerCount]);
+  }, [cheatOpen, setupOpen, seats, days, playerCount]);
 
   // Index of the hero card nearest the carousel centre
   function centredCardIndex(): number {
@@ -154,6 +154,9 @@ export function TitleScreen({
 
   // After a swipe settles, assign a free hero or offer a swap
   function onCarouselSettle() {
+    const root = carouselRef.current;
+    // The whole cast fits on a big screen, where only a click chooses
+    if (root && root.scrollWidth <= root.clientWidth + 2) return;
     const best = centredCardIndex();
     setCardIndex(best);
     setHopKey((key) => key + 1);
@@ -313,7 +316,7 @@ export function TitleScreen({
             className="online-room start-game p12-btn vermilion"
             onClick={() => {
               setOnlineOpen(false);
-              onCreateRoom(activeSeats, mode, Date.now() % 100000);
+              onCreateRoom(activeSeats, days, Date.now() % 100000);
             }}
           >
             创建房间
@@ -380,14 +383,13 @@ export function TitleScreen({
             </div>
           ))}
         </div>
-        <p className="p12-section">胜负方式</p>
+        <p className="p12-section">对局时长 · 期满身家最高者胜</p>
         <div className="mode-row">
-          <SheetButton kind={mode === "bankruptcy" ? "lacquer" : "parchment"} onClick={() => setMode("bankruptcy")}>
-            目标一万五千两
-          </SheetButton>
-          <SheetButton kind={mode === "quick" ? "lacquer" : "parchment"} onClick={() => setMode("quick")}>
-            二十回合速战
-          </SheetButton>
+          {MATCH_LENGTHS.map((entry) => (
+            <SheetButton key={entry.label} kind={days === entry.days ? "lacquer" : "parchment"} onClick={() => setDays(entry.days)}>
+              {entry.label} · {entry.note}
+            </SheetButton>
+          ))}
         </div>
       </ScrollSheet>
     </div>

@@ -1,3 +1,4 @@
+import { boardFromSearch } from "../data/board.ts";
 import type { HeroId, ItemId } from "../engine/types.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
 import { xiangyangMapUrl } from "../world/tilemap.ts";
@@ -390,17 +391,16 @@ export function hasBakedLandmark(nodeId: string): boolean {
 }
 
 const ESSENTIAL_URLS = [
-  worldMapUrl(),
   ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
   ...SHEET_HEROES.map((heroId) => portraitUrl(heroId)),
 ];
 
 let secondaryPromise: Promise<void> | null = null;
 
-// Preload the map, four hero sheets, and four active portraits; music stays out of this burst
+// Preload the painted map when it is in use, four hero sheets, and four active portraits; music stays out of this burst
 export function preloadAssets(): Promise<void> {
   if (preloadPromise) return preloadPromise;
-  preloadPromise = Promise.all([...ESSENTIAL_URLS, ...inlineAssetUrls()].map(loadOne)).then(() => undefined);
+  preloadPromise = Promise.all([...(boardFromSearch(globalThis.location?.search ?? "") === "v5" ? [] : [worldMapUrl()]), ...ESSENTIAL_URLS, ...inlineAssetUrls()].map(loadOne)).then(() => undefined);
   return preloadPromise;
 }
 

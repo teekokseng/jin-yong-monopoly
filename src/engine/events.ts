@@ -17,7 +17,7 @@ export function emit(
 
 // Copy one player without sharing the item bag
 function clonePlayer(player: PlayerState): PlayerState {
-  return { ...player, items: player.items.slice() };
+  return { ...player, items: player.items.slice(), coins: player.coins ?? 0 };
 }
 
 // Copy a pending choice without sharing arrays
@@ -60,6 +60,9 @@ export function cloneState(state: GameState): GameState {
     saodisengNode: state.saodisengNode,
     roadItems: state.roadItems.map((item) => ({ ...item })),
     pouches: state.pouches.map((pouch) => ({ ...pouch })),
+    coins: (state.coins ?? []).slice(),
+    dayEvent: state.dayEvent ? { ...state.dayEvent } : null,
+    endReason: state.endReason ?? null,
     roadblockNode: state.roadblockNode,
     roadblockOwner: state.roadblockOwner,
     chestOpenedThisStep: state.chestOpenedThisStep,

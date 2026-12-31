@@ -27,6 +27,7 @@ const PROMPT_PHASES: TurnPhase[] = [
   "AWAITING_LAND_CHOICE",
   "AWAITING_MINIGAME",
   "AWAITING_JAIL",
+  "AWAITING_PARRY",
 ];
 
 // Engine eventSeq is the monotonic state.seq counter

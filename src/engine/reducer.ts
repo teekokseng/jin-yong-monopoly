@@ -1,6 +1,6 @@
 import { heroById } from "../data/characters.ts";
 import { ATTACK_ITEMS, ITEM_IDS, ITEMS, TOP_ITEMS, itemById } from "../data/items.ts";
-import { activateBoard } from "../data/board.ts";
+import { activateBoard, boardIdFromSaved } from "../data/board.ts";
 import { MAP_V2, UNLUCKY_FINES, heavenBounceNodeId, heavenExitNodeId, nodeById, startNodeId } from "../data/mapV2.ts";
 import { chooseAiCommand } from "./ai.ts";
 import {
@@ -13,14 +13,19 @@ import {
   netWorth,
   propertyAt,
   scaledLoss,
+  shopQuote,
   earlyValleyFine,
   upgradeCost,
 } from "./characters.ts";
+import { WEEKLY_INTEREST_CAP, dateLabel, dayKind, dayTitle, isCalendar, rentGrowth, restockCoins, weekdayLabel } from "./calendar.ts";
 import { cheatAmount, normalizeCheat } from "./cheats.ts";
 import { cloneState, emit, silver } from "./events.ts";
 import { forwardNeighbors, hopDistance, knockbackNode, rivalsOnNode } from "./graph.ts";
 import { pickMiniGame, resolveMiniGame, scaledPayout } from "./minigames.ts";
 import { nextInt, pickOne, shuffle } from "./rng.ts";
+import { isPowered, jackpotOf, machineFor, settleSpin, spinIsLegal, type SpinPay } from "./machines.ts";
+import { DICE_MACHINES } from "../data/diceMachines.ts";
+import { PARRY_SHARE, SHARP_TIP, parryOpens, throwAimed } from "./skill.ts";
 import type {
   ChestKind,
   CommandResult,
@@ -71,12 +76,28 @@ function takeItem(player: PlayerState, itemId: ItemId): boolean {
 }
 
 // Dice span for the current zone and hero quirks
-function diceSpan(player: PlayerState): { min: number; max: number } {
+export function diceSpan(player: PlayerState): { min: number; max: number } {
   if (player.zone === "unlucky") return { min: 1, max: 3 };
   if (player.zone === "heaven") return { min: 1, max: 2 };
   if (player.heroId === "yangguo" && player.turnsTaken > 0 && player.turnsTaken % 4 === 0) return { min: 1, max: 3 };
   if (player.heroId === "dongfang") return { min: 1, max: 8 };
   return { min: 1, max: 6 };
+}
+
+// Hand out what a machine paid, feed the shared pot, and light the 内力 lamps
+function paySpin(state: GameState, events: GameEvent[], player: PlayerState, paid: SpinPay): void {
+  const { jackpot, power } = DICE_MACHINES;
+  state.jackpot = paid.jackpot ? jackpot.afterWin : Math.min(jackpot.max, jackpotOf(state) + jackpot.perSpin);
+  const gain = player.heroId === "dongfang" ? paid.charge * 2 : paid.charge;
+  player.charge = isPowered(player) ? 0 : Math.min(power.full, (player.charge ?? 0) + gain);
+  if (paid.silver > 0) {
+    creditPlayer(player, paid.silver);
+    const say = paid.jackpot ? "中了大奖，独得彩池" : paid.hit ? "出手神准，赏银" : "得机台赏银";
+    emit(state, events, paid.jackpot ? "spin_jackpot" : "sharp_throw", player.name + say + paid.silver + "两。", { playerId: player.id, amount: paid.silver });
+  } else if (paid.silver < 0) {
+    chargePlayer(state, player, -paid.silver);
+    emit(state, events, "spin_slip", player.name + "脚下一滑，掉了" + -paid.silver + "两。", { playerId: player.id, amount: paid.silver });
+  }
 }
 
 // Warp a player into 恶人谷 and clear remaining steps
@@ -150,11 +171,11 @@ function equalizeCash(state: GameState, events: GameEvent[]): void {
   emit(state, events, "equalize", "现银均分为" + share + "两。", { amount: share });
 }
 
-// Open a shuffled 3-chest gamble
-function openChest(state: GameState, events: GameEvent[]): void {
-  const good = pickOne(state, GOOD_CHESTS);
-  const curses = shuffle(state, CURSE_CHESTS).slice(0, 2);
-  const chests = shuffle(state, [good, curses[0]!, curses[1]!]);
+// Open a shuffled 3-chest gamble. A road find hides one good chest; the Sunday gift hides two.
+function openChest(state: GameState, events: GameEvent[], goodCount: 1 | 2 = 1): void {
+  const good = goodCount === 1 ? [pickOne(state, GOOD_CHESTS)] : shuffle(state, GOOD_CHESTS).slice(0, goodCount);
+  const curses = shuffle(state, CURSE_CHESTS).slice(0, 3 - goodCount);
+  const chests = shuffle(state, [...good, ...curses]);
   state.phase = "AWAITING_CHEST";
   state.pending = { kind: "chest", chests };
   state.chestOpenedThisStep = true;
@@ -204,6 +225,12 @@ function applyChest(state: GameState, events: GameEvent[], kind: ChestKind): voi
 
 // Collect road items and pouches on the current node
 function collectRoadLoot(state: GameState, events: GameEvent[], player: PlayerState): void {
+  const coinIndex = state.coins.indexOf(player.nodeId);
+  if (coinIndex >= 0) {
+    state.coins.splice(coinIndex, 1);
+    player.coins += 1;
+    emit(state, events, "coin_pick", player.name + "拾得一枚铜钱。", { playerId: player.id, nodeId: player.nodeId });
+  }
   const pouchIndex = state.pouches.findIndex((pouch) => pouch.nodeId === player.nodeId);
   if (pouchIndex >= 0) {
     const pouch = state.pouches[pouchIndex]!;
@@ -243,7 +270,7 @@ function resolveBump(state: GameState, events: GameEvent[], player: PlayerState)
       emit(state, events, "bomb_pass", rival.name + "把雷火弹传给" + player.name + "。", { playerId: player.id });
     }
     if (player.heroId === "yangguo") {
-      const stolen = Math.min(250, rival.cash + rival.bank);
+      const stolen = Math.min(60, rival.cash + rival.bank);
       const fromCash = Math.min(rival.cash, stolen);
       rival.cash -= fromCash;
       rival.bank -= stolen - fromCash;
@@ -253,7 +280,7 @@ function resolveBump(state: GameState, events: GameEvent[], player: PlayerState)
       emit(state, events, "SILVER_TRANSFER", player.name + "掠阵得银。", { playerId: player.id, amount: stolen });
     }
     if (player.heroId === "zhangwuji") {
-      const gift = Math.min(120, player.cash);
+      const gift = Math.min(80, player.cash);
       player.cash -= gift;
       creditPlayer(rival, gift);
       emit(state, events, "gift", player.name + "心软，赠" + rival.name + gift + "两。", { playerId: player.id, amount: -gift });
@@ -370,7 +397,7 @@ function stepOnto(state: GameState, events: GameEvent[], nextId: string): void {
   }
 
   if (player.heroId === "linghuchong") {
-    const drink = Math.min(20, player.cash);
+    const drink = Math.min(3, player.cash);
     player.cash -= drink;
     if (drink > 0) emit(state, events, "wine", player.name + "边走边喝，花去" + drink + "两。", { playerId: player.id, amount: -drink });
   }
@@ -418,6 +445,17 @@ function continueMove(state: GameState, events: GameEvent[]): void {
     if (state.phase !== "MOVING") return;
   }
   resolveLanding(state, events);
+}
+
+// Move one toll from the visitor to the owner
+function payToll(state: GameState, events: GameEvent[], player: PlayerState, owner: PlayerState, nodeId: string, toll: number): void {
+  chargePlayer(state, player, toll);
+  creditPlayer(owner, toll);
+  player.tollsPaid += toll;
+  owner.tollsEarned += toll;
+  emit(state, events, "pay_toll", player.name + "付给" + owner.name + toll + "两过路费。", { playerId: player.id, amount: -toll, nodeId });
+  emit(state, events, "SILVER_TRANSFER", player.name + "支付过路费。", { playerId: player.id, amount: -toll, nodeId });
+  if (toll >= 400) emit(state, events, "SKILL_CUTIN", player.name + "肉痛付租。", { playerId: player.id, amount: -toll });
 }
 
 // Resolve the tile after movement ends
@@ -511,15 +549,12 @@ function resolveLanding(state: GameState, events: GameEvent[]): void {
       owner.tollsPaid += toll;
       player.tollsEarned += toll;
       emit(state, events, "reverse_rent", "斗转星移！" + owner.name + "反付" + player.name + toll + "两。", { playerId: player.id, amount: toll, nodeId: node.id });
-    } else {
-      chargePlayer(state, player, toll);
-      creditPlayer(owner, toll);
-      player.tollsPaid += toll;
-      owner.tollsEarned += toll;
-      emit(state, events, "pay_toll", player.name + "付给" + owner.name + toll + "两过路费。", { playerId: player.id, amount: -toll, nodeId: node.id });
-      emit(state, events, "SILVER_TRANSFER", player.name + "支付过路费。", { playerId: player.id, amount: -toll, nodeId: node.id });
-      if (toll >= 400) emit(state, events, "SKILL_CUTIN", player.name + "肉痛付租。", { playerId: player.id, amount: -toll });
-    }
+    } else if (parryOpens(state, toll)) {
+      state.phase = "AWAITING_PARRY";
+      state.pending = { kind: "parry", nodeId: node.id, ownerId: owner.id, toll };
+      emit(state, events, "parry_open", owner.name + "拦路收租" + toll + "两。", { playerId: player.id, nodeId: node.id });
+      return;
+    } else payToll(state, events, player, owner, node.id, toll);
     finishTurn(state, events);
     return;
   }
@@ -582,13 +617,14 @@ function settleBankruptcy(state: GameState, events: GameEvent[]): void {
     }
   }
   if (state.mode === "quick" && wentBankrupt) {
-    crownByWorth(state, events);
+    crownByWorth(state, events, "bankrupt");
     return;
   }
-  const rich = state.mode === "quick" ? undefined : state.players.find((player) => player.alive && player.cash + player.bank >= 15000);
+  const rich = state.mode !== "bankruptcy" ? undefined : state.players.find((player) => player.alive && player.cash + player.bank >= 15000);
   if (rich) {
     state.phase = "GAME_OVER";
     state.winnerIds = [rich.id];
+    state.endReason = "goal";
     state.pending = null;
     emit(state, events, "game_over", rich.name + "攒够一万五千两，一统江湖。");
     return;
@@ -597,6 +633,7 @@ function settleBankruptcy(state: GameState, events: GameEvent[]): void {
   if (living.length <= 1) {
     state.phase = "GAME_OVER";
     state.winnerIds = living.map((player) => player.id);
+    state.endReason = "last";
     state.pending = null;
     emit(state, events, "game_over", (living[0]?.name ?? "无人") + "一统江湖。");
     return;
@@ -611,8 +648,10 @@ function settleBankruptcy(state: GameState, events: GameEvent[]): void {
 }
 
 // Crown the richest living hero
-function crownByWorth(state: GameState, events: GameEvent[]): void {
+function crownByWorth(state: GameState, events: GameEvent[], reason: "time" | "bankrupt" = "time"): void {
   const living = state.players.filter((player) => player.alive);
+  state.endReason = reason;
+  state.dayEvent = null;
   let best = living[0]!;
   for (const player of living) {
     if (netWorth(state, player) > netWorth(state, best)) best = player;
@@ -652,13 +691,88 @@ function settleMonth(state: GameState, events: GameEvent[]): void {
   state.month += 1;
   for (const player of state.players) {
     if (!player.alive) continue;
-    const interest = silver(player.bank * interestRate(player));
+    const earned = silver(player.bank * interestRate(player));
+    const interest = isCalendar(state) ? Math.min(WEEKLY_INTEREST_CAP, earned) : earned;
     player.bank += interest;
     if (interest > 0) emit(state, events, "interest", player.name + "钱庄得息" + interest + "两。", { playerId: player.id, amount: interest });
     if (player.heroId === "guojing") {
       giveItem(player, "finger_snipe");
-      emit(state, events, "month_perk", "郭靖本月得弹指神通。", { playerId: player.id, itemId: "finger_snipe" });
+      emit(state, events, "month_perk", "郭靖本周得弹指神通。", { playerId: player.id, itemId: "finger_snipe" });
     }
+  }
+}
+
+// Thursday: each hero's leading plot grows one level for free, so tall buildings appear in a normal match
+function raiseFlagships(state: GameState, events: GameEvent[]): void {
+  for (const player of state.players) {
+    if (!player.alive) continue;
+    const [lead] = state.properties
+      .filter((prop) => prop.owner === player.id && prop.level < 4)
+      .sort((a, b) => b.level - a.level || (nodeById(b.nodeId).basePrice ?? 0) - (nodeById(a.nodeId).basePrice ?? 0));
+    if (!lead) continue;
+    lead.level += 1;
+    emit(state, events, "build_day", "动土吉日：" + player.name + "的" + nodeById(lead.nodeId).name + "免费升到" + lead.level + "级。", { playerId: player.id, nodeId: lead.nodeId });
+  }
+}
+
+// Open a new day. Returns true when a weekend event must be answered before the first turn.
+function startDay(state: GameState, events: GameEvent[]): boolean {
+  const kind = dayKind(state.round);
+  restockCoins(state);
+  if (kind === "plain") return false;
+  const rentNote = kind === "payday" && rentGrowth(state) > 1 ? " · 过路费涨至" + rentGrowth(state).toFixed(1) + "倍" : "";
+  emit(state, events, "day_event", weekdayLabel(state.round) + " · " + dayTitle(state.round) + rentNote, { amount: state.round });
+  if (kind === "payday") {
+    settleMonth(state, events);
+    return false;
+  }
+  if (kind === "scrolls") {
+    spawnRoadItems(state, events);
+    return false;
+  }
+  if (kind === "build") {
+    raiseFlagships(state, events);
+    return false;
+  }
+  const resumeSeat = state.currentPlayer;
+  const living = state.players.filter((player) => player.alive);
+  if (kind === "contest") {
+    // A human plays the arcade game when one is still in; otherwise the AI seats are scored
+    const host = living.find((player) => !player.isAI) ?? living[0]!;
+    const gameId = pickMiniGame(state);
+    state.dayEvent = { kind: "contest", resumeSeat };
+    state.currentPlayer = host.id;
+    state.phase = "AWAITING_MINIGAME";
+    state.pending = { kind: "minigame", gameId, nodeId: host.nodeId };
+    emit(state, events, "minigame_start", dateLabel(state.round) + "比武大会，群侠同台。", { playerId: host.id });
+    return true;
+  }
+  // Heroes held in 恶人谷 or 侠客岛 are out of the sage's reach
+  const reachable = living.filter((player) => player.zone === "main");
+  if (reachable.length === 0) return false;
+  const lucky = pickOne(state, reachable);
+  state.dayEvent = { kind: "sage", resumeSeat };
+  state.currentPlayer = lucky.id;
+  emit(state, events, "sage_visit", "扫地僧来到" + lucky.name + "面前，赠宝箱三口。", { playerId: lucky.id });
+  openChest(state, events, 2);
+  return true;
+}
+
+// Hand the day back after a weekend event and open the first turn
+function resumeDay(state: GameState, events: GameEvent[]): void {
+  const resumeSeat = state.dayEvent?.resumeSeat ?? state.currentPlayer;
+  state.dayEvent = null;
+  state.pending = null;
+  state.pendingStepInterrupt = null;
+  state.remainingSteps = 0;
+  settleBankruptcy(state, events);
+  if (state.winnerIds.length > 0) return;
+  for (let i = 0; i < state.players.length; i++) {
+    const seat = (resumeSeat + i) % state.players.length;
+    if (!state.players[seat]!.alive) continue;
+    state.currentPlayer = seat;
+    beginTurn(state, events);
+    return;
   }
 }
 
@@ -700,8 +814,12 @@ function finishTurn(state: GameState, events: GameEvent[]): void {
         return;
       }
       moveSaodiseng(state);
-      if (state.round % 3 === 0) spawnRoadItems(state, events);
-      if ((state.round - 1) % 4 === 0 && state.round > 1) settleMonth(state, events);
+      if (isCalendar(state)) {
+        if (startDay(state, events)) return;
+      } else {
+        if (state.round % 3 === 0) spawnRoadItems(state, events);
+        if ((state.round - 1) % 4 === 0 && state.round > 1) settleMonth(state, events);
+      }
     }
     beginTurn(state, events);
     return;
@@ -722,8 +840,8 @@ export function beginTurn(state: GameState, events: GameEvent[]): void {
     }
   }
   if (player.heroId === "huangrong" && player.turnsTaken % 5 === 0) {
-    chargePlayer(state, player, 250);
-    emit(state, events, "debuff_trigger", "黄蓉嘴馋，花二百五十两买叫花鸡。", { playerId: player.id, amount: -250 });
+    chargePlayer(state, player, 60);
+    emit(state, events, "debuff_trigger", "黄蓉嘴馋，花六十两买叫花鸡。", { playerId: player.id, amount: -60 });
   }
   if (player.jailTurns > 0) {
     if (player.items.includes("shrink_bone")) {
@@ -763,7 +881,7 @@ export function beginTurn(state: GameState, events: GameEvent[]): void {
 
 // Open the first turn of a freshly created match
 export function startMatch(state: GameState): CommandResult {
-  activateBoard(state.boardId === "v4" ? "v4" : "v3");
+  activateBoard(boardIdFromSaved(state));
   const next = cloneState(state);
   const events: GameEvent[] = [];
   beginTurn(next, events);
@@ -979,7 +1097,7 @@ function applyCheat(state: GameState, events: GameEvent[], code: string): Comman
 
 // Apply one command to a cloned state and return the new state plus events
 export function applyCommand(input: GameState, cmd: GameCommand): CommandResult {
-  activateBoard(input.boardId === "v4" ? "v4" : "v3");
+  activateBoard(boardIdFromSaved(input));
   const state = cloneState(input);
   const events: GameEvent[] = [];
   if (state.phase === "GAME_OVER" && cmd.type !== "SUBMIT_CHEAT") return reject(state, events, "本局已结束。");
@@ -1023,20 +1141,49 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
     if (steps === null && (state.stepControl || cmd.cheatSteps !== undefined) && cmd.cheatSteps !== undefined) {
       steps = cmd.cheatSteps;
     }
+    if (steps === null && cmd.aim !== undefined && Number.isFinite(cmd.aim)) steps = throwAimed(state, cmd.aim, cmd.grip ?? "loose", span);
+    let paid: SpinPay | null = null;
+    if (steps === null && cmd.spin) {
+      if (machineFor(state, player, span) !== cmd.spin.machine || !spinIsLegal(cmd.spin)) return reject(state, events, "机台没有这样停过。");
+      paid = settleSpin(cmd.spin, jackpotOf(state));
+      steps = paid.steps;
+    }
     if (steps === null) steps = nextInt(state, span.min, span.max);
-    steps = Math.max(span.min, Math.min(span.max, steps));
+    if (!paid) steps = Math.max(span.min, Math.min(span.max, steps));
+    state.lastSpin = paid ? cmd.spin : null;
     player.controlSteps = null;
     state.lastDice = [steps];
     state.lastSteps = steps;
     state.remainingSteps = steps;
     player.expression = "idle";
     emit(state, events, "dice_roll", player.name + "掷出" + steps + "点。", { playerId: player.id, amount: steps });
+    if (cmd.grip === "sharp" && cmd.aim !== undefined && isCalendar(state)) {
+      creditPlayer(player, SHARP_TIP);
+      emit(state, events, "sharp_throw", player.name + "出手神准，看客赏银" + SHARP_TIP + "两。", { playerId: player.id, amount: SHARP_TIP });
+    }
+    if (paid) paySpin(state, events, player, paid);
     if (player.heroId === "guojing" && steps === 1 && player.zone === "main") {
       chargePlayer(state, player, 100);
       emit(state, events, "debuff_trigger", "郭靖发呆，被拿走一百两。", { playerId: player.id, amount: -100 });
     }
     state.phase = "MOVING";
     continueMove(state, events);
+    return { state, events };
+  }
+
+  if (cmd.type === "PARRY") {
+    if (!ownsTurn(state, cmd.playerId)) return reject(state, events, "还没轮到你。");
+    if (state.phase !== "AWAITING_PARRY" || state.pending?.kind !== "parry") return reject(state, events, "现在没人拦路。");
+    const share = PARRY_SHARE[cmd.grade];
+    if (share === undefined) return reject(state, events, "招式不明。");
+    const player = actor(state);
+    const { nodeId, ownerId, toll } = state.pending;
+    const due = silver(toll * share);
+    state.pending = null;
+    if (cmd.grade === "perfect" || cmd.grade === "good") emit(state, events, "parry_win", player.name + (cmd.grade === "perfect" ? "妙招化解" : "卸去几分力") + "，少付" + (toll - due) + "两。", { playerId: player.id, amount: toll - due, nodeId });
+    if (cmd.grade === "miss") emit(state, events, "parry_miss", player.name + "招式落空，多付" + (due - toll) + "两。", { playerId: player.id, amount: toll - due, nodeId });
+    payToll(state, events, player, state.players[ownerId]!, nodeId, due);
+    finishTurn(state, events);
     return { state, events };
   }
 
@@ -1078,12 +1225,14 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
     if (cmd.action === "BUY") {
       if (pending.bought) return reject(state, events, "这次路过已经买过一件。");
       if (!cmd.itemId || !pending.offers.includes(cmd.itemId)) return reject(state, events, "柜上没有这件秘籍。");
-      const price = silver(player.heroId === "huangrong" ? itemById(cmd.itemId).price * 0.75 : itemById(cmd.itemId).price);
+      const quote = shopQuote(player, itemById(cmd.itemId).price);
+      const price = quote.silver;
       if (player.cash < price) return reject(state, events, "银两不够。");
       if (!giveItem(player, cmd.itemId)) return reject(state, events, "行囊已满。");
       player.cash -= price;
+      player.coins -= quote.coins;
       pending.bought = true;
-      emit(state, events, "shop_buy", "购得 " + itemById(cmd.itemId).name + " " + (-price) + " 两", { playerId: player.id, itemId: cmd.itemId, amount: -price });
+      emit(state, events, "shop_buy", "购得 " + itemById(cmd.itemId).name + " " + (-price) + " 两" + (quote.coins > 0 ? "，铜钱 -" + quote.coins : ""), { playerId: player.id, itemId: cmd.itemId, amount: -price });
       resumeAfterInterrupt(state, events);
       return { state, events };
     }
@@ -1146,7 +1295,8 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
     const kind = state.pending.chests[cmd.index];
     if (!kind) return reject(state, events, "没有这口箱子。");
     applyChest(state, events, kind);
-    resumeAfterChest(state, events);
+    if (state.dayEvent) resumeDay(state, events);
+    else resumeAfterChest(state, events);
     return { state, events };
   }
 
@@ -1164,7 +1314,8 @@ export function applyCommand(input: GameState, cmd: GameCommand): CommandResult 
         amount: payout,
       });
     });
-    finishTurn(state, events);
+    if (state.dayEvent) resumeDay(state, events);
+    else finishTurn(state, events);
     return { state, events };
   }
 

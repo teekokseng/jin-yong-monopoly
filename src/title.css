@@ -1,0 +1,55 @@
+/* Title screen: the same cream cards and ink lines as the match, so both feel like one game */
+.curtain-stage { --line: #2b1e17; }
+.curtain-stage .hero-carousel { scrollbar-width: none; align-items: stretch; }
+.curtain-stage .hero-carousel::-webkit-scrollbar { display: none; }
+.curtain-stage .hero-card.p12-dialog {
+  box-sizing: border-box; padding: 10px 12px 12px; border: 3px solid var(--line); border-image: none; border-radius: 20px;
+  background: radial-gradient(circle at 50% 34%, #fffdf4 0 26%, transparent 60%), linear-gradient(#ffeeb8, #f3cf83);
+  box-shadow: 0 6px 0 rgba(43, 30, 23, 0.6), inset 0 0 0 3px rgba(255, 253, 242, 0.8); color: var(--line); outline: none; overflow: hidden;
+}
+.curtain-stage .hero-card.taken { opacity: 1; }
+.curtain-stage .hero-card.on { background: radial-gradient(circle at 50% 34%, #fffdf4 0 26%, transparent 62%), repeating-conic-gradient(from 0deg at 50% 34%, #ffd85e 0 12deg, #ffc93a 12deg 24deg); box-shadow: 0 6px 0 rgba(43, 30, 23, 0.6), inset 0 0 0 4px #d9402f; }
+.curtain-stage .hero-seal.mine { display: none; }
+.curtain-stage .hero-seal.taken, .curtain-stage .hero-seat-ribbon {
+  position: absolute; left: 10px; right: auto; top: 10px; z-index: 3; width: auto; height: auto; padding: 4px 12px 5px; transform: none;
+  border: 2px solid var(--line); border-image: none; border-radius: 999px; background: #fff8e4; color: var(--line); font: 700 16px/1.2 var(--font-display); white-space: nowrap; box-shadow: 0 2px 0 rgba(43, 30, 23, 0.4);
+}
+.curtain-stage .hero-seat-ribbon { background: #d9402f; color: #fff8dc; }
+.curtain-stage .hero-info { gap: 4px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.curtain-stage .hero-info .p12-nameplate { min-width: 0; padding: 0; border: 0; border-image: none; background: none; color: var(--line); font: 700 32px/1.1 var(--font-display); text-shadow: 0 2px 0 rgba(255, 253, 242, 0.9); }
+.curtain-stage .hero-info em { box-sizing: border-box; width: auto; min-width: 0; max-width: 100%; min-height: 0; align-self: center; justify-self: center; padding: 2px 14px 3px; border: 0; border-image: none; border-radius: 999px; background: var(--line); color: #ffe9a8; font: 700 15px/1.3 var(--font-display); }
+.curtain-stage .hero-skill { color: #17693a; }
+.curtain-stage .hero-quirk { color: #a3200f; }
+.curtain-stage .hero-skill, .curtain-stage .hero-quirk { font-size: 17px; }
+.curtain-stage .hero-skill-blurb, .curtain-stage .hero-quirk-blurb { color: #4a3626; font-size: 15px; }
+.curtain-stage .hero-summary { display: none; }
+.curtain-stage .hero-dot { border-color: var(--line); }
+.curtain-stage .title-actions .p12-btn { border: 3px solid var(--line); border-image: none; border-radius: 16px; font-family: var(--font-display); font-weight: 700; color: #fff8dc; text-shadow: 0 2px 0 rgba(43, 30, 23, 0.55); }
+.curtain-stage .title-actions .p12-btn.jade { background: linear-gradient(#3fa77c, #1d7455); box-shadow: 0 4px 0 #0f4632, inset 0 2px 0 rgba(255, 255, 255, 0.35); font-size: 18px; }
+.curtain-stage .title-actions .p12-btn.vermilion { background: linear-gradient(#f0563f, #b81f17); box-shadow: 0 5px 0 #6b100c, inset 0 2px 0 rgba(255, 255, 255, 0.4); font-size: 24px; }
+
+/* Big screens show the whole cast at once; the chosen hero opens out with what they can do */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .title-stage.curtain-stage { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 10px; box-sizing: border-box; padding: 14px 40px 24px; }
+  .curtain-stage .title-top { position: static; display: block; width: auto; }
+  .curtain-stage .title-logo { width: auto; height: clamp(90px, 17dvh, 150px); max-height: none; }
+  .curtain-stage .title-tools { position: absolute; right: 20px; top: 18px; }
+  .curtain-stage .title-right { display: flex; width: 100%; max-width: 1380px; min-height: 0; align-items: center; }
+  .curtain-stage .hero-dots { display: none; }
+  .curtain-stage .hero-carousel { box-sizing: border-box; display: flex; width: 100%; height: min(100%, 520px); max-height: none; gap: 10px; padding: 8px 4px 12px; overflow: hidden; }
+  .curtain-stage .hero-card.p12-dialog { flex: 1 1 0; min-width: 0; height: 100%; max-height: none; transition: flex-grow 0.25s cubic-bezier(0.3, 1.3, 0.5, 1); }
+  .curtain-stage .hero-card.on { flex-grow: 2.3; }
+  .curtain-stage .hero-card:not(.on) .hero-info > :not(strong, em) { display: none; }
+  .curtain-stage .hero-card:not(.on) { filter: saturate(0.85) brightness(0.94); }
+  .curtain-stage .hero-card:not(.on):hover { filter: none; transform: translateY(-5px); }
+  .curtain-stage .hero-card-art { max-height: min(300px, 34dvh); max-width: 100%; }
+  .curtain-stage .hero-card:not(.on) .hero-info .p12-nameplate { font-size: 24px; }
+  .curtain-stage .hero-card:not(.on) .hero-info em { padding: 2px 8px 3px; font-size: 14px; }
+  .curtain-stage .title-actions { display: flex; flex-direction: row; width: auto; gap: 14px; align-items: center; justify-content: center; }
+  .curtain-stage .title-actions .p12-btn { width: auto; min-width: 150px; min-height: 58px; padding: 6px 26px; }
+  .curtain-stage .title-actions .p12-btn.vermilion { min-width: 300px; min-height: 66px; font-size: 27px; }
+}
+@media (min-width: 1000px) and (min-height: 560px) {
+  .curtain-stage .title-top, .curtain-stage .title-right, .curtain-stage .title-actions { grid-column: 1; grid-row: auto; }
+  .curtain-stage .hero-locked-art { width: 100%; max-width: 100%; overflow: hidden; border-radius: 12px; }
+}

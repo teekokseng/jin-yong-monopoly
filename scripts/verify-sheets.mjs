@@ -315,9 +315,8 @@ try {
       await evalExpr(`document.querySelector(".start-game")?.click()`);
       await waitFor(`!!document.querySelector(".game-stage")`);
       await delay(500);
-      await cheat("GO2DOCTOR2");
-      await waitFor(`!!document.querySelector(".step-strip")`);
-      await evalExpr(`[...document.querySelectorAll(".step-strip button")].find((btn) => btn.textContent.trim() === "3")?.click()`);
+      // Stock the item on purpose; waiting for a lucky shop could take minutes
+      await cheat("STOCK:clone_split");
       const shopReady = await waitFor(`!!document.querySelector(".shop-row")`, 20000).then(() => true).catch(() => false);
       if (!shopReady) continue;
       found = await evalExpr(`[...document.querySelectorAll(".shop-row b")].some((el) => el.textContent === "左右互搏")`);

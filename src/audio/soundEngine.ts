@@ -101,6 +101,7 @@ export class SoundEngine {
       pay_toll: "pay_toll",
       pass_start: "collect_gold",
       collect_gold: "collect_gold",
+      coin_pick: "collect_gold",
       item_cast: "item_cast",
       hero_skill: "item_cast",
       debuff_trigger: "debuff_trigger",

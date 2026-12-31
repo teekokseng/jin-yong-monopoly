@@ -163,7 +163,7 @@ check(ITEM_IDS.includes("shrink_bone"), "shrink bone is in the item list");
 {
   const state = match(11, ["guojing", "huangrong", "linghuchong", "weixiaobao"]);
   check(state.players[0].cash === 1000 && state.players[0].bank === 1000, "start 1000+1000");
-  check(state.players[3].cash === 2000 && state.players[3].bank === 2000, "weixiaobao double");
+  check(state.players[3].cash === 1200 && state.players[3].bank === 1000, "weixiaobao starts 200 richer");
   check(state.players[2].items.length === 3, "linghuchong 3 items");
   check(state.phase === "PRE_ROLL", "start PRE_ROLL");
 }
@@ -381,7 +381,7 @@ function settleUntil(state, phase) {
   state = must(state, { type: "ROLL_DICE", cheatSteps: 2 }, "wine walk");
   state = settle(state);
   check(state.players[0].cash >= 0, "wine never negative");
-  check(state.players[0].cash <= 100 - 20 || state.players[0].cash <= 80, "linghuchong -20/step");
+  check(state.players[0].cash <= 100 - 3, "linghuchong drinks as he walks");
 }
 {
   let state = match(72, ["guojing", "huangrong", "yangguo", "zhangwuji"]);
@@ -576,7 +576,7 @@ function settleUntil(state, phase) {
   const before = state.players.map((p) => p.cash);
   state = must(state, { type: "MINIGAME_COMPLETE", rankings: ["0", "1", "2", "3"] }, "rank");
   check(state.players[0].cash > before[0], "1st payout");
-  check(state.players[0].cash - before[0] === Math.round(600 * 1.3), "weixiaobao mini +30%");
+  check(state.players[0].cash - before[0] === Math.round(600 * 1.2), "weixiaobao mini +20%");
 }
 
 // --- Cheats ---
@@ -789,7 +789,7 @@ for (let i = 0; i < 50; i++) {
     check(Math.abs(midX) < 0.01, count + " shared heroes fan around the plate centre");
     check(slots.every((slot) => slot.y >= -0.01 && Math.hypot(slot.x, slot.y) <= TILE_SPAN * 0.35 + 0.01), count + " shared heroes stay within 0.35u and never shift up");
   }
-  check(skillBlurb("guojing").perk.includes("每4回合得弹指神通"), "hero select uses the artist skill effect line");
+  check(skillBlurb("guojing").perk.includes("每周得弹指神通"), "hero select uses the artist skill effect line");
   check(heroQuip("guojing", "sad") === "蓉儿，我又输了。" && heroQuip("guojing", "angry", true) === "再练十年！", "victory quips use the full line, and the short line on a short screen");
   check(Object.values(HERO_QUIPS).every((quip) => quip.sadShort.length <= 6 && quip.angryShort.length <= 6), "short quips stay within 6 characters");
   const safe = cameraSafeInsets({ left: 0, top: 0, right: 0, bottom: 0 });
@@ -808,7 +808,7 @@ for (let i = 0; i < 50; i++) {
   check(!appSrc.includes("setChestLatched(false)") || appSrc.includes('if (state.phase !== "AWAITING_CHEST") setChestLatched(false)'), "chest failsafe never closes the sheet while still awaiting");
   check(appSrc.includes('state.phase === "AWAITING_MINIGAME" && state.pending?.kind === "minigame" && !state.players[state.currentPlayer]!.isAI && actionReady'), "minigame waits on the prompt gate");
   check(appSrc.includes('state.phase === "AWAITING_DIRECTION" && !state.players[state.currentPlayer]!.isAI && actionReady'), "fork prompt waits on the prompt gate");
-  check(appSrc.includes("canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), boardRef.current.heroOnLandingTile(stateRef.current), poseReadyNow, cameraReadyNow)"), "rent toast and chest reward wait on canShowPrompt");
+  check(appSrc.includes("canShowPrompt(presenterRef.current.presentedSeq, eventSeqOf(stateRef.current), viewSettled, poseReadyNow, true)") && appSrc.includes("&& !holdingRef.current;"), "rent toast and chest reward wait on canShowPrompt");
   const marksSrc = readFileSync(new URL("../src/renderer/boardMarks.ts", import.meta.url), "utf8");
   check(marksSrc.includes("TILE_SPAN * 0.35") && marksSrc.includes("width * 0.32"), "owner flag is 0.35u on the building right eave");
   check(marksSrc.includes("TILE_SPAN * 1.8") && marksSrc.includes("visual >= 3"), "restaurant and manor cap at 1.8u when plots sit closer than 1.5u");

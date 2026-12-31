@@ -23,6 +23,7 @@ export function hashState(state: GameState): string {
       zone: player.zone,
       lastNodeId: player.lastNodeId,
       items: player.items,
+      coins: player.coins,
       alive: player.alive,
       sleepTurns: player.sleepTurns,
       jailTurns: player.jailTurns,
@@ -30,6 +31,7 @@ export function hashState(state: GameState): string {
       cloneTurns: player.cloneTurns,
       reverseTurns: player.reverseTurns,
       bombTurns: player.bombTurns,
+      charge: player.charge,
     })),
     properties: state.properties.map((prop) => ({
       nodeId: prop.nodeId,
@@ -39,6 +41,9 @@ export function hashState(state: GameState): string {
     })),
     roadItems: state.roadItems,
     pouches: state.pouches,
+    coins: state.coins,
+    dayEvent: state.dayEvent,
+    jackpot: state.jackpot,
   });
   let hash = 0x811c9dc5;
   for (let i = 0; i < payload.length; i++) {
@@ -50,8 +55,8 @@ export function hashState(state: GameState): string {
 
 // True when every numeric field in the state is finite and purses stay non-negative
 export function stateIsFinite(state: GameState): boolean {
-  const nums = [state.rngState, state.seq, state.round, state.currentPlayer, state.lastSteps, state.remainingSteps];
-  for (const player of state.players) nums.push(player.cash, player.bank, player.turnsTaken, player.sleepTurns, player.bombTurns);
+  const nums = [state.rngState, state.seq, state.round, state.currentPlayer, state.lastSteps, state.remainingSteps, state.jackpot ?? 0];
+  for (const player of state.players) nums.push(player.cash, player.bank, player.coins ?? 0, player.turnsTaken, player.sleepTurns, player.bombTurns);
   for (const prop of state.properties) nums.push(prop.level, prop.invested);
   if (!nums.every((n) => Number.isFinite(n))) return false;
   return state.players.every((player) => player.cash >= 0 && player.bank >= 0);

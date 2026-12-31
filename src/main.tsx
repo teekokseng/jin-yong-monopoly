@@ -4,6 +4,9 @@ import { preloadAssets } from "./renderer/assetLoader.ts";
 import { preloadWuxiaFont } from "./renderer/wuxiaFont.ts";
 import { App } from "./ui/App.tsx";
 import "./styles.css";
+import "./hud.css";
+import "./title.css";
+import "./machines.css";
 
 // Block double-tap zoom while still allowing button taps
 let lastTouch = 0;

@@ -36,11 +36,22 @@ export type TurnPhase =
   | "AWAITING_LAND_CHOICE"
   | "AWAITING_MINIGAME"
   | "AWAITING_JAIL"
+  | "AWAITING_PARRY"
   | "CHECK_BANKRUPTCY"
   | "TURN_END"
   | "GAME_OVER";
 
-export type GameMode = "quick" | "bankruptcy";
+// calendar is the mode the title screen starts; the other two only resume older saves
+export type GameMode = "quick" | "bankruptcy" | "calendar";
+
+// Why a match ended: the days ran out, one hero was left, a goal was met, or a quick match saw a bankruptcy
+export type EndReason = "time" | "last" | "goal" | "bankrupt";
+
+// A weekend event pauses the day and hands the choice to one seat; resumeSeat then opens the day
+export interface DayEvent {
+  kind: "contest" | "sage";
+  resumeSeat: number;
+}
 
 export type Expression = "idle" | "happy" | "shocked" | "dizzy";
 
@@ -114,6 +125,9 @@ export interface PlayerState {
   tilesBought: number;
   tollsPaid: number;
   tollsEarned: number;
+  coins: number;
+  // 内力 lights on the dice machines; missing in older saves
+  charge?: number;
 }
 
 export interface PropertyState {
@@ -141,7 +155,28 @@ export type PendingChoice =
   | { kind: "buy"; nodeId: string; price: number }
   | { kind: "upgrade"; nodeId: string; cost: number; nextLevel: number; maxLevels: number }
   | { kind: "minigame"; gameId: MiniGameId; nodeId: string }
+  | { kind: "parry"; nodeId: string; ownerId: number; toll: number }
   | { kind: "jail_escape" };
+
+// How cleanly the dice needle was stopped
+export type AimGrip = "sharp" | "close" | "loose";
+
+// Ways to throw: two machines, and the plain aiming bar
+export type MachineId = "wheel" | "pachislot" | "bar";
+
+// How a machine stopped, and which number the player was going for
+export interface Spin {
+  machine: "wheel" | "pachislot";
+  goal: number;
+  symbols: string[];
+  // Wheel only: gongs rung, the gold ball, and silver doubled by the ×2 slot
+  gongs?: number;
+  gold?: boolean;
+  double?: boolean;
+}
+
+// How a dodge at a rival's gate went; none means the player let it pass
+export type ParryGrade = "perfect" | "good" | "none" | "miss";
 
 export interface GameState {
   seed: number;
@@ -166,15 +201,21 @@ export interface GameState {
   stepControl: boolean;
   debugCheats: boolean;
   onlineRoom: boolean;
-  boardId: "v3" | "v4";
+  boardId: "v3" | "v4" | "v5";
   debugRoll: number | null;
   forcedShopItem: ItemId | null;
   saodisengNode: string;
   roadItems: RoadItem[];
   pouches: RoadPouch[];
+  coins: string[];
+  dayEvent: DayEvent | null;
+  endReason: EndReason | null;
   roadblockNode: string | null;
   roadblockOwner: number | null;
   chestOpenedThisStep: boolean;
+  // Shared pot of the dice machines, and how the last one stopped; missing in older saves
+  jackpot?: number;
+  lastSpin?: Spin | null;
   log: string[];
 }
 
@@ -188,7 +229,8 @@ export type GameCommand =
       chosenSteps?: number;
       edictMode?: EdictMode;
     }
-  | { type: "ROLL_DICE"; playerId?: number; cheatSteps?: number }
+  | { type: "ROLL_DICE"; playerId?: number; cheatSteps?: number; aim?: number; grip?: AimGrip; spin?: Spin }
+  | { type: "PARRY"; playerId?: number; grade: ParryGrade }
   | { type: "CHOOSE_DIRECTION"; playerId?: number; nextNodeId: string }
   | { type: "PASS_BANK"; playerId?: number; mode: BankMode; amount?: number }
   | { type: "PASS_BANK_ACTION"; playerId?: number; mode: BankMode; amount?: number }
@@ -226,11 +268,12 @@ export interface PlayerSetup {
 export interface CreateGameOptions {
   seed: number;
   mode: GameMode;
+  days?: number | null;
   players: PlayerSetup[];
   dongfangUnlocked?: boolean;
   debugCheats?: boolean;
   onlineRoom?: boolean;
-  boardId?: "v3" | "v4";
+  boardId?: "v3" | "v4" | "v5";
 }
 
 export type { DistrictId, ZoneId };

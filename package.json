@@ -10,15 +10,17 @@
     "build:pages": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node --experimental-strip-types server/serve.mjs",
-    "verify": "npm run build && node scripts/verify-fast.mjs && node scripts/verify-motion.mjs && node scripts/verify-sheets.mjs"
+    "verify": "npm run build && node scripts/verify-fast.mjs && node scripts/verify-calendar.mjs && node scripts/verify-machines.mjs && node scripts/verify-town.mjs && node scripts/verify-motion.mjs && node scripts/verify-sheets.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"

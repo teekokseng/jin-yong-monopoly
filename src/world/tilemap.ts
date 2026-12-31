@@ -1,15 +1,16 @@
 import paintedNodes from "../data/xiangyang-v3-nodes.json" with { type: "json" };
 import { v4PlotAnchor, v4WorldPoint } from "../data/boardGraph.ts";
+import { v5PlotAnchor, v5WorldPoint } from "../data/boardV5.ts";
 import { inlineOwnerFlagUrl } from "../inlineAssets.ts";
 
 export let WORLD_W = 1280;
 export let WORLD_H = 720;
 export const MAP_ZOOM = 1.45;
 
-let boardView: "v3" | "v4" = "v3";
+let boardView: "v3" | "v4" | "v5" = "v3";
 
 // Point drawing and the camera at the painted v3 town or the v4 board
-export function setBoardView(id: "v3" | "v4", width: number, height: number): void {
+export function setBoardView(id: "v3" | "v4" | "v5", width: number, height: number): void {
   boardView = id;
   WORLD_W = width;
   WORLD_H = height;
@@ -121,6 +122,10 @@ function paintedPoint(nodeId: string): { x: number; y: number } {
 
 // World pixel on the painted golden stepping tile for a graph node
 export function nodeWorld(nodeId: string): { x: number; y: number } {
+  if (boardView === "v5") {
+    const point = v5WorldPoint(nodeId);
+    if (point) return point;
+  }
   if (boardView === "v4") {
     const point = v4WorldPoint(nodeId);
     if (point) return point;
@@ -128,8 +133,17 @@ export function nodeWorld(nodeId: string): { x: number; y: number } {
   return paintedPoint(nodeId);
 }
 
+// True while the turning 3D town is on screen
+export function isTown3d(): boolean {
+  return boardView === "v5";
+}
+
 // Building banner anchor from the painted map, or a verge lot beside the tile
 export function plotAnchorWorld(nodeId: string): { x: number; y: number } {
+  if (boardView === "v5") {
+    const anchor = v5PlotAnchor(nodeId);
+    if (anchor) return anchor;
+  }
   if (boardView === "v4") {
     const anchor = v4PlotAnchor(nodeId);
     if (anchor) return anchor;

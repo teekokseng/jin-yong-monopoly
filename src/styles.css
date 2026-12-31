@@ -3300,3 +3300,276 @@ button { cursor: pointer; }
 .layout-desktop .classic-dock .dock-left,
 .layout-desktop .classic-dock .hero-medallion { position: static; }
 .layout-desktop .classic-dock .dice-roll-btn { position: relative; inset: auto; width: 104px; min-height: 80px; margin: 0; }
+
+/* Calendar match: date card, day banner, copper coins, and the end-of-match buttons */
+.day-card {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: grid;
+  gap: 2px;
+  min-width: 96px;
+  padding: 0 10px 7px;
+  overflow: hidden;
+  border: 3px solid #2B1E17;
+  border-radius: 12px;
+  background: #FFF8E6;
+  box-shadow: 0 3px 0 rgba(43, 30, 23, 0.4);
+  color: #2B1E17;
+  text-align: center;
+  pointer-events: none;
+  animation: day-turn 0.32s ease-out;
+}
+.day-card span {
+  margin: 0 -10px;
+  padding: 3px 0;
+  background: #2F7D5B;
+  color: #FFF8E6;
+  font: 700 14px/1.2 var(--font-display);
+}
+.day-card.contest span, .day-card.sage span { background: #C5352A; }
+.day-card b { font: 700 20px/1.2 var(--font-display); }
+.day-card small { font-size: 14px; line-height: 1.2; white-space: nowrap; }
+@keyframes day-turn {
+  from { transform: rotateX(70deg); transform-origin: top; opacity: 0.3; }
+  to { transform: none; transform-origin: top; opacity: 1; }
+}
+.layout-phone-portrait .day-card, .layout-tablet .day-card { bottom: calc(108px + env(safe-area-inset-bottom)); }
+.layout-phone-landscape .day-card { top: calc(56px + env(safe-area-inset-top)); bottom: auto; left: calc(96px + env(safe-area-inset-left)); }
+.game-over .day-card { display: none; }
+.day-banner {
+  position: fixed;
+  top: 32%;
+  left: 50%;
+  z-index: 14;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 14px 28px;
+  transform: translateX(-50%);
+  color: #7A1F16;
+  font: 700 22px/1.3 var(--font-display);
+  text-align: center;
+  pointer-events: none;
+  animation: day-banner-in 0.28s ease-out;
+}
+@keyframes day-banner-in {
+  from { transform: translateX(-50%) scale(0.8); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+.dock-coins { font-size: 14px; color: #FFC98A; white-space: nowrap; }
+.shop-coins { color: #8A4B12; font-weight: 700; }
+.victory-verdict { margin: 0; color: #FFD9A0; font: 700 20px/1.3 var(--font-display); }
+.victory-verdict.won { color: #FFE66B; }
+.victory-actions { display: flex; justify-content: center; gap: 10px; width: 100%; flex: none; }
+.victory-actions .victory-restart { flex: 1 1 0; width: auto; max-width: 320px; }
+@media (prefers-reduced-motion: reduce) {
+  .day-card, .day-banner { animation: none; }
+}
+
+.fork-name {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border: 2px solid #2B1E17;
+  border-radius: 9px;
+  background: #F2BE3E;
+  color: #2B1E17;
+  font: 700 16px/1.2 var(--font-display);
+  white-space: nowrap;
+}
+.fork-name.below { bottom: auto; top: 100%; }
+
+/* One row on a phone: the round plan already opens the whole town */
+.layout-phone-portrait .score-strip { display: flex; flex-wrap: nowrap; align-items: center; }
+.layout-phone-portrait .score-strip .score-strip-main { flex: 1 1 auto; min-width: 0; }
+.layout-phone-portrait .score-strip .round-pill { flex: 0 0 auto; margin: 0; }
+.layout-phone-portrait .score-strip .strip-hold { flex: 0 0 48px; width: 48px; }
+.game-stage:has(.town-controls) .overview-hold { display: none; }
+
+/* 3D street map: town canvas under the hero overlay, plan and camera buttons */
+.town-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.town-controls {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.town-plan {
+  width: 132px;
+  height: 132px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid #2B1E17;
+  border-radius: 50%;
+  background: #A9CE7C;
+  box-shadow: 0 3px 0 rgba(43, 30, 23, 0.4), inset 0 0 0 3px #F2BE3E;
+  cursor: pointer;
+}
+.town-plan.on { border-color: #C5352A; }
+.town-plan canvas { display: block; width: 100%; height: 100%; }
+.town-turns { display: flex; gap: 4px; }
+.town-turns button {
+  min-width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 2.5px solid #2B1E17;
+  border-radius: 12px;
+  background: #FFF8E6;
+  color: #2B1E17;
+  font: 700 20px/1 var(--font-display);
+  box-shadow: 0 2px 0 rgba(43, 30, 23, 0.4);
+  cursor: pointer;
+}
+.town-turns .town-auto { min-width: 48px; font-size: 14px; }
+.town-turns .town-auto.on { background: #2F7D5B; color: #FFF8E6; }
+.layout-phone-portrait .town-controls, .layout-tablet .town-controls { bottom: calc(108px + env(safe-area-inset-bottom)); }
+.layout-phone-portrait .town-plan { width: 92px; height: 92px; }
+.layout-phone-landscape .town-controls { right: calc(124px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); grid-auto-flow: column; align-items: end; }
+.layout-phone-landscape .town-plan { width: 84px; height: 84px; }
+.layout-phone-landscape .town-turns { flex-direction: column; }
+.game-over .town-controls { display: none; }
+
+/* Deed sheet on the 3D map: now and next side by side, with readable figures */
+.land-art:has(.town-shot) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; height: auto; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.land-art:has(.town-shot)::before, .land-art:has(.town-shot)::after { display: none; }
+.land-art:has(.town-shot) .building-stand { position: relative; inset: auto; width: auto; height: auto; margin: 0; transform: none; }
+.land-art:has(.town-shot) .building-plinth { display: none; }
+.town-shot { display: block; width: 100%; height: auto; max-width: none; max-height: none; aspect-ratio: 1.6; border: 2.5px solid #2B1E17; border-radius: 10px; }
+.land-art:has(.town-shot) .building-stand::after {
+  content: "现在";
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #2B1E17;
+  color: #FFF8E6;
+  font: 700 14px/1.4 var(--font-display);
+}
+.land-art:has(.town-shot) .building-stand.next::after { content: "买后"; background: #C5352A; }
+.game-stage:has(.town-controls) .value-tile { background: #FFF8E6; border: 2px solid #2B1E17; border-radius: 10px; }
+.game-stage:has(.town-controls) .value-tile span,
+.game-stage:has(.town-controls) .value-tile small { color: #5A4632; }
+.game-stage:has(.town-controls) .value-tile b { color: #2B1E17; }
+.game-stage:has(.town-controls) .value-tile.low b { color: #C5352A; }
+.land-choice-sheet .land-art:has(.town-shot) { min-height: 0; margin: 2px 0 12px; padding: 0; overflow: visible; }
+.land-choice-sheet .land-art .building-stand img.town-shot { position: static; width: 100%; max-width: 100%; transform: none; height: auto; animation: none; filter: none; }
+.game-stage:has(.town-controls) .value-tile b { text-shadow: none; }
+.layout-phone-portrait .score-strip { gap: 8px; }
+.layout-phone-portrait .score-strip .round-pill { min-width: 0; }
+.layout-phone-portrait .strip-chip { min-width: 0; }
+.layout-phone-landscape .classic-left .item-btn { padding: 0; text-align: center; justify-content: center; }
+.layout-phone-landscape .land-choice-sheet .land-art .building-stand img.town-shot { height: 78px; aspect-ratio: auto; object-fit: cover; }
+.layout-phone-landscape .land-choice-sheet .value-tile { min-height: 48px; padding: 4px; }
+.layout-phone-landscape .classic-left .item-btn { border-left-width: 9px; border-right-width: 9px; }
+.classic-left .item-btn, .sheet-btn { white-space: nowrap; }
+
+/* Ending screen: one row per player, everything on screen, and the buttons always in reach */
+.victory-row span { white-space: nowrap; }
+.victory-row { grid-template-columns: 20px 36px auto minmax(0, 1fr); }
+.victory-row > :last-child { text-align: right; justify-self: end; }
+.victory-row small { font-size: 14px; }
+@media (orientation: portrait) and (max-height: 900px) {
+  .victory-layer { gap: 4px; padding-top: calc(8px + env(safe-area-inset-top)); }
+  .victory-hero { height: 176px; }
+  .victory-hero img:not(.victory-seal) { height: 142px; bottom: 32px; }
+  .victory-plinth { width: 180px; height: 52px; }
+  .victory-stage, .victory-side { gap: 5px; }
+  .victory-row { min-height: 52px; }
+  .victory-runners { display: none; }
+  .victory-actions { width: 100%; }
+}
+@media (orientation: portrait) and (max-width: 420px) {
+  .victory-row em small { display: none; }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .victory-hero { height: 96px; }
+  .victory-hero img:not(.victory-seal) { height: 92px; bottom: 6px; }
+  .victory-plinth { display: none; }
+}
+@media (orientation: landscape) and (min-width: 900px) and (max-height: 1000px) {
+  .victory-layer { grid-template-columns: 40% 60%; align-items: center; align-content: center; }
+  .victory-curtain { width: 40%; right: auto; height: 100%; border-bottom: 0; border-right: 5px solid #d4a017; }
+  .victory-stage, .victory-side { width: min(520px, 94%); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .victory-row { border-width: 4px; padding: 0 8px; min-height: 46px; max-height: 50px; }
+  .victory-row .p12-medal { transform: scale(0.8); }
+}
+
+.fork-name small { display: block; font-size: 14px; line-height: 1.25; }
+
+/* Pace, bag and dice */
+.town-controls { grid-template-columns: auto; }
+.town-speed {
+  position: absolute;
+  left: -12px;
+  top: -10px;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 2.5px solid #2B1E17;
+  border-radius: 50%;
+  background: #F2BE3E;
+  color: #2B1E17;
+  font: 700 17px/1 var(--font-display);
+  box-shadow: 0 2px 0 rgba(43, 30, 23, 0.4);
+  cursor: pointer;
+}
+.dock-left { display: flex; align-items: center; gap: 8px; }
+.dock-left b { white-space: nowrap; }
+.dock-bag {
+  position: relative;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 6px;
+  border: 2.5px solid #2B1E17;
+  border-radius: 14px;
+  background: #2F7D5B;
+  color: #FFF8E6;
+  font: 700 16px/1 var(--font-display);
+  cursor: pointer;
+}
+.dock-bag i {
+  position: absolute;
+  right: -7px;
+  top: -8px;
+  min-width: 24px;
+  padding: 3px 0;
+  border: 2px solid #2B1E17;
+  border-radius: 999px;
+  background: #FFF8E6;
+  color: #2B1E17;
+  font: 700 14px/1 var(--font-display);
+  text-align: center;
+}
+.layout-phone-landscape .dice-callout { left: calc(154px + env(safe-area-inset-left)); top: calc(140px + env(safe-area-inset-top)); min-width: 0; zoom: 0.62; }
+.game-stage:has(.scroll-sheet) .rent-toast { display: none; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .scroll-sheet { max-height: calc(100dvh - 8px); }
+}
+input[type="range"] { accent-color: #C5352A; }
+.land-choice-sheet .land-art:has(.town-shot) .building-stand.upgrade::after { content: "升级后"; }
+.layout-phone-landscape .town-speed { left: -8px; top: 26px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-stage:has(.town-plan.on) .day-card { display: none; }
+}
+.fork-name i { font-style: normal; }
+.fork-name i + i::before { content: " · "; }
+@media (max-width: 600px) {
+  .fork-name i { display: block; }
+  .fork-name i + i::before { content: none; }
+}

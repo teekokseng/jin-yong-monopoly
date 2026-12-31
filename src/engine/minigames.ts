@@ -13,7 +13,7 @@ export function pickMiniGame(state: GameState): MiniGameId {
 // Deterministic headless score for one hero in a mini-game
 export function headlessScore(state: GameState, player: PlayerState, gameId: MiniGameId): number {
   const base = nextInt(state, 40, 120);
-  const perk = player.heroId === "weixiaobao" ? 18 : player.heroId === "yangguo" ? 12 : 0;
+  const perk = player.heroId === "weixiaobao" ? 8 : 0;
   const flavor = gameId === "catch_gold" ? 8 : gameId === "flag_reflex" ? 4 : 6;
   return base + perk + flavor + player.id;
 }
@@ -36,7 +36,7 @@ export function resolveMiniGame(state: GameState, gameId: MiniGameId): string[] 
 // Scale a podium payout by 韦小宝 and 杨过 perks
 export function scaledPayout(player: PlayerState, rank: number): number {
   const base = MINI_PAYOUTS[rank] ?? 80;
-  if (player.heroId === "weixiaobao") return Math.round(base * 1.3);
+  if (player.heroId === "weixiaobao") return Math.round(base * 1.2);
   if (player.heroId === "yangguo") return Math.round(base * 1.2);
   return base;
 }

@@ -1,4 +1,5 @@
 import { districtNodes, nodeById } from "../data/mapV2.ts";
+import { COIN_VALUE, rentGrowth } from "./calendar.ts";
 import { silver } from "./events.ts";
 import type { GameState, PlayerState, PropertyState } from "./types.ts";
 
@@ -57,7 +58,14 @@ export function upgradeCost(player: PlayerState, basePrice: number, nextLevel: n
   return silver(raw);
 }
 
-// Monthly bank interest rate for a hero
+// Shop price for one hero: 黄蓉 haggles, then copper coins cover what they can
+export function shopQuote(player: PlayerState, listPrice: number): { price: number; coins: number; silver: number } {
+  const price = silver(player.heroId === "huangrong" ? listPrice * 0.75 : listPrice);
+  const coins = Math.min(player.coins ?? 0, Math.floor(price / COIN_VALUE));
+  return { price, coins, silver: price - coins * COIN_VALUE };
+}
+
+// Bank interest rate for a hero
 export function interestRate(player: PlayerState): number {
   return player.heroId === "zhangwuji" ? 0.15 : 0.1;
 }
@@ -77,9 +85,10 @@ export function computeToll(state: GameState, lander: PlayerState, prop: Propert
   if (!owner) return 0;
   let toll = base * BASE_RENT * (RENT_MULT[prop.level] ?? 0);
   if (ownsDistrict(state, owner.id, prop.nodeId)) toll *= 1.5;
-  if (owner.heroId === "huangrong") toll *= 1.25;
+  if (owner.heroId === "huangrong") toll *= 1.6;
   if (owner.heroId === "dongfang" && prop.level >= 4) toll *= 1.35;
-  if (lander.heroId === "linghuchong") toll *= 0.75;
+  if (lander.heroId === "linghuchong") toll *= 0.5;
+  toll *= rentGrowth(state);
   return silver(toll);
 }
 

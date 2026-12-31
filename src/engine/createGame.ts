@@ -1,8 +1,10 @@
 import { heroById } from "../data/characters.ts";
 import { ITEM_IDS } from "../data/items.ts";
-import { activateBoard, defaultBoardId } from "../data/board.ts";
+import { activateBoard, boardIdFromSaved, defaultBoardId } from "../data/board.ts";
 import { MAP_V2, saodisengNodeId, startNodeId } from "../data/mapV2.ts";
-import { pickOne, seedRng } from "./rng.ts";
+import { DEFAULT_MATCH_DAYS, isCalendar, layOpeningCoins } from "./calendar.ts";
+import { pickOne, seedRng, shuffle } from "./rng.ts";
+import { OPENING_ITEMS } from "./skill.ts";
 import type { CreateGameOptions, GameState, ItemId, PlayerState, PropertyState } from "./types.ts";
 
 // Build a fresh player from a hero and seat
@@ -38,6 +40,7 @@ export function makePlayer(id: number, heroId: PlayerState["heroId"], isAI: bool
     tilesBought: 0,
     tollsPaid: 0,
     tollsEarned: 0,
+    coins: 0,
   };
 }
 
@@ -56,11 +59,11 @@ export function createGame(options: CreateGameOptions): GameState {
   if (options.players.length < 1 || options.players.length > 4) {
     throw new Error("players must be 1-4");
   }
-  const boardId = options.boardId === "v4" || options.boardId === "v3" ? options.boardId : defaultBoardId;
+  const boardId = options.boardId ? boardIdFromSaved(options) : defaultBoardId;
   activateBoard(boardId);
   const rng = { rngState: seedRng(options.seed) };
   const players = options.players.map((seat, id) => makePlayer(id, seat.heroId, seat.isAI, seat.name, rng));
-  return {
+  const state: GameState = {
     seed: options.seed,
     rngState: rng.rngState,
     seq: 0,
@@ -68,7 +71,7 @@ export function createGame(options: CreateGameOptions): GameState {
     phase: "PRE_ROLL",
     round: 1,
     month: 1,
-    maxRounds: 20,
+    maxRounds: options.mode === "calendar" ? (options.days === undefined ? DEFAULT_MATCH_DAYS : options.days) : 20,
     currentPlayer: 0,
     players,
     properties: makeProperties(),
@@ -89,11 +92,22 @@ export function createGame(options: CreateGameOptions): GameState {
     saodisengNode: saodisengNodeId(),
     roadItems: [],
     pouches: [],
+    coins: [],
+    dayEvent: null,
+    endReason: null,
     roadblockNode: null,
     roadblockOwner: null,
     chestOpenedThisStep: false,
     log: ["襄阳城门大开，江湖大富翁开局。"],
   };
+  if (isCalendar(state)) {
+    layOpeningCoins(state);
+    // Two tricks up every sleeve, so the first turn already holds a choice
+    for (const player of state.players) {
+      for (const itemId of shuffle(state, OPENING_ITEMS)) if (player.items.length < 2) player.items.push(itemId);
+    }
+  }
+  return state;
 }
 
 // Build a custom state for tests without going through the title screen

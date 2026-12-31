@@ -105,8 +105,8 @@ export const ANIM = {
   },
   facing: { thresholdDx: 1.5, flipMs: 150 },
   gait: {
-    framePx: 11.5,          // ground covered per walk frame, before the board scale
-    bobPx: 4.8,             // body rise between footfalls
+    framePx: 17.5,          // ground covered per walk frame, before the board scale
+    bobPx: 1,               // body rise between footfalls; feet stay on the ground
     leapPx: 30,           // apex of the qinggong leap onto the landing tile
     leanPx: 7,            // head lead at cruising speed
     airLean: 0.09,
@@ -499,7 +499,7 @@ export class CharacterAnimator {
   /** True while a multi-tile run is between tiles and expects another. */
   get flowing(): boolean { return this.mode === 'idle' && this.flowMs > 0; }
   /** True during the airborne part of the closing leap. */
-  get leaping(): boolean { return this.mode === 'hop' && !!this.hop?.stopsHere && this.state.jumpZ > 3 * this.unit; }
+  get leaping(): boolean { return this.mode === 'hop' && !!this.hop?.stopsHere && this.hop.boost > 1 && this.state.jumpZ > 3 * this.unit; }
   get isWaitingAtFork(): boolean { return this.mode === 'fork'; }
   get isDizzy(): boolean { return this.dizzyMs > 0; }
 
@@ -765,7 +765,7 @@ export class CharacterAnimator {
     const travelled = Math.hypot(s.x - before.x, s.y - before.y);
     const g = ANIM.gait;
 
-    if (h.stopsHere) {
+    if (h.stopsHere && h.boost > 1) {
       // Qinggong leap that carries the run onto the landing tile.
       const u = clamp(h.elapsed / h.duration, 0, 1);
       const lift = 0.14;
@@ -795,7 +795,7 @@ export class CharacterAnimator {
       this.tileDepression = 1;
       if (h.stopsHere) {
         s.jumpZ = 0; s.rotation = 0;
-        this.squashVel -= 6.2;
+        this.squashVel -= h.boost > 1 ? 6.2 : 2.2;
         this.spawnDust(h.to.x, h.to.y, 1);
         this.onTouchdown?.(h.to.x, h.to.y);
       }
@@ -815,7 +815,6 @@ export class CharacterAnimator {
     s.jumpZ = g.bobPx * this.unit * (0.5 - 0.5 * Math.cos(Math.PI * (s.gait - 0.5)));
     // Contact poses sit at gait 0.5, 2.5, 4.5 …
     if (Math.floor((s.gait - 0.5) / 2) > Math.floor((was - 0.5) / 2)) {
-      this.squashVel -= 1.1;
       this.onStep?.(s.x, s.y);
     }
   }
@@ -1161,8 +1160,8 @@ export class CharacterAnimator {
       ctx.strokeStyle = '#3a2214';
       ctx.fillStyle = '#ffb347';
       const y = wp.y - 26 * Ease.outCubic(t);
-      ctx.strokeText('-20两 🍶', wp.x, y);
-      ctx.fillText('-20两 🍶', wp.x, y);
+      ctx.strokeText('-3两 🍶', wp.x, y);
+      ctx.fillText('-3两 🍶', wp.x, y);
       ctx.restore();
     }
   }

@@ -27,6 +27,8 @@ export type ForkArrow = {
   moved: boolean;
   dir: "up" | "down" | "left" | "right";
   size: number;
+  // Degrees clockwise from straight up
+  angle?: number;
   rect: ForkBounds;
 };
 
@@ -117,6 +119,7 @@ export function getForkArrows(
       moved: clamped.moved,
       dir: forkDir(dx, dy),
       size: ARROW_SIZE,
+      angle: Math.round((Math.atan2(dx, -dy) * 180) / Math.PI),
       rect: tapRect(clamped.x, clamped.y, ARROW_SIZE),
     };
   });
@@ -157,6 +160,10 @@ export function readForkViewport(canvas: HTMLCanvasElement, insets: { top: numbe
   const rect = canvas.getBoundingClientRect();
   const strip = document.querySelector(".score-strip")?.getBoundingClientRect();
   const avoid = readHudAvoidRects();
+  for (const node of document.querySelectorAll(".town-plan, .town-turns, .day-card")) {
+    const box = node.getBoundingClientRect();
+    if (box.width > 2) avoid.push({ left: box.left, top: box.top, right: box.right, bottom: box.bottom });
+  }
   let bottom = window.innerHeight - insets.bottom;
   for (const box of avoid) {
     if (box.right - box.left > rect.width * 0.55 && box.top > rect.top + rect.height * 0.45) {

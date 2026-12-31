@@ -96,11 +96,15 @@ export class WorldBoard {
   heroPose = new Map<number, GuojingPose>();
   heroPoseMs = new Map<number, number>();
   heroBubble = new Map<number, string>();
+  // Tile under the dice needle while the player aims
+  aimNode: string | null = null;
   landPopup = "";
   landPopupMs = 0;
   hopPreview: string[] = [];
   followSeat = 0;
   walkLeft = 0;
+  // Coins as presented so far: a coin stays on the road until the walking hero reaches it
+  shownCoins: Set<string> | null = null;
   plateDips = new Map<string, number>();
   shotBox = { jumpZ: 0 };
   showTurnMark = false;
@@ -256,6 +260,7 @@ export class WorldBoard {
     }
     this.hopPreview = [];
     this.walkLeft = 0;
+    this.shownCoins = new Set(state.coins ?? []);
   }
 
   // Present one engine event onto the board after the walk reaches it
@@ -289,8 +294,12 @@ export class WorldBoard {
       this.noteBurst(state, event, pos);
       this.noteBuild(state, event);
       this.noteRentCoins(state, event, pos);
+      if (event.type === "coin_pick" && event.nodeId) {
+        this.shownCoins?.delete(event.nodeId);
+        this.fx.pops.push({ x: pos.x, y: pos.y - 30, text: "+1 铜钱", color: "#FFC98A", age: 0 });
+      }
       if (event.type === "wine") {
-        this.fx.pops.push({ x: pos.x, y: pos.y - 48, text: "-20两 🍶", color: "#ff595e", age: 0 });
+        this.fx.pops.push({ x: pos.x, y: pos.y - 48, text: "-3两 🍶", color: "#ff595e", age: 0 });
       }
       if (event.type === "WARP_TRAP") this.fx.shake = 0.14;
       if (event.type === "TILE_HOP" && event.nodeId) {
@@ -739,9 +748,13 @@ export class WorldBoard {
   drawStepBadge(ctx: CanvasRenderingContext2D, state: GameState): void {
     const active = state.players[this.followSeat] ?? state.players[state.currentPlayer];
     const actor = active ? this.actors.get(String(active.id)) : undefined;
-    if (this.walkLeft > 0 && actor) {
-      const label = "剩" + this.walkLeft;
+    // At a fork the steps still to walk are what the choice hangs on
+    const waiting = state.phase === "AWAITING_DIRECTION" && active === state.players[state.currentPlayer];
+    const steps = this.walkLeft > 0 ? this.walkLeft : waiting ? state.remainingSteps : 0;
+    if (steps > 0 && actor) {
+      const label = "剩" + steps;
       ctx.save();
+      ctx.textBaseline = "alphabetic";
       const badgePx = screenFontPx(this.camera.scale, 14, mapPx(18));
       const badgeH = Math.max(mapPx(26), badgePx + mapPx(8));
       ctx.font = wuxiaFont(badgePx);
@@ -863,8 +876,37 @@ export class WorldBoard {
     ctx.restore();
   }
 
+  // Copper coin with a square hole, resting on the edge of a tile so the tile name stays readable
+  drawCopperCoin(ctx: CanvasRenderingContext2D, pos: { x: number; y: number }): void {
+    const r = mapPx(8);
+    const x = pos.x + mapPx(17);
+    const y = pos.y + mapPx(5) - Math.abs(Math.sin(this.time * 2.4 + pos.x)) * mapPx(4);
+    const hole = r * 0.62;
+    ctx.save();
+    ctx.fillStyle = "rgba(43, 30, 23, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(x, pos.y + mapPx(14), r * 0.9, r * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#D9893B";
+    ctx.strokeStyle = "#5A2E0E";
+    ctx.lineWidth = mapPx(1.6);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#FFD79A";
+    ctx.lineWidth = mapPx(1.2);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.74, Math.PI * 0.9, Math.PI * 1.7);
+    ctx.stroke();
+    ctx.fillStyle = "#5A2E0E";
+    ctx.fillRect(x - hole / 2, y - hole / 2, hole, hole);
+    ctx.restore();
+  }
+
   // Bobbing road 秘籍 and silver pouches
   drawRoadItems(ctx: CanvasRenderingContext2D, state: GameState): void {
+    for (const nodeId of this.shownCoins ?? state.coins ?? []) this.drawCopperCoin(ctx, nodeWorld(nodeId));
     for (const drop of state.roadItems) {
       const pos = nodeWorld(drop.nodeId);
       const bob = Math.sin(this.time * 4 + pos.x) * mapPx(4);
@@ -921,6 +963,7 @@ export class WorldBoard {
       const x = actor.rig.x + offset.x;
       const y = actor.rig.y + offset.y - actor.rig.jumpZ - 96;
       ctx.save();
+      ctx.textBaseline = "alphabetic";
       const bubblePx = screenFontPx(this.camera.scale, 14, 16);
       ctx.font = wuxiaFont(bubblePx);
       ctx.textAlign = "center";
@@ -949,6 +992,7 @@ export class WorldBoard {
     const age = (900 - this.landPopupMs) / 1000;
     const pop = age < 0.2 ? easeOutBack(age / 0.2) : 1;
     ctx.save();
+    ctx.textBaseline = "alphabetic";
     ctx.globalAlpha = Math.min(1, age / 0.08, this.landPopupMs / 180);
     ctx.translate(x, y);
     ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
@@ -1071,13 +1115,18 @@ export class WorldBoard {
       ctx.save();
       ctx.translate(pop.x, pop.y - Math.min(42, t * 70));
       ctx.scale(scale, scale);
-      ctx.font = wuxiaFont(22);
+      ctx.font = wuxiaFont(28);
       ctx.textAlign = "center";
-      ctx.lineWidth = 4;
+      ctx.lineJoin = "round";
+      ctx.globalAlpha = t > 0.57 ? 1 - (t - 0.57) / 0.25 : 1;
+      // Dark rim, pale rim, then a strong colour, so it reads over roofs and roads alike
+      ctx.lineWidth = 11;
       ctx.strokeStyle = "#2b1e17";
       ctx.strokeText(pop.text, 0, 0);
-      ctx.fillStyle = pop.color;
-      ctx.globalAlpha = t > 0.57 ? 1 - (t - 0.57) / 0.25 : 1;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#fffdf2";
+      ctx.strokeText(pop.text, 0, 0);
+      ctx.fillStyle = pop.text.startsWith("+") ? "#1a8542" : "#d5281c";
       ctx.fillText(pop.text, 0, 0);
       ctx.restore();
     }
@@ -1141,6 +1190,20 @@ export class WorldBoard {
       }
     }
     return best;
+  }
+
+  // Node under a tap in canvas pixels
+  tapNode(sx: number, sy: number, viewW: number, viewH: number): string | null {
+    const world = this.screenToWorld(sx, sy, viewW, viewH);
+    return this.hitNode(world.x, world.y);
+  }
+
+  // Screen position of a fork choice, for boards whose view is not a flat picture
+  forkSpot(nodeId: string, viewW: number, viewH: number): { x: number; y: number } | null {
+    void nodeId;
+    void viewW;
+    void viewH;
+    return null;
   }
 
   // Remember the floating HUD rectangles the camera should keep clear

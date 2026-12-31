@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { soundEngine } from "../audio/soundEngine.ts";
 import { wuxiaAudio } from "../audio/wuxiaAudioV5.ts";
 import { ScrollSheet, SheetButton } from "./ScrollSheet.tsx";
@@ -22,6 +22,11 @@ export function AudioMenu({
   onOverview?: () => void;
   onExit?: () => void;
 }) {
+  // Leaving throws the match away, so it takes a second press
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!open) setLeaving(false);
+  }, [open]);
   const [mix, setMix] = useState<AudioSettings>(() => ({ ...wuxiaAudio.settings }));
 
   // Write one slider into the persisted audio mix
@@ -54,8 +59,8 @@ export function AudioMenu({
             </SheetButton>
           ) : null}
           {onExit ? (
-            <SheetButton kind="parchment" onClick={onExit}>
-              退回江湖帖
+            <SheetButton kind={leaving ? "lacquer" : "parchment"} onClick={() => (leaving ? onExit() : setLeaving(true))}>
+              {leaving ? "再按放弃本局" : "退回江湖帖"}
             </SheetButton>
           ) : null}
         </>

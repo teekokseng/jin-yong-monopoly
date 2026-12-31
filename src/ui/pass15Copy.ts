@@ -2,13 +2,13 @@ import type { HeroId } from "../engine/types.ts";
 
 // One-line skill effects shown under each hero skill name
 export const HERO_SKILL_BLURB: Record<HeroId, { perk: string; quirk: string }> = {
-  guojing: { perk: "买地/升级 -20% · 每4回合得弹指神通", quirk: "不攻击黄蓉 · 掷出1点扣100两" },
-  huangrong: { perk: "过路费 +25% · 百宝阁 -25%", quirk: "每5回合买叫花鸡 · 陷阱罚款 +20%" },
-  yangguo: { perk: "撞到对手顺走250两 · 小游戏 +20%", quirk: "每4回合骰子最多3点" },
-  linghuchong: { perk: "开局三件秘籍 · 过路费 -25%", quirk: "每走一格扣20两酒钱" },
-  weixiaobao: { perk: "开局双倍银两 · 小游戏 +30%", quirk: "遇袭或恶人谷罚款 ×1.5" },
-  zhangwuji: { perk: "免疫恶人谷与陷阱 · 月息一成半", quirk: "同格赠送对手120两" },
-  dongfang: { perk: "骰子可到8点 · 道具栏6格 · 高阶租 +35%", quirk: "每6回合跳过行动" },
+  guojing: { perk: "买地/升级 -20% · 每周得弹指神通", quirk: "不攻击黄蓉 · 掷出1点扣100两" },
+  huangrong: { perk: "过路费 +60% · 百宝阁 -25%", quirk: "每5回合买叫花鸡 · 陷阱罚款 +20%" },
+  yangguo: { perk: "撞到对手顺走60两 · 小游戏 +20%", quirk: "每4回合骰子最多3点" },
+  linghuchong: { perk: "开局三件秘籍 · 过路费减半", quirk: "每走一格扣3两酒钱" },
+  weixiaobao: { perk: "开局多带200两 · 小游戏 +20%", quirk: "遇袭或恶人谷罚款 ×1.5" },
+  zhangwuji: { perk: "免疫恶人谷与陷阱 · 钱庄利息一成半", quirk: "同格赠送对手80两" },
+  dongfang: { perk: "内力加倍 · 道具栏6格 · 高阶租 +35%", quirk: "每6回合跳过行动" },
 };
 
 // Full and short runner-up quips. Short lines are the punchline, never a cut.

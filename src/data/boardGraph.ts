@@ -172,6 +172,8 @@ export function v4PlotAnchor(nodeId: string): { x: number; y: number } | null {
 
 // First painted step off the start tile
 export function startExitNodeId(): string {
+  // The street map opens both ways, so the player picks the first direction
+  if (MAP_V2.some((node) => node.id.startsWith("T"))) return "";
   const start = v4Stops().find((stop) => stop.type === "start");
   if (MAP_V2.some((node) => node.id.startsWith("V")) && start?.next?.length) return v4NodeId(start.next[0]!);
   const opening = MAP_V2.find((node) => node.type === "start");

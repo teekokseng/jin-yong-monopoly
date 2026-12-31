@@ -76,3 +76,16 @@ export function mainReachableFromStart(): boolean {
 export function rivalsOnNode(state: GameState, player: PlayerState): PlayerState[] {
   return state.players.filter((other) => other.alive && other.id !== player.id && other.nodeId === player.nodeId && other.zone === player.zone);
 }
+
+// Where a fork choice leads with these steps: the landing tile, or another fork first
+export function forkOutcome(fromId: string, choiceId: string, steps: number): { nodeId: string; again: boolean } {
+  let last = fromId;
+  let here = choiceId;
+  for (let left = steps - 1; left > 0; left--) {
+    const ahead = nodeById(here).neighbors.filter((id) => id !== last);
+    if (ahead.length !== 1) return { nodeId: here, again: true };
+    last = here;
+    here = ahead[0]!;
+  }
+  return { nodeId: here, again: false };
+}

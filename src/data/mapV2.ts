@@ -16,7 +16,7 @@ export type NodeKind =
   | "jail"
   | "crossroads";
 
-export type DistrictId = "A" | "B" | "C" | "D" | "E" | "F" | "G";
+export type DistrictId = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J";
 
 export interface MapNode {
   id: string;
@@ -38,6 +38,9 @@ export const DISTRICT_NAMES: Record<DistrictId, string> = {
   E: "钱庄",
   F: "校场",
   G: "山神庙山道",
+  H: "校场街",
+  I: "青龙巷",
+  J: "御前街",
 };
 
 export const BUILDING_NAMES = ["地契", "茅屋", "瓦房", "酒楼", "宝塔庄园"] as const;
@@ -50,6 +53,9 @@ export const DISTRICT_COLOR: Record<DistrictId, string> = {
   E: "#C9842A",
   F: "#8C47B8",
   G: "#2E7D6F",
+  H: "#5B8C85",
+  I: "#3FB6A8",
+  J: "#C94F7C",
 };
 
 // Main town, 恶人谷 crawl, and 侠客岛 comeback nodes
