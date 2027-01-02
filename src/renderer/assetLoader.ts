@@ -1,6 +1,6 @@
 import { boardFromSearch } from "../data/board.ts";
 import type { HeroId, ItemId } from "../engine/types.ts";
-import { figurineAssetUrls } from "./figurineLook.ts";
+import { figurineReactUrls, figurineStillUrls, figurineWalkUrls } from "./figurineLook.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
 import { xiangyangMapUrl } from "../world/tilemap.ts";
 import { playerBuildingUrl as propertyBuildingUrl, propertyArtUrls } from "./buildingManifest.ts";
@@ -305,14 +305,25 @@ export function yuanbaoStripUrl(): string {
 }
 
 const CONCURRENCY = 4;
+const FIGURINE_CONCURRENCY = 10;
 let activeLoads = 0;
+let activeFigurineLoads = 0;
 const loadQueue: Array<() => void> = [];
+const figurineQueue: Array<() => void> = [];
 const loading = new Map<string, Promise<void>>();
 
 // Start the next queued image loads without exceeding four at once
 function pumpLoads(): void {
   while (activeLoads < CONCURRENCY && loadQueue.length > 0) {
     const next = loadQueue.shift();
+    next?.();
+  }
+}
+
+// Start the next figurine loads on their own wider queue
+function pumpFigurineLoads(): void {
+  while (activeFigurineLoads < FIGURINE_CONCURRENCY && figurineQueue.length > 0) {
+    const next = figurineQueue.shift();
     next?.();
   }
 }
@@ -343,20 +354,30 @@ function loadWithRetry(url: string, attempt: number): Promise<void> {
 
 // Load one image through the four-wide queue
 function loadOne(url: string): Promise<void> {
+  return queueLoad(url, loadQueue, () => activeLoads, (n) => { activeLoads = n; }, pumpLoads);
+}
+
+// Load one figurine frame without crowding the first-paint queue
+function loadFigurineOne(url: string): Promise<void> {
+  return queueLoad(url, figurineQueue, () => activeFigurineLoads, (n) => { activeFigurineLoads = n; }, pumpFigurineLoads);
+}
+
+// Share one in-flight decode across a chosen queue
+function queueLoad(url: string, queue: Array<() => void>, active: () => number, setActive: (n: number) => void, pump: () => void): Promise<void> {
   const existing = loading.get(url);
   if (existing) return existing;
   if (images.has(url)) return Promise.resolve();
   const task = new Promise<void>((resolve) => {
-    loadQueue.push(() => {
-      activeLoads += 1;
+    queue.push(() => {
+      setActive(active() + 1);
       void loadWithRetry(url, 0).then(() => {
-        activeLoads -= 1;
+        setActive(active() - 1);
         loading.delete(url);
         resolve();
-        pumpLoads();
+        pump();
       });
     });
-    pumpLoads();
+    pump();
   });
   loading.set(url, task);
   return task;
@@ -394,7 +415,6 @@ export function hasBakedLandmark(nodeId: string): boolean {
 const ESSENTIAL_URLS = [
   ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
   ...SHEET_HEROES.map((heroId) => portraitUrl(heroId)),
-  ...figurineAssetUrls(),
 ];
 
 let secondaryPromise: Promise<void> | null = null;
@@ -406,6 +426,10 @@ export function preloadAssets(): Promise<void> {
   return preloadPromise;
 }
 
+const figurineStillPromises = new Map<string, Promise<void>>();
+const figurineWalkPromises = new Map<string, Promise<void>>();
+const figurineReactPromises = new Map<string, Promise<void>>();
+
 // Read plot anchors after the board opens, without a background image burst
 export function preloadSecondaryAssets(): Promise<void> {
   if (secondaryPromise) return secondaryPromise;
@@ -414,6 +438,40 @@ export function preloadSecondaryAssets(): Promise<void> {
     await loadPass13Art();
   })();
   return secondaryPromise;
+}
+
+// Resolve once the document load event has fired, so walk frames cannot stall first paint
+function afterWindowLoad(): Promise<void> {
+  if (typeof document === "undefined" || document.readyState === "complete") return Promise.resolve();
+  return new Promise((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
+}
+
+// Decode one hero's figurine files once, sharing the in-flight promise
+function preloadFigurineSet(heroIds: readonly HeroId[], urlsOf: (ids: readonly HeroId[]) => string[], cache: Map<string, Promise<void>>, afterLoad: boolean): Promise<void> {
+  const ids = [...new Set(heroIds)];
+  const jobs = ids.map((heroId) => {
+    const had = cache.get(heroId);
+    if (had) return had;
+    const task = (afterLoad ? afterWindowLoad() : Promise.resolve()).then(() => Promise.all(urlsOf([heroId]).map(loadFigurineOne)).then(() => undefined));
+    cache.set(heroId, task);
+    return task;
+  });
+  return Promise.all(jobs).then(() => undefined);
+}
+
+// Decode standing stills for the heroes in this match
+export function preloadFigurineStills(heroIds: readonly HeroId[]): Promise<void> {
+  return preloadFigurineSet(heroIds, figurineStillUrls, figurineStillPromises, false);
+}
+
+// Decode walk frames for the heroes in this match after first paint
+export function preloadFigurineWalk(heroIds: readonly HeroId[]): Promise<void> {
+  return preloadFigurineSet(heroIds, figurineWalkUrls, figurineWalkPromises, true);
+}
+
+// Decode reaction frames for the heroes in this match after first paint
+export function preloadFigurineReact(heroIds: readonly HeroId[]): Promise<void> {
+  return preloadFigurineSet(heroIds, figurineReactUrls, figurineReactPromises, true);
 }
 
 // Load property art, FX, and tile plates four at a time after the board is up
@@ -445,6 +503,17 @@ export function getImage(url: string): HTMLImageElement | null {
   const img = images.get(url);
   if (!img || !img.complete || img.naturalWidth === 0) {
     if (!loading.has(url)) void loadOne(url);
+    return null;
+  }
+  return img;
+}
+
+// Return a decoded figurine frame, fetching it on the figurine queue
+export function getFigurineImage(url: string): HTMLImageElement | null {
+  if (failed.has(url)) return null;
+  const img = images.get(url);
+  if (!img || !img.complete || img.naturalWidth === 0) {
+    if (!loading.has(url)) void loadFigurineOne(url);
     return null;
   }
   return img;

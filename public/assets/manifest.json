@@ -2433,12 +2433,17 @@
     "curtainPortrait": "ui/pass15/hero-select-curtain-portrait.webp",
     "curtainLandscape": "ui/pass15/hero-select-curtain-landscape.webp"
   },
-  "guojingFigurine": {
+  "heroFigurines": {
     "dir": "heroes/figurine",
     "canvas": 512,
     "anchor": { "x": 256, "y": 461 },
+    "heroes": ["guojing", "huangrong", "yangguo", "linghuchong", "zhangwuji", "weixiaobao", "dongfang"],
     "walkFps": 10,
     "stills": ["s", "se", "e", "ne", "n", "nw", "w", "sw"],
-    "walk": ["guojing-walk-s-0.webp", "guojing-walk-s-1.webp", "guojing-walk-s-2.webp", "guojing-walk-s-3.webp", "guojing-walk-s-4.webp", "guojing-walk-s-5.webp"]
+    "walkDirs": ["s", "se", "e", "ne", "n", "nw", "w", "sw"],
+    "walkFrames": 8,
+    "reactFps": 12,
+    "reactFrames": 16,
+    "reacts": ["buy", "upgrade", "payrent", "collect", "trap", "card"]
   }
 }

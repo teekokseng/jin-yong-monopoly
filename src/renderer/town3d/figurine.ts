@@ -1,24 +1,9 @@
 import * as THREE from "three";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineAssetUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
+import { getFigurineImage, imageFailed, peekImage, preloadFigurineStills } from "../assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, figurineStillUrls, pickFigurine, type FigDir, type FigHero } from "../figurineLook.ts";
 import type { FigurePose, Gesture } from "./hero3d.ts";
 
-const images = new Map<string, Promise<HTMLImageElement>>();
 const textures = new Map<string, THREE.Texture>();
-
-// Decode one figurine sprite and keep the promise
-function load(url: string): Promise<HTMLImageElement> {
-  let wait = images.get(url);
-  if (!wait) {
-    wait = new Promise((done, fail) => {
-      const image = new Image();
-      image.onload = () => done(image);
-      image.onerror = () => fail(new Error("missing " + url));
-      image.src = url;
-    });
-    images.set(url, wait);
-  }
-  return wait;
-}
 
 // Turn a decoded sprite into a colour texture
 function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
@@ -32,12 +17,22 @@ function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
   return texture;
 }
 
-// Fetch every 郭靖 figurine sprite before the first step
-export function warmFigurine(): void {
-  for (const url of figurineAssetUrls()) void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
+// Reuse a decoded board image, or start its queued download
+function textureFor(url: string): THREE.Texture | undefined {
+  const had = textures.get(url);
+  if (had) return had;
+  const image = peekImage(url);
+  if (image) return textureOf(url, image);
+  void getFigurineImage(url);
+  return undefined;
 }
 
-// Camera-facing 郭靖 figurine: 8-way stills, a 10 fps walk, and a planted foot anchor
+// Ask for this hero's standing stills as soon as they appear
+export function warmFigurine(heroId: FigHero): void {
+  void preloadFigurineStills([heroId]);
+}
+
+// Camera-facing figurine: 8-way stills, an 8-direction walk, and a planted foot anchor
 export class Figurine {
   readonly group = new THREE.Group();
   readonly shadow = new THREE.Group();
@@ -45,13 +40,12 @@ export class Figurine {
   private page = new THREE.Group();
   private mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private lastDir: FigDir | undefined;
-  private away = false;
   private hop = 0;
   private hopAt = -1;
   private lastTime = 0;
   private ready = false;
 
-  constructor(private opts: { ghost?: boolean } = {}) {
+  constructor(private heroId: FigHero, private opts: { ghost?: boolean } = {}) {
     const plane = FIG_CANVAS * (FIG_BODY / FIG_STILL_PX);
     const geometry = new THREE.PlaneGeometry(plane, plane);
     const material = new THREE.MeshBasicMaterial({
@@ -71,7 +65,12 @@ export class Figurine {
     this.page.add(this.mesh);
     this.group.add(this.page);
     this.mesh.visible = false;
-    warmFigurine();
+    warmFigurine(heroId);
+  }
+
+  // True when every standing still for this hero failed to load
+  spritesFailed(): boolean {
+    return figurineStillUrls([this.heroId]).every((url) => imageFailed(url));
   }
 
   // Short hop for a cheer, catch, or throw; the still itself stays the same
@@ -89,19 +88,20 @@ export class Figurine {
   pose(input: FigurePose, _dt: number): void {
     this.lastTime = input.time;
     const rel = input.heading - this.lens.yaw;
-    const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir, this.away);
+    const react = this.opts.ghost ? null : figurineReactPick(this.heroId, input.time);
+    const pick = pickFigurine(this.heroId, rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
     this.lastDir = pick.dir;
-    this.away = pick.away;
-    const url = pick.url;
-    const texture = textures.get(url);
+    const reactTex = react ? textureFor(react.url) : undefined;
+    const walkTex = textureFor(react ? react.stillUrl : pick.url);
+    const stillTex = textureFor(react ? react.stillUrl : pick.stillUrl);
+    const texture = reactTex ?? (react ? stillTex : (pick.walk ? walkTex : stillTex) ?? stillTex ?? walkTex);
+    const scale = react ? 1 : walkTex || !pick.walk ? pick.scale : 1;
     if (texture) {
       if (this.mesh.material.map !== texture) {
         this.mesh.material.map = texture;
         this.mesh.material.needsUpdate = true;
       }
       this.ready = true;
-    } else {
-      void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
     }
     this.mesh.visible = this.ready;
     if (this.hopAt >= 0) {
@@ -109,9 +109,10 @@ export class Figurine {
       this.hop = u >= 0 && u < 1 ? Math.sin(u * Math.PI) * 10 : 0;
       if (u >= 1) this.hopAt = -1;
     } else this.hop = 0;
-    const moodHop = !input.walking && input.mood === "happy" ? Math.abs(Math.sin(input.time * 6)) * 8 : 0;
-    this.page.scale.set(pick.flip ? -pick.scale : pick.scale, pick.scale, 1);
-    this.page.position.y = pick.bob + this.hop + moodHop;
+    const moodHop = !react && !input.walking && input.mood === "happy" ? Math.abs(Math.sin(input.time * 6)) * 8 : 0;
+    this.page.scale.set(scale, scale, 1);
+    // Reaction hops are painted into the frames, so the billboard itself stays planted
+    this.page.position.y = (react ? 0 : pick.bob) + this.hop + moodHop;
     this.group.rotation.y = this.lens.yaw;
   }
 

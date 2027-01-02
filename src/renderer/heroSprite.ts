@@ -1,7 +1,7 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
 import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanSlot } from "../ui/layoutMode.ts";
-import { getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, pickFigurine, type FigDir } from "./figurineLook.ts";
+import { getFigurineImage, getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, hasFigurine, pickFigurine, type FigDir } from "./figurineLook.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
 export const HERO_4DIR_SHEET = {
@@ -163,7 +163,7 @@ export function drawHero4DirSprite(
   ringColor = "#FFE7A0",
   ghost = false,
 ): boolean {
-  if (heroId === "guojing" && drawGuojingFigurine(ctx, rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost)) return true;
+  if (hasFigurine(heroId) && drawHeroFigurine(ctx, heroId, rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost)) return true;
   if (!hasHeroSheet(heroId)) return false;
   const sheet = getHeroSheet(heroId);
   if (!sheet) return false;
@@ -195,12 +195,12 @@ export function drawGuojingSprite(
   return drawHero4DirSprite(ctx, "guojing", rig, faceDx, faceDy, walking, pose, time, offset, active);
 }
 
-let figurineDirHold: FigDir | undefined;
-let figurineAwayHold = false;
+const figurineDirHold = new Map<string, FigDir>();
 
-// Draw 郭靖 as the chibi figurine on a flat board, feet on the same ground anchor
-export function drawGuojingFigurine(
+// Draw one hero as the chibi figurine on a flat board, feet on the same ground anchor
+export function drawHeroFigurine(
   ctx: CanvasRenderingContext2D,
+  heroId: HeroId,
   rig: SpriteMotionState,
   faceDx: number,
   faceDy: number,
@@ -213,27 +213,46 @@ export function drawGuojingFigurine(
 ): boolean {
   const len = Math.hypot(faceDx, faceDy);
   const rel = len < 0.05 ? 0 : Math.atan2(faceDx / len, faceDy / len);
-  const pick = pickFigurine(rel, walking, time, figurineDirHold, figurineAwayHold);
-  figurineDirHold = pick.dir;
-  figurineAwayHold = pick.away;
-  const img = getImage(pick.url);
+  const react = ghost ? null : figurineReactPick(heroId, time);
+  const pick = pickFigurine(heroId, rel, walking, time, figurineDirHold.get(heroId));
+  figurineDirHold.set(heroId, pick.dir);
+  const reactImg = react ? getFigurineImage(react.url) : null;
+  const walkImg = getFigurineImage(react ? react.stillUrl : pick.url);
+  const img = reactImg ?? walkImg ?? getFigurineImage(react ? react.stillUrl : pick.stillUrl);
   if (!img) return false;
   const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
   if (!ghost) {
     drawTileShadow(ctx, at.x, at.y, rig.shadowScale);
     drawFootRing(ctx, at.x, at.y, time, ringColor, active);
   }
+  const scale = react ? 1 : walkImg || !pick.walk ? pick.scale : 1;
   const body = mapPx(HERO_DRAW_PX) * (FIG_BODY / 100);
-  const canvas = body * (FIG_CANVAS / FIG_STILL_PX) * pick.scale;
+  const canvas = body * (FIG_CANVAS / FIG_STILL_PX) * scale;
   ctx.save();
-  ctx.translate(at.x, at.y - at.jumpZ - pick.bob);
+  ctx.translate(at.x, at.y - at.jumpZ - (react ? 0 : pick.bob));
   ctx.rotate(at.rotation);
-  ctx.scale(at.scaleX * (pick.flip ? -1 : 1), at.scaleY);
+  ctx.scale(at.scaleX, at.scaleY);
   ctx.globalAlpha *= at.alpha;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, -canvas * (FIG_ANCHOR_X / FIG_CANVAS), -canvas * (FIG_ANCHOR_Y / FIG_CANVAS), canvas, canvas);
   ctx.restore();
   return true;
+}
+
+// Draw 郭靖 as the chibi figurine on a flat board
+export function drawGuojingFigurine(
+  ctx: CanvasRenderingContext2D,
+  rig: SpriteMotionState,
+  faceDx: number,
+  faceDy: number,
+  walking: boolean,
+  time: number,
+  offset: { x: number; y: number },
+  active = false,
+  ringColor = "#FFE7A0",
+  ghost = false,
+): boolean {
+  return drawHeroFigurine(ctx, "guojing", rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost);
 }
 
 // Draw a non-sheet hero standee with the same foot anchor
