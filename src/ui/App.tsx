@@ -87,7 +87,9 @@ export function App() {
       opened = true;
       setAssetsReady(true);
       void preloadSecondaryAssets();
-      void loadUiKit();
+      // Kit paintings wait for the load event so a resumed match can finish opening
+      if (document.readyState === "complete") void loadUiKit();
+      else window.addEventListener("load", () => { void loadUiKit(); }, { once: true });
     };
     const timer = window.setTimeout(openBoard, 4000);
     void preloadAssets().then(() => {

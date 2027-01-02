@@ -1,24 +1,9 @@
 import * as THREE from "three";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineAssetUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
+import { getImage, queueDecodedImage } from "../assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurinePageReady, figurineStillUrls, figurineUrl, figurineWalkUrls, pickFigurine, whenFigurinePageReady, type FigDir } from "../figurineLook.ts";
 import type { FigurePose, Gesture } from "./hero3d.ts";
 
-const images = new Map<string, Promise<HTMLImageElement>>();
 const textures = new Map<string, THREE.Texture>();
-
-// Decode one figurine sprite and keep the promise
-function load(url: string): Promise<HTMLImageElement> {
-  let wait = images.get(url);
-  if (!wait) {
-    wait = new Promise((done, fail) => {
-      const image = new Image();
-      image.onload = () => done(image);
-      image.onerror = () => fail(new Error("missing " + url));
-      image.src = url;
-    });
-    images.set(url, wait);
-  }
-  return wait;
-}
 
 // Turn a decoded sprite into a colour texture
 function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
@@ -32,9 +17,20 @@ function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
   return texture;
 }
 
-// Fetch every 郭靖 figurine sprite before the first step
+// Decode one figurine sprite through the shared four-wide image queue
+function load(url: string): Promise<HTMLImageElement | null> {
+  return queueDecodedImage(url).then((image) => {
+    if (image) textureOf(url, image);
+    return image;
+  });
+}
+
+// Fetch the standing stills first, then the walk cycles through the same queue
 export function warmFigurine(): void {
-  for (const url of figurineAssetUrls()) void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
+  for (const url of figurineStillUrls()) void load(url);
+  whenFigurinePageReady(() => {
+    for (const url of figurineWalkUrls()) void load(url);
+  });
 }
 
 // Camera-facing 郭靖 figurine: 8-way stills, a 10 fps walk, and a planted foot anchor
@@ -45,7 +41,6 @@ export class Figurine {
   private page = new THREE.Group();
   private mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private lastDir: FigDir | undefined;
-  private away = false;
   private hop = 0;
   private hopAt = -1;
   private lastTime = 0;
@@ -89,19 +84,30 @@ export class Figurine {
   pose(input: FigurePose, _dt: number): void {
     this.lastTime = input.time;
     const rel = input.heading - this.lens.yaw;
-    const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir, this.away);
+    const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
     this.lastDir = pick.dir;
-    this.away = pick.away;
-    const url = pick.url;
-    const texture = textures.get(url);
+    let texture = textures.get(pick.url);
+    if (!texture) {
+      const walkReady = !pick.walk || figurinePageReady();
+      const image = walkReady ? getImage(pick.url) : null;
+      if (image) texture = textureOf(pick.url, image);
+      else if (walkReady) void load(pick.url);
+      // Hold the matching still until the walk frame is decoded, so the first step never blanks
+      if (!texture && pick.walk) {
+        const still = figurineUrl("guojing-fig-" + pick.dir + ".webp");
+        texture = textures.get(still);
+        if (!texture) {
+          const stillImage = getImage(still);
+          if (stillImage) texture = textureOf(still, stillImage);
+        }
+      }
+    }
     if (texture) {
       if (this.mesh.material.map !== texture) {
         this.mesh.material.map = texture;
         this.mesh.material.needsUpdate = true;
       }
       this.ready = true;
-    } else {
-      void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
     }
     this.mesh.visible = this.ready;
     if (this.hopAt >= 0) {
@@ -110,7 +116,7 @@ export class Figurine {
       if (u >= 1) this.hopAt = -1;
     } else this.hop = 0;
     const moodHop = !input.walking && input.mood === "happy" ? Math.abs(Math.sin(input.time * 6)) * 8 : 0;
-    this.page.scale.set(pick.flip ? -pick.scale : pick.scale, pick.scale, 1);
+    this.page.scale.set(pick.scale, pick.scale, 1);
     this.page.position.y = pick.bob + this.hop + moodHop;
     this.group.rotation.y = this.lens.yaw;
   }

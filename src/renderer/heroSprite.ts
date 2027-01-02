@@ -1,7 +1,7 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
 import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanSlot } from "../ui/layoutMode.ts";
 import { getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, pickFigurine, type FigDir } from "./figurineLook.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurinePageReady, figurineUrl, pickFigurine, type FigDir } from "./figurineLook.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
 export const HERO_4DIR_SHEET = {
@@ -196,7 +196,6 @@ export function drawGuojingSprite(
 }
 
 let figurineDirHold: FigDir | undefined;
-let figurineAwayHold = false;
 
 // Draw 郭靖 as the chibi figurine on a flat board, feet on the same ground anchor
 export function drawGuojingFigurine(
@@ -213,10 +212,10 @@ export function drawGuojingFigurine(
 ): boolean {
   const len = Math.hypot(faceDx, faceDy);
   const rel = len < 0.05 ? 0 : Math.atan2(faceDx / len, faceDy / len);
-  const pick = pickFigurine(rel, walking, time, figurineDirHold, figurineAwayHold);
+  const pick = pickFigurine(rel, walking, time, figurineDirHold);
   figurineDirHold = pick.dir;
-  figurineAwayHold = pick.away;
-  const img = getImage(pick.url);
+  const walkReady = !pick.walk || figurinePageReady();
+  const img = (walkReady ? getImage(pick.url) : null) ?? (pick.walk ? getImage(figurineUrl("guojing-fig-" + pick.dir + ".webp")) : null);
   if (!img) return false;
   const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
   if (!ghost) {
@@ -228,7 +227,7 @@ export function drawGuojingFigurine(
   ctx.save();
   ctx.translate(at.x, at.y - at.jumpZ - pick.bob);
   ctx.rotate(at.rotation);
-  ctx.scale(at.scaleX * (pick.flip ? -1 : 1), at.scaleY);
+  ctx.scale(at.scaleX, at.scaleY);
   ctx.globalAlpha *= at.alpha;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, -canvas * (FIG_ANCHOR_X / FIG_CANVAS), -canvas * (FIG_ANCHOR_Y / FIG_CANVAS), canvas, canvas);

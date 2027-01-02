@@ -1,6 +1,6 @@
 import { boardFromSearch } from "../data/board.ts";
 import type { HeroId, ItemId } from "../engine/types.ts";
-import { figurineAssetUrls } from "./figurineLook.ts";
+import { figurineStillUrls, figurineWalkUrls, whenFigurinePageReady } from "./figurineLook.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
 import { xiangyangMapUrl } from "../world/tilemap.ts";
 import { playerBuildingUrl as propertyBuildingUrl, propertyArtUrls } from "./buildingManifest.ts";
@@ -394,7 +394,7 @@ export function hasBakedLandmark(nodeId: string): boolean {
 const ESSENTIAL_URLS = [
   ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
   ...SHEET_HEROES.map((heroId) => portraitUrl(heroId)),
-  ...figurineAssetUrls(),
+  ...figurineStillUrls(),
 ];
 
 let secondaryPromise: Promise<void> | null = null;
@@ -406,12 +406,23 @@ export function preloadAssets(): Promise<void> {
   return preloadPromise;
 }
 
+// Decode the 郭靖 walk cycles after first load so the first step never misses a frame
+export function preloadFigurineWalk(): Promise<void> {
+  return new Promise((resolve) => {
+    whenFigurinePageReady(() => {
+      void Promise.all(figurineWalkUrls().map(loadOne)).then(() => resolve());
+    });
+  });
+}
+
 // Read plot anchors after the board opens, without a background image burst
 export function preloadSecondaryAssets(): Promise<void> {
   if (secondaryPromise) return secondaryPromise;
   secondaryPromise = (async () => {
+    await new Promise<void>((resolve) => whenFigurinePageReady(resolve));
     await loadBoardManifest();
     await loadPass13Art();
+    void preloadFigurineWalk();
   })();
   return secondaryPromise;
 }
