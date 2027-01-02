@@ -196,7 +196,6 @@ export function drawGuojingSprite(
 }
 
 let figurineDirHold: FigDir | undefined;
-let figurineAwayHold = false;
 
 // Draw 郭靖 as the chibi figurine on a flat board, feet on the same ground anchor
 export function drawGuojingFigurine(
@@ -213,22 +212,23 @@ export function drawGuojingFigurine(
 ): boolean {
   const len = Math.hypot(faceDx, faceDy);
   const rel = len < 0.05 ? 0 : Math.atan2(faceDx / len, faceDy / len);
-  const pick = pickFigurine(rel, walking, time, figurineDirHold, figurineAwayHold);
+  const pick = pickFigurine(rel, walking, time, figurineDirHold);
   figurineDirHold = pick.dir;
-  figurineAwayHold = pick.away;
-  const img = getImage(pick.url);
+  const walkImg = getImage(pick.url);
+  const img = walkImg ?? getImage(pick.stillUrl);
   if (!img) return false;
   const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
   if (!ghost) {
     drawTileShadow(ctx, at.x, at.y, rig.shadowScale);
     drawFootRing(ctx, at.x, at.y, time, ringColor, active);
   }
+  const scale = walkImg || !pick.walk ? pick.scale : 1;
   const body = mapPx(HERO_DRAW_PX) * (FIG_BODY / 100);
-  const canvas = body * (FIG_CANVAS / FIG_STILL_PX) * pick.scale;
+  const canvas = body * (FIG_CANVAS / FIG_STILL_PX) * scale;
   ctx.save();
   ctx.translate(at.x, at.y - at.jumpZ - pick.bob);
   ctx.rotate(at.rotation);
-  ctx.scale(at.scaleX * (pick.flip ? -1 : 1), at.scaleY);
+  ctx.scale(at.scaleX, at.scaleY);
   ctx.globalAlpha *= at.alpha;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, -canvas * (FIG_ANCHOR_X / FIG_CANVAS), -canvas * (FIG_ANCHOR_Y / FIG_CANVAS), canvas, canvas);

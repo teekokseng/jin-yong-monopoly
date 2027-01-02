@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineAssetUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineStillUrls, figurineWalkUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
 import type { FigurePose, Gesture } from "./hero3d.ts";
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -32,12 +32,23 @@ function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
   return texture;
 }
 
-// Fetch every 郭靖 figurine sprite before the first step
+// Fetch the standing stills as soon as 郭靖 appears
 export function warmFigurine(): void {
-  for (const url of figurineAssetUrls()) void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
+  for (const url of figurineStillUrls()) void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
 }
 
-// Camera-facing 郭靖 figurine: 8-way stills, a 10 fps walk, and a planted foot anchor
+let walkWarm: Promise<void> | null = null;
+
+// Fetch every walk frame after the match starts, without blocking first paint
+export function warmFigurineWalk(): Promise<void> {
+  if (walkWarm) return walkWarm;
+  walkWarm = Promise.all(figurineWalkUrls().map((url) => load(url).then((image) => {
+    textureOf(url, image);
+  }).catch(() => undefined))).then(() => undefined);
+  return walkWarm;
+}
+
+// Camera-facing 郭靖 figurine: 8-way stills, an 8-direction walk, and a planted foot anchor
 export class Figurine {
   readonly group = new THREE.Group();
   readonly shadow = new THREE.Group();
@@ -45,7 +56,6 @@ export class Figurine {
   private page = new THREE.Group();
   private mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private lastDir: FigDir | undefined;
-  private away = false;
   private hop = 0;
   private hopAt = -1;
   private lastTime = 0;
@@ -72,6 +82,7 @@ export class Figurine {
     this.group.add(this.page);
     this.mesh.visible = false;
     warmFigurine();
+    void warmFigurineWalk();
   }
 
   // Short hop for a cheer, catch, or throw; the still itself stays the same
@@ -89,11 +100,12 @@ export class Figurine {
   pose(input: FigurePose, _dt: number): void {
     this.lastTime = input.time;
     const rel = input.heading - this.lens.yaw;
-    const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir, this.away);
+    const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
     this.lastDir = pick.dir;
-    this.away = pick.away;
-    const url = pick.url;
-    const texture = textures.get(url);
+    const walkTex = textures.get(pick.url);
+    const stillTex = textures.get(pick.stillUrl);
+    const texture = walkTex ?? stillTex;
+    const scale = walkTex || !pick.walk ? pick.scale : 1;
     if (texture) {
       if (this.mesh.material.map !== texture) {
         this.mesh.material.map = texture;
@@ -101,7 +113,8 @@ export class Figurine {
       }
       this.ready = true;
     } else {
-      void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
+      void load(pick.url).then((image) => textureOf(pick.url, image)).catch(() => undefined);
+      void load(pick.stillUrl).then((image) => textureOf(pick.stillUrl, image)).catch(() => undefined);
     }
     this.mesh.visible = this.ready;
     if (this.hopAt >= 0) {
@@ -110,7 +123,7 @@ export class Figurine {
       if (u >= 1) this.hopAt = -1;
     } else this.hop = 0;
     const moodHop = !input.walking && input.mood === "happy" ? Math.abs(Math.sin(input.time * 6)) * 8 : 0;
-    this.page.scale.set(pick.flip ? -pick.scale : pick.scale, pick.scale, 1);
+    this.page.scale.set(scale, scale, 1);
     this.page.position.y = pick.bob + this.hop + moodHop;
     this.group.rotation.y = this.lens.yaw;
   }

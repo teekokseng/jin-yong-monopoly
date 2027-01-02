@@ -4,7 +4,7 @@ import { boardFromSearch, boardIdFromSaved } from "../src/data/board.ts";
 import { MAP_V2, applyCommand, chooseAiCommand, createGame, startMatch, weekdayLabel } from "../src/engine/index.ts";
 import { forkOutcome } from "../src/engine/graph.ts";
 import { cornerYaw, projectTown, screenDir, unprojectTown, yawForWalk } from "../src/renderer/town3d/projection.ts";
-import { figurineAssetUrls, figurineDir, pickFigurine } from "../src/renderer/figurineLook.ts";
+import { figurineAssetUrls, figurineDir, figurineWalkScale, pickFigurine } from "../src/renderer/figurineLook.ts";
 import { existsSync } from "node:fs";
 
 let checks = 0;
@@ -22,10 +22,13 @@ check(boardFromSearch("?board=v4") === "v4" && boardFromSearch("?board=v3") === 
 check(boardIdFromSaved({ boardId: "v4" }) === "v4" && boardIdFromSaved({}) === "v3", "older saves keep their board");
 check(figurineDir(0) === "s" && figurineDir(Math.PI / 2) === "e" && figurineDir(Math.PI) === "n" && figurineDir(-Math.PI / 2) === "w", "figurine stills follow camera-relative facing");
 check(figurineDir(Math.PI / 4) === "se" && figurineDir(-Math.PI / 4) === "sw", "figurine diagonals sit between the cardinals");
-check(pickFigurine(0.2, true, 0.05, "s", false).walk && !pickFigurine(0.2, true, 0.05, "s", false).flip, "a walk toward the viewer plays the walk cycle");
-check(pickFigurine(-0.4, true, 0.05, "s", false).flip, "a leftward walk mirrors the walk cycle");
-check(!pickFigurine(Math.PI, true, 0.05, "n", false).walk && pickFigurine(Math.PI, true, 0.05, "n", false).bob > 0, "a walk away from the camera uses a bobbing back still");
-check(!pickFigurine(0, false, 1, "s", false).walk && pickFigurine(0, false, 1, "s", false).bob === 0, "standing still holds a still with no bob");
+check(pickFigurine(0.2, true, 0.05, "s").walk && pickFigurine(0.2, true, 0.05, "s").url.includes("guojing-walk-s-"), "a walk toward the viewer plays the south walk cycle");
+check(pickFigurine(-Math.PI / 2, true, 0.05, "w").url.includes("guojing-walk-w-") && !pickFigurine(-Math.PI / 2, true, 0.05, "w").flip, "a leftward walk uses the west frames with no mirror");
+check(pickFigurine(Math.PI, true, 0.05, "n").walk && pickFigurine(Math.PI, true, 0.05, "n").url.includes("guojing-walk-n-") && pickFigurine(Math.PI, true, 0.05, "n").bob === 0, "a walk away from the camera plays the north walk cycle");
+check(pickFigurine(Math.PI / 4, true, 0.15, "se").url.includes("guojing-walk-se-1"), "walk frames advance at 10 fps");
+check(!pickFigurine(0, false, 1, "s").walk && pickFigurine(0, false, 1, "s").url.includes("guojing-fig-s") && pickFigurine(0, false, 1, "s").bob === 0, "standing still holds a still with no bob");
+check(Math.abs(figurineWalkScale("s") * 418.5 - 429) < 0.01, "the south walk is scaled to the standing still");
+check(figurineAssetUrls().length === 72, "eight stills and sixty-four walk frames");
 for (const url of figurineAssetUrls()) check(existsSync(new URL("../public" + url, import.meta.url)), "figurine file exists: " + url);
 
 const stops = v5Stops();
