@@ -596,6 +596,7 @@ export class TownBoard extends WorldBoard {
       // Money waits above the tile name instead of printing over it
       pops: fx.pops.map((pop) => ({ ...pop, ...this.pinned(pop.x, pop.y + 36, this.landPopupMs > 0 ? 176 : 146) })),
       bursts: fx.bursts.map((burst) => ({ ...burst, ...this.pinned(burst.x, burst.y + 18, 30) })),
+      sparks: fx.sparks.map((spark) => ({ ...spark, ...this.pinned(spark.x, spark.y, 42) })),
       coins: fx.coins.filter((coin) => coin.age >= 0),
     };
     try {

@@ -23,11 +23,44 @@ import {
 import { cameraSafeInsets, deadzonePx, HERO_DRAW_PX, mapPx, mapSpriteScale, stopClearsHud, stopScreenRect, TILE_SPAN } from "../ui/layoutMode.ts";
 import { beginCameraFly, cartoonScale, clampCamera, heroFocusBox, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickBoxCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
 import { drawHero4DirSprite, drawNameFlag, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
+import { beginFigurineReact, type FigReact } from "./figurineLook.ts";
 import { clampDt, easeOutBack, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
 import { wuxiaFont } from "./wuxiaFont.ts";
 
 export { WORLD_H, WORLD_W, nodeWorld };
+
+// Map one presented event onto 郭靖's reaction clip, caption, and colour
+function guojingReactBeat(state: GameState, event: GameEvent): { playerId: number; kind: FigReact; caption: string; color: string } | null {
+  const hero = state.players.find((seat) => seat.heroId === "guojing");
+  if (!hero) return null;
+  const lot = event.nodeId ? nodeById(event.nodeId).name : "此地";
+  const amount = Math.abs(event.amount ?? 0);
+  if (event.type === "buy_land" && event.playerId === hero.id) {
+    return { playerId: hero.id, kind: "buy", caption: "买下 " + lot + "!", color: "#1a8542" };
+  }
+  if ((event.type === "upgrade_land" || event.type === "build_day") && event.playerId === hero.id) {
+    return { playerId: hero.id, kind: "upgrade", caption: "升级!", color: "#1a8542" };
+  }
+  if (event.type === "pay_toll" && event.nodeId) {
+    const owner = state.properties.find((prop) => prop.nodeId === event.nodeId)?.owner;
+    if (event.playerId === hero.id) return { playerId: hero.id, kind: "payrent", caption: "-" + amount + " 付租", color: "#d5281c" };
+    if (owner === hero.id) return { playerId: hero.id, kind: "collect", caption: "+" + amount + " 收租", color: "#1a8542" };
+  }
+  if (event.type === "reverse_rent" && event.nodeId) {
+    const owner = state.properties.find((prop) => prop.nodeId === event.nodeId)?.owner;
+    if (event.playerId === hero.id) return { playerId: hero.id, kind: "collect", caption: "+" + amount + " 收租", color: "#1a8542" };
+    if (owner === hero.id) return { playerId: hero.id, kind: "payrent", caption: "-" + amount + " 付租", color: "#d5281c" };
+  }
+  if ((event.type === "WARP_TRAP" || event.type === "jail" || event.type === "ROADBLOCK_BONK" || event.type === "bomb_boom" || event.type === "valley_fine") && event.playerId === hero.id) {
+    return { playerId: hero.id, kind: "trap", caption: "中陷阱!", color: "#d5281c" };
+  }
+  const cardSeat = event.playerId ?? state.currentPlayer;
+  if ((event.type === "chest_open" || event.type === "shrine_drop") && cardSeat === hero.id) {
+    return { playerId: hero.id, kind: "card", caption: "抽卡!", color: "#8A5A12" };
+  }
+  return null;
+}
 
 // Board font size that stays at least minScreenPx after the camera scale
 function screenFontPx(scale: number, minScreenPx: number, preferredWorldPx: number): number {
@@ -42,7 +75,8 @@ function plotAnchorOf(nodeId: string): { x: number; y: number } {
 export type CameraState = FollowCamera & { zoom: number };
 
 export interface BoardFx {
-  pops: Array<{ x: number; y: number; text: string; color: string; age: number }>;
+  pops: Array<{ x: number; y: number; text: string; color: string; age: number; life?: number }>;
+  sparks: Array<{ x: number; y: number; vx: number; vy: number; age: number; life: number; kind: "spark" | "coin" | "star"; spin: number }>;
   coins: Array<{ x: number; y: number; vx: number; vy: number; age: number; tx: number; ty: number; spin: number }>;
   dust: Array<{ x: number; y: number; age: number; size?: number }>;
   rings: Array<{ x: number; y: number; age: number; color: string }>;
@@ -79,7 +113,7 @@ export function makeCamera(): CameraState {
 
 // Empty juice buffers
 export function makeFx(): BoardFx {
-  return { pops: [], coins: [], dust: [], rings: [], bursts: [], builds: [], trails: [], shake: 0 };
+  return { pops: [], coins: [], dust: [], rings: [], bursts: [], builds: [], trails: [], sparks: [], shake: 0 };
 }
 
 // Living board renderer with hop queues and camera follow
@@ -307,6 +341,37 @@ export class WorldBoard {
         this.landPopupMs = 900;
       }
       this.noteHeroReaction(state, event);
+      this.noteGuojingReact(state, event);
+    }
+  }
+
+  // Play 郭靖's front-facing reaction, caption, and light particles for one event
+  noteGuojingReact(state: GameState, event: GameEvent): void {
+    const beat = guojingReactBeat(state, event);
+    if (!beat) return;
+    const actor = this.actors.get(String(beat.playerId));
+    const pos = actor ? { x: actor.rig.x, y: actor.rig.y } : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
+    beginFigurineReact(beat.kind, this.time);
+    this.fx.pops.push({ x: pos.x, y: pos.y - 52, text: beat.caption, color: beat.color, age: 0, life: 1.35 });
+    this.spawnReactSparks(pos.x, pos.y, beat.kind);
+  }
+
+  // Lightweight coin sparkles, falling coins, or spinning stars around 郭靖
+  spawnReactSparks(x: number, y: number, kind: FigReact): void {
+    const burst = kind === "trap" ? "star" : kind === "payrent" ? "coin" : kind === "card" ? "spark" : "spark";
+    const count = kind === "payrent" ? 7 : 9;
+    for (let i = 0; i < count; i++) {
+      const drift = (i / count) * Math.PI * 2;
+      this.fx.sparks.push({
+        x: x + Math.cos(drift) * 10,
+        y: y - 28 - (i % 3) * 6,
+        vx: kind === "payrent" ? (Math.random() - 0.5) * 36 : Math.cos(drift) * (28 + Math.random() * 22),
+        vy: kind === "payrent" ? 18 + Math.random() * 30 : -40 - Math.random() * 36,
+        age: 0,
+        life: 0.7 + Math.random() * 0.35,
+        kind: burst,
+        spin: Math.random() * Math.PI,
+      });
     }
   }
 
@@ -495,7 +560,15 @@ export class WorldBoard {
   // Age pops, coins, dust, and screen shake
   tickFx(dt: number): void {
     for (const pop of this.fx.pops) pop.age += dt;
-    this.fx.pops = this.fx.pops.filter((pop) => pop.age < 0.82);
+    this.fx.pops = this.fx.pops.filter((pop) => pop.age < (pop.life ?? 0.82));
+    for (const spark of this.fx.sparks) {
+      spark.age += dt;
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.vy += (spark.kind === "coin" ? 220 : spark.kind === "star" ? 30 : 18) * dt;
+      spark.spin += dt * (spark.kind === "star" ? 10 : 7);
+    }
+    this.fx.sparks = this.fx.sparks.filter((spark) => spark.age < spark.life);
     for (const coin of this.fx.coins) {
       coin.age += dt;
       coin.spin += dt * 16;
@@ -1126,8 +1199,45 @@ export class WorldBoard {
       ctx.lineWidth = 6;
       ctx.strokeStyle = "#fffdf2";
       ctx.strokeText(pop.text, 0, 0);
-      ctx.fillStyle = pop.text.startsWith("+") ? "#1a8542" : "#d5281c";
+      ctx.fillStyle = pop.text.startsWith("+") ? "#1a8542" : pop.text.startsWith("-") ? "#d5281c" : pop.color || "#d5281c";
       ctx.fillText(pop.text, 0, 0);
+      ctx.restore();
+    }
+    this.drawReactSparks(ctx);
+  }
+
+  // Draw the short-lived reaction particles in board space
+  drawReactSparks(ctx: CanvasRenderingContext2D): void {
+    for (const spark of this.fx.sparks) {
+      const fade = 1 - spark.age / spark.life;
+      ctx.save();
+      ctx.translate(spark.x, spark.y);
+      ctx.rotate(spark.spin);
+      ctx.globalAlpha = Math.max(0, fade);
+      if (spark.kind === "star") {
+        ctx.fillStyle = "#FFE27A";
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const r = i % 2 === 0 ? 6 : 2.4;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (spark.kind === "coin") {
+        ctx.fillStyle = "#F2B830";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5, 3.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#8A5A12";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#FFE7A0";
+        ctx.fillRect(-1.4, -4.2, 2.8, 8.4);
+        ctx.fillRect(-4.2, -1.4, 8.4, 2.8);
+      }
       ctx.restore();
     }
   }

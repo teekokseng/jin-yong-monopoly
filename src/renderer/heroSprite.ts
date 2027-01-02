@@ -1,7 +1,7 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
 import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanSlot } from "../ui/layoutMode.ts";
 import { getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, pickFigurine, type FigDir } from "./figurineLook.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, pickFigurine, type FigDir } from "./figurineLook.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
 export const HERO_4DIR_SHEET = {
@@ -212,21 +212,23 @@ export function drawGuojingFigurine(
 ): boolean {
   const len = Math.hypot(faceDx, faceDy);
   const rel = len < 0.05 ? 0 : Math.atan2(faceDx / len, faceDy / len);
+  const react = ghost ? null : figurineReactPick(time);
   const pick = pickFigurine(rel, walking, time, figurineDirHold);
   figurineDirHold = pick.dir;
-  const walkImg = getImage(pick.url);
-  const img = walkImg ?? getImage(pick.stillUrl);
+  const reactImg = react ? getImage(react.url) : null;
+  const walkImg = getImage(react ? react.stillUrl : pick.url);
+  const img = reactImg ?? walkImg ?? getImage(react ? react.stillUrl : pick.stillUrl);
   if (!img) return false;
   const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
   if (!ghost) {
     drawTileShadow(ctx, at.x, at.y, rig.shadowScale);
     drawFootRing(ctx, at.x, at.y, time, ringColor, active);
   }
-  const scale = walkImg || !pick.walk ? pick.scale : 1;
+  const scale = react ? 1 : walkImg || !pick.walk ? pick.scale : 1;
   const body = mapPx(HERO_DRAW_PX) * (FIG_BODY / 100);
   const canvas = body * (FIG_CANVAS / FIG_STILL_PX) * scale;
   ctx.save();
-  ctx.translate(at.x, at.y - at.jumpZ - pick.bob);
+  ctx.translate(at.x, at.y - at.jumpZ - (react ? 0 : pick.bob));
   ctx.rotate(at.rotation);
   ctx.scale(at.scaleX, at.scaleY);
   ctx.globalAlpha *= at.alpha;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { getImage, peekImage, preloadFigurineWalk } from "../assetLoader.ts";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineStillUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
+import { getImage, peekImage, preloadFigurineReact, preloadFigurineWalk } from "../assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, figurineStillUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
 import type { FigurePose, Gesture } from "./hero3d.ts";
 
 const textures = new Map<string, THREE.Texture>();
@@ -35,6 +35,11 @@ export function warmFigurine(): void {
 // Fetch every walk frame after the match starts, without blocking first paint
 export function warmFigurineWalk(): Promise<void> {
   return preloadFigurineWalk();
+}
+
+// Fetch every reaction frame after the match starts, without blocking first paint
+export function warmFigurineReact(): Promise<void> {
+  return preloadFigurineReact();
 }
 
 // Camera-facing 郭靖 figurine: 8-way stills, an 8-direction walk, and a planted foot anchor
@@ -72,6 +77,7 @@ export class Figurine {
     this.mesh.visible = false;
     warmFigurine();
     void warmFigurineWalk();
+    void warmFigurineReact();
   }
 
   // Short hop for a cheer, catch, or throw; the still itself stays the same
@@ -89,12 +95,14 @@ export class Figurine {
   pose(input: FigurePose, _dt: number): void {
     this.lastTime = input.time;
     const rel = input.heading - this.lens.yaw;
+    const react = this.opts.ghost ? null : figurineReactPick(input.time);
     const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
     this.lastDir = pick.dir;
-    const walkTex = textureFor(pick.url);
-    const stillTex = textureFor(pick.stillUrl);
-    const texture = (pick.walk ? walkTex : stillTex) ?? stillTex ?? walkTex;
-    const scale = walkTex || !pick.walk ? pick.scale : 1;
+    const reactTex = react ? textureFor(react.url) : undefined;
+    const walkTex = textureFor(react ? react.stillUrl : pick.url);
+    const stillTex = textureFor(react ? react.stillUrl : pick.stillUrl);
+    const texture = reactTex ?? (react ? stillTex : (pick.walk ? walkTex : stillTex) ?? stillTex ?? walkTex);
+    const scale = react ? 1 : walkTex || !pick.walk ? pick.scale : 1;
     if (texture) {
       if (this.mesh.material.map !== texture) {
         this.mesh.material.map = texture;
@@ -108,9 +116,10 @@ export class Figurine {
       this.hop = u >= 0 && u < 1 ? Math.sin(u * Math.PI) * 10 : 0;
       if (u >= 1) this.hopAt = -1;
     } else this.hop = 0;
-    const moodHop = !input.walking && input.mood === "happy" ? Math.abs(Math.sin(input.time * 6)) * 8 : 0;
+    const moodHop = !react && !input.walking && input.mood === "happy" ? Math.abs(Math.sin(input.time * 6)) * 8 : 0;
     this.page.scale.set(scale, scale, 1);
-    this.page.position.y = pick.bob + this.hop + moodHop;
+    // Reaction hops are painted into the frames, so the billboard itself stays planted
+    this.page.position.y = (react ? 0 : pick.bob) + this.hop + moodHop;
     this.group.rotation.y = this.lens.yaw;
   }
 

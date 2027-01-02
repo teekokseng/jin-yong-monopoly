@@ -4,7 +4,7 @@ import { boardFromSearch, boardIdFromSaved } from "../src/data/board.ts";
 import { MAP_V2, applyCommand, chooseAiCommand, createGame, startMatch, weekdayLabel } from "../src/engine/index.ts";
 import { forkOutcome } from "../src/engine/graph.ts";
 import { cornerYaw, projectTown, screenDir, unprojectTown, yawForWalk } from "../src/renderer/town3d/projection.ts";
-import { figurineAssetUrls, figurineDir, figurineWalkScale, pickFigurine } from "../src/renderer/figurineLook.ts";
+import { figurineAssetUrls, figurineDir, figurineReactUrls, figurineWalkScale, pickFigurine } from "../src/renderer/figurineLook.ts";
 import { existsSync } from "node:fs";
 
 let checks = 0;
@@ -28,7 +28,8 @@ check(pickFigurine(Math.PI, true, 0.05, "n").walk && pickFigurine(Math.PI, true,
 check(pickFigurine(Math.PI / 4, true, 0.15, "se").url.includes("guojing-walk-se-1"), "walk frames advance at 10 fps");
 check(!pickFigurine(0, false, 1, "s").walk && pickFigurine(0, false, 1, "s").url.includes("guojing-fig-s") && pickFigurine(0, false, 1, "s").bob === 0, "standing still holds a still with no bob");
 check(Math.abs(figurineWalkScale("s") * 418.5 - 429) < 0.01, "the south walk is scaled to the standing still");
-check(figurineAssetUrls().length === 72, "eight stills and sixty-four walk frames");
+check(figurineAssetUrls().length === 168, "eight stills, sixty-four walk frames, and ninety-six reaction frames");
+check(figurineReactUrls().length === 96 && figurineReactUrls()[0].includes("guojing-react-buy-00.webp"), "six reactions with sixteen frames each");
 for (const url of figurineAssetUrls()) check(existsSync(new URL("../public" + url, import.meta.url)), "figurine file exists: " + url);
 
 const stops = v5Stops();

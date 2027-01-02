@@ -1,6 +1,6 @@
 import { boardFromSearch } from "../data/board.ts";
 import type { HeroId, ItemId } from "../engine/types.ts";
-import { figurineStillUrls, figurineWalkUrls } from "./figurineLook.ts";
+import { figurineReactUrls, figurineStillUrls, figurineWalkUrls } from "./figurineLook.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
 import { xiangyangMapUrl } from "../world/tilemap.ts";
 import { playerBuildingUrl as propertyBuildingUrl, propertyArtUrls } from "./buildingManifest.ts";
@@ -407,6 +407,7 @@ export function preloadAssets(): Promise<void> {
 }
 
 let figurineWalkPromise: Promise<void> | null = null;
+let figurineReactPromise: Promise<void> | null = null;
 
 // Read plot anchors after the board opens, without a background image burst
 export function preloadSecondaryAssets(): Promise<void> {
@@ -429,6 +430,13 @@ export function preloadFigurineWalk(): Promise<void> {
   if (figurineWalkPromise) return figurineWalkPromise;
   figurineWalkPromise = afterWindowLoad().then(() => Promise.all(figurineWalkUrls().map(loadOne)).then(() => undefined));
   return figurineWalkPromise;
+}
+
+// Decode 郭靖 reaction frames after the match starts so first paint stays light
+export function preloadFigurineReact(): Promise<void> {
+  if (figurineReactPromise) return figurineReactPromise;
+  figurineReactPromise = afterWindowLoad().then(() => Promise.all(figurineReactUrls().map(loadOne)).then(() => undefined));
+  return figurineReactPromise;
 }
 
 // Load property art, FX, and tile plates four at a time after the board is up

@@ -32,7 +32,7 @@ import {
 } from "./presenter.ts";
 import { chestAriaLabel, CHEST_LABELS, CHEST_OPEN_MS, CHEST_REVEAL_MS, chestFailsafeAction, chestOpenEventSeq, chestOpenPrompt, chestPickLocked, chestResultMessage, chestSheetStaysOpen, makeChestPick, makeChestSession, noteChestPick, pickChest, resetChestSession, unlockChestSession } from "./chestPick.ts";
 import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "./shopPick.ts";
-import { chestClosedUrl, chestOpenUrl, heroMoodUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadFigurineWalk, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
+import { chestClosedUrl, chestOpenUrl, heroMoodUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadFigurineReact, preloadFigurineWalk, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
 import { heroQuip } from "./pass15Copy.ts";
 import { buildingLevelName } from "../renderer/buildingManifest.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
@@ -418,6 +418,7 @@ function GameScreen({
   }, []);
   useEffect(() => {
     void preloadFigurineWalk();
+    void preloadFigurineReact();
   }, []);
   const aimSince = useRef(0);
   // The needle stops counting the moment anything else needs the player

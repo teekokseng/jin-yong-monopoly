@@ -2441,6 +2441,9 @@
     "stills": ["s", "se", "e", "ne", "n", "nw", "w", "sw"],
     "walkDirs": ["s", "se", "e", "ne", "n", "nw", "w", "sw"],
     "walkFrames": 8,
-    "walk": ["guojing-walk-s-0.webp", "guojing-walk-s-1.webp", "guojing-walk-s-2.webp", "guojing-walk-s-3.webp", "guojing-walk-s-4.webp", "guojing-walk-s-5.webp", "guojing-walk-s-6.webp", "guojing-walk-s-7.webp"]
+    "walk": ["guojing-walk-s-0.webp", "guojing-walk-s-1.webp", "guojing-walk-s-2.webp", "guojing-walk-s-3.webp", "guojing-walk-s-4.webp", "guojing-walk-s-5.webp", "guojing-walk-s-6.webp", "guojing-walk-s-7.webp"],
+    "reactFps": 12,
+    "reactFrames": 16,
+    "reacts": ["buy", "upgrade", "payrent", "collect", "trap", "card"]
   }
 }

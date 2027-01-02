@@ -47,9 +47,51 @@ export function figurineWalkUrls(): string[] {
   return FIG_DIRS.flatMap((dir) => Array.from({ length: FIG_WALK_FRAMES }, (_, i) => figurineUrl("guojing-walk-" + dir + "-" + i + ".webp")));
 }
 
+export const FIG_REACTS = ["buy", "upgrade", "payrent", "collect", "trap", "card"] as const;
+export type FigReact = (typeof FIG_REACTS)[number];
+export const FIG_REACT_FPS = 12;
+export const FIG_REACT_FRAMES = 16;
+export const FIG_REACT_SEC = FIG_REACT_FRAMES / FIG_REACT_FPS;
+
+// Front-facing reaction frames, fetched after the match starts
+export function figurineReactUrls(): string[] {
+  return FIG_REACTS.flatMap((kind) => Array.from({ length: FIG_REACT_FRAMES }, (_, i) => figurineUrl("guojing-react-" + kind + "-" + String(i).padStart(2, "0") + ".webp")));
+}
+
 // Every figurine file the board may draw for 郭靖
 export function figurineAssetUrls(): string[] {
-  return [...figurineStillUrls(), ...figurineWalkUrls()];
+  return [...figurineStillUrls(), ...figurineWalkUrls(), ...figurineReactUrls()];
+}
+
+let reactKind: FigReact | null = null;
+let reactStarted = 0;
+
+// Start one front-facing reaction; a later event replaces the current clip
+export function beginFigurineReact(kind: FigReact, time: number): void {
+  reactKind = kind;
+  reactStarted = time;
+}
+
+// Drop the reaction so the directional still can return
+export function clearFigurineReact(): void {
+  reactKind = null;
+}
+
+// Current reaction frame, or null once the 12 fps clip has finished
+export function figurineReactPick(time: number): { kind: FigReact; url: string; stillUrl: string; frame: number } | null {
+  if (!reactKind) return null;
+  const elapsed = time - reactStarted;
+  if (elapsed >= FIG_REACT_SEC) {
+    reactKind = null;
+    return null;
+  }
+  const frame = Math.min(FIG_REACT_FRAMES - 1, Math.max(0, Math.floor(elapsed * FIG_REACT_FPS)));
+  return {
+    kind: reactKind,
+    frame,
+    url: figurineUrl("guojing-react-" + reactKind + "-" + String(frame).padStart(2, "0") + ".webp"),
+    stillUrl: figurineUrl("guojing-fig-s.webp"),
+  };
 }
 
 // Wrap an angle into (-π, π]
