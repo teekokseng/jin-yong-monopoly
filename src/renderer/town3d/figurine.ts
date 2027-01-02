@@ -1,24 +1,9 @@
 import * as THREE from "three";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineStillUrls, figurineWalkUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
+import { getImage, peekImage, preloadFigurineWalk } from "../assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineStillUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
 import type { FigurePose, Gesture } from "./hero3d.ts";
 
-const images = new Map<string, Promise<HTMLImageElement>>();
 const textures = new Map<string, THREE.Texture>();
-
-// Decode one figurine sprite and keep the promise
-function load(url: string): Promise<HTMLImageElement> {
-  let wait = images.get(url);
-  if (!wait) {
-    wait = new Promise((done, fail) => {
-      const image = new Image();
-      image.onload = () => done(image);
-      image.onerror = () => fail(new Error("missing " + url));
-      image.src = url;
-    });
-    images.set(url, wait);
-  }
-  return wait;
-}
 
 // Turn a decoded sprite into a colour texture
 function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
@@ -32,20 +17,24 @@ function textureOf(url: string, image: HTMLImageElement): THREE.Texture {
   return texture;
 }
 
-// Fetch the standing stills as soon as 郭靖 appears
-export function warmFigurine(): void {
-  for (const url of figurineStillUrls()) void load(url).then((image) => textureOf(url, image)).catch(() => undefined);
+// Reuse a decoded board image, or start its queued download
+function textureFor(url: string): THREE.Texture | undefined {
+  const had = textures.get(url);
+  if (had) return had;
+  const image = peekImage(url);
+  if (image) return textureOf(url, image);
+  void getImage(url);
+  return undefined;
 }
 
-let walkWarm: Promise<void> | null = null;
+// Ask for the standing stills as soon as 郭靖 appears
+export function warmFigurine(): void {
+  for (const url of figurineStillUrls()) void getImage(url);
+}
 
 // Fetch every walk frame after the match starts, without blocking first paint
 export function warmFigurineWalk(): Promise<void> {
-  if (walkWarm) return walkWarm;
-  walkWarm = Promise.all(figurineWalkUrls().map((url) => load(url).then((image) => {
-    textureOf(url, image);
-  }).catch(() => undefined))).then(() => undefined);
-  return walkWarm;
+  return preloadFigurineWalk();
 }
 
 // Camera-facing 郭靖 figurine: 8-way stills, an 8-direction walk, and a planted foot anchor
@@ -102,9 +91,9 @@ export class Figurine {
     const rel = input.heading - this.lens.yaw;
     const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
     this.lastDir = pick.dir;
-    const walkTex = textures.get(pick.url);
-    const stillTex = textures.get(pick.stillUrl);
-    const texture = walkTex ?? stillTex;
+    const walkTex = textureFor(pick.url);
+    const stillTex = textureFor(pick.stillUrl);
+    const texture = (pick.walk ? walkTex : stillTex) ?? stillTex ?? walkTex;
     const scale = walkTex || !pick.walk ? pick.scale : 1;
     if (texture) {
       if (this.mesh.material.map !== texture) {
@@ -112,9 +101,6 @@ export class Figurine {
         this.mesh.material.needsUpdate = true;
       }
       this.ready = true;
-    } else {
-      void load(pick.url).then((image) => textureOf(pick.url, image)).catch(() => undefined);
-      void load(pick.stillUrl).then((image) => textureOf(pick.stillUrl, image)).catch(() => undefined);
     }
     this.mesh.visible = this.ready;
     if (this.hopAt >= 0) {

@@ -687,7 +687,15 @@ function GameScreen({
     const board = boardRef.current;
     board.sync(stateRef.current, []);
     board.followSeat = stateRef.current.currentPlayer;
-    const detach = board instanceof TownBoard && glRef.current ? board.attach(glRef.current, () => setTownReady(true)) : null;
+    let detach: (() => void) | null = null;
+    let cancelled = false;
+    // Keep WebGL town setup off the document load path so a restored match can finish loading
+    const startTown = () => {
+      if (cancelled) return;
+      detach = board instanceof TownBoard && glRef.current ? board.attach(glRef.current, () => setTownReady(true)) : null;
+    };
+    if (document.readyState === "complete") startTown();
+    else window.addEventListener("load", startTown, { once: true });
     let raf = 0;
     let last = performance.now();
     let bufW = 0;
@@ -756,6 +764,8 @@ function GameScreen({
     };
     raf = requestAnimationFrame(loop);
     return () => {
+      cancelled = true;
+      window.removeEventListener("load", startTown);
       cancelAnimationFrame(raf);
       detach?.();
       observer?.disconnect();

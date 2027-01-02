@@ -418,10 +418,16 @@ export function preloadSecondaryAssets(): Promise<void> {
   return secondaryPromise;
 }
 
+// Resolve once the document load event has fired, so walk frames cannot stall first paint
+function afterWindowLoad(): Promise<void> {
+  if (typeof document === "undefined" || document.readyState === "complete") return Promise.resolve();
+  return new Promise((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
+}
+
 // Decode 郭靖 walk frames after the match starts so first paint stays light
 export function preloadFigurineWalk(): Promise<void> {
   if (figurineWalkPromise) return figurineWalkPromise;
-  figurineWalkPromise = Promise.all(figurineWalkUrls().map(loadOne)).then(() => undefined);
+  figurineWalkPromise = afterWindowLoad().then(() => Promise.all(figurineWalkUrls().map(loadOne)).then(() => undefined));
   return figurineWalkPromise;
 }
 
