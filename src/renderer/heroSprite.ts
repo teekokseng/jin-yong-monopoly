@@ -1,6 +1,7 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
 import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanSlot } from "../ui/layoutMode.ts";
-import { getHeroSheet, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
+import { getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, pickFigurine, type FigDir } from "./figurineLook.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
 export const HERO_4DIR_SHEET = {
@@ -162,6 +163,7 @@ export function drawHero4DirSprite(
   ringColor = "#FFE7A0",
   ghost = false,
 ): boolean {
+  if (heroId === "guojing" && drawGuojingFigurine(ctx, rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost)) return true;
   if (!hasHeroSheet(heroId)) return false;
   const sheet = getHeroSheet(heroId);
   if (!sheet) return false;
@@ -191,6 +193,47 @@ export function drawGuojingSprite(
   active = false,
 ): boolean {
   return drawHero4DirSprite(ctx, "guojing", rig, faceDx, faceDy, walking, pose, time, offset, active);
+}
+
+let figurineDirHold: FigDir | undefined;
+let figurineAwayHold = false;
+
+// Draw 郭靖 as the chibi figurine on a flat board, feet on the same ground anchor
+export function drawGuojingFigurine(
+  ctx: CanvasRenderingContext2D,
+  rig: SpriteMotionState,
+  faceDx: number,
+  faceDy: number,
+  walking: boolean,
+  time: number,
+  offset: { x: number; y: number },
+  active = false,
+  ringColor = "#FFE7A0",
+  ghost = false,
+): boolean {
+  const len = Math.hypot(faceDx, faceDy);
+  const rel = len < 0.05 ? 0 : Math.atan2(faceDx / len, faceDy / len);
+  const pick = pickFigurine(rel, walking, time, figurineDirHold, figurineAwayHold);
+  figurineDirHold = pick.dir;
+  figurineAwayHold = pick.away;
+  const img = getImage(pick.url);
+  if (!img) return false;
+  const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
+  if (!ghost) {
+    drawTileShadow(ctx, at.x, at.y, rig.shadowScale);
+    drawFootRing(ctx, at.x, at.y, time, ringColor, active);
+  }
+  const body = mapPx(HERO_DRAW_PX) * (FIG_BODY / 100);
+  const canvas = body * (FIG_CANVAS / FIG_STILL_PX) * pick.scale;
+  ctx.save();
+  ctx.translate(at.x, at.y - at.jumpZ - pick.bob);
+  ctx.rotate(at.rotation);
+  ctx.scale(at.scaleX * (pick.flip ? -1 : 1), at.scaleY);
+  ctx.globalAlpha *= at.alpha;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, -canvas * (FIG_ANCHOR_X / FIG_CANVAS), -canvas * (FIG_ANCHOR_Y / FIG_CANVAS), canvas, canvas);
+  ctx.restore();
+  return true;
 }
 
 // Draw a non-sheet hero standee with the same foot anchor

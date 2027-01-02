@@ -1,5 +1,6 @@
 import { boardFromSearch } from "../data/board.ts";
 import type { HeroId, ItemId } from "../engine/types.ts";
+import { figurineAssetUrls } from "./figurineLook.ts";
 import { inlineAssetUrls, inlineItemUrl } from "../inlineAssets.ts";
 import { xiangyangMapUrl } from "../world/tilemap.ts";
 import { playerBuildingUrl as propertyBuildingUrl, propertyArtUrls } from "./buildingManifest.ts";
@@ -393,6 +394,7 @@ export function hasBakedLandmark(nodeId: string): boolean {
 const ESSENTIAL_URLS = [
   ...SHEET_HEROES.map((heroId) => heroSheetUrl(heroId)),
   ...SHEET_HEROES.map((heroId) => portraitUrl(heroId)),
+  ...figurineAssetUrls(),
 ];
 
 let secondaryPromise: Promise<void> | null = null;
