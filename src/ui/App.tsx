@@ -32,7 +32,8 @@ import {
 } from "./presenter.ts";
 import { chestAriaLabel, CHEST_LABELS, CHEST_OPEN_MS, CHEST_REVEAL_MS, chestFailsafeAction, chestOpenEventSeq, chestOpenPrompt, chestPickLocked, chestResultMessage, chestSheetStaysOpen, makeChestPick, makeChestSession, noteChestPick, pickChest, resetChestSession, unlockChestSession } from "./chestPick.ts";
 import { confirmShopBuy, makeShopPick, selectShopItem, shopBuyLabel } from "./shopPick.ts";
-import { chestClosedUrl, chestOpenUrl, heroMoodUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadFigurineReact, preloadFigurineWalk, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
+import { chestClosedUrl, chestOpenUrl, heroMoodUrl, playerBuildingUrl, portraitUrl, preloadAssets, preloadFigurineReact, preloadFigurineStills, preloadFigurineWalk, preloadMiniLqip, preloadMiniStage, preloadSecondaryAssets, standeeUrl } from "../renderer/assetLoader.ts";
+import { activeFigurineReactKinds, activeFigurineReacts } from "../renderer/figurineLook.ts";
 import { heroQuip } from "./pass15Copy.ts";
 import { buildingLevelName } from "../renderer/buildingManifest.ts";
 import { inlineDiceUrl, inlineForkUrl } from "../inlineAssets.ts";
@@ -416,10 +417,14 @@ function GameScreen({
     const timer = window.setTimeout(warmMachines, 2500);
     return () => window.clearTimeout(timer);
   }, []);
+  const seatedHeroes = state.players.map((seat) => seat.heroId).join(",");
   useEffect(() => {
-    void preloadFigurineWalk();
-    void preloadFigurineReact();
-  }, []);
+    const ids = seatedHeroes.split(",") as HeroId[];
+    void preloadFigurineStills(ids).then(() => {
+      void preloadFigurineWalk(ids);
+      void preloadFigurineReact(ids);
+    });
+  }, [seatedHeroes]);
   const aimSince = useRef(0);
   // The needle stops counting the moment anything else needs the player
   useEffect(() => {
@@ -758,6 +763,8 @@ function GameScreen({
               x: rect.left + board.worldToScreen(hero.x, hero.y, rect.width, rect.height).x,
               y: rect.top + board.worldToScreen(hero.x, hero.y, rect.width, rect.height).y,
             })),
+            reacts: activeFigurineReacts(),
+            reactKinds: activeFigurineReactKinds(),
           },
         };
       }

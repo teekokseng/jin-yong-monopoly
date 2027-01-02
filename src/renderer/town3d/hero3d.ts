@@ -4,7 +4,7 @@ import type { Expression, HeroId } from "../../engine/types.ts";
 export type FigureId = HeroId | "saodiseng";
 export type Gesture = "throw" | "cheer" | "recoil" | "strike" | "raiseLeft" | "raiseRight" | "catch";
 
-// Shared board figure: paper puppet or the 郭靖 figurine billboard
+// Shared board figure: paper puppet or a hero figurine billboard
 export interface BoardFigure {
   readonly group: Group;
   readonly shadow: Group;

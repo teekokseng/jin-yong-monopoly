@@ -28,11 +28,17 @@ function standOn(state: GameState, seat: number): { across: number; toward: numb
   const mates = state.players.filter((other) => other.alive && other.nodeId === me.nodeId && other.zone === me.zone);
   if (mates.length < 2) return { across: 0, toward: 0 };
   const lead = mates.find((other) => other.id === state.currentPlayer) ?? mates[0]!;
-  if (lead.id === seat) return { across: 0, toward: 25 };
+  if (lead.id === seat) return { across: 0, toward: 46 };
   const rest = mates.filter((other) => other.id !== lead.id);
   const i = rest.findIndex((other) => other.id === seat);
-  const spread = rest.length === 1 ? 0 : i / (rest.length - 1) - 0.5;
-  return { across: rest.length === 1 ? 38 : spread * 98, toward: -24 + Math.abs(spread) * 26 };
+  if (rest.length === 1) return { across: 92, toward: -18 };
+  // Three companions fan left, back, and right so four faces stay apart
+  const slots = [
+    { across: -128, toward: -10 },
+    { across: 0, toward: -68 },
+    { across: 128, toward: -10 },
+  ];
+  return slots[i] ?? { across: 0, toward: -40 };
 }
 
 interface Obstacle {
@@ -638,8 +644,8 @@ export class TownBoard extends WorldBoard {
       const { across, toward } = player && !walking ? standOn(state, player.id) : { across: 0, toward: 0 };
       const s = Math.sin(this.yaw);
       const c = Math.cos(this.yaw);
-      stride.ox += (across * c + toward * s - stride.ox) * 0.16;
-      stride.oy += (-across * s + toward * c - stride.oy) * 0.16;
+      stride.ox += (across * c + toward * s - stride.ox) * 0.28;
+      stride.oy += (-across * s + toward * c - stride.oy) * 0.28;
       const live = player ? ((this.heroPoseMs.get(player.id) ?? 0) > 0 ? this.heroPose.get(player.id) : undefined) : undefined;
       const mood = !player ? "idle" : live ?? (player.sleepTurns > 0 || player.jailTurns > 0 || animator.isDizzy ? "dizzy" : player.expression);
       const look: CastLook = {

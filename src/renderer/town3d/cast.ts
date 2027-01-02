@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Expression } from "../../engine/types.ts";
 import type { BoardFigure, FigureId, Gesture } from "./hero3d.ts";
+import { hasFigurine } from "../figurineLook.ts";
 import { Figurine } from "./figurine.ts";
 import { Puppet } from "./puppet.ts";
 
@@ -70,7 +71,16 @@ export class Cast {
         entry = undefined;
       }
       if (!entry) {
-        const figure: BoardFigure = look.id === "guojing" ? new Figurine({ ghost: look.ghost }) : new Puppet(look.id, { glow: look.glow, ghost: look.ghost });
+        const figure = this.makeFigure(look);
+        const shade = new THREE.Mesh(this.disc, this.shadeMaterial());
+        shade.renderOrder = -1;
+        this.scene.add(figure.group, figure.shadow, shade);
+        entry = { figure, shade, id: look.id };
+        this.figures.set(look.key, entry);
+      }
+      if (entry.figure instanceof Figurine && entry.figure.spritesFailed()) {
+        this.drop(look.key);
+        const figure = new Puppet(look.id, { glow: look.glow, ghost: look.ghost });
         const shade = new THREE.Mesh(this.disc, this.shadeMaterial());
         shade.renderOrder = -1;
         this.scene.add(figure.group, figure.shadow, shade);
@@ -100,6 +110,12 @@ export class Cast {
 
   gesture(key: string, kind: Gesture): void {
     this.figures.get(key)?.figure.play(kind);
+  }
+
+  // Figurine billboard when the sprite set exists; paper puppet otherwise
+  private makeFigure(look: CastLook): BoardFigure {
+    if (look.id !== "saodiseng" && hasFigurine(look.id)) return new Figurine(look.id, { ghost: look.ghost });
+    return new Puppet(look.id, { glow: look.glow, ghost: look.ghost });
   }
 
   private drop(key: string): void {

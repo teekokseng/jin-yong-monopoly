@@ -1,7 +1,7 @@
 import type { Expression, GameState, HeroId } from "../engine/types.ts";
 import { HERO_DRAW_PX, mapPx, mapSpriteScale, shareFanSlot } from "../ui/layoutMode.ts";
-import { getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, pickFigurine, type FigDir } from "./figurineLook.ts";
+import { getFigurineImage, getHeroSheet, getImage, getStandee, hasHeroSheet, peekImage } from "./assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, hasFigurine, pickFigurine, type FigDir } from "./figurineLook.ts";
 import type { SpriteMotionState } from "./motionRig.ts";
 
 export const HERO_4DIR_SHEET = {
@@ -163,7 +163,7 @@ export function drawHero4DirSprite(
   ringColor = "#FFE7A0",
   ghost = false,
 ): boolean {
-  if (heroId === "guojing" && drawGuojingFigurine(ctx, rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost)) return true;
+  if (hasFigurine(heroId) && drawHeroFigurine(ctx, heroId, rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost)) return true;
   if (!hasHeroSheet(heroId)) return false;
   const sheet = getHeroSheet(heroId);
   if (!sheet) return false;
@@ -195,11 +195,12 @@ export function drawGuojingSprite(
   return drawHero4DirSprite(ctx, "guojing", rig, faceDx, faceDy, walking, pose, time, offset, active);
 }
 
-let figurineDirHold: FigDir | undefined;
+const figurineDirHold = new Map<string, FigDir>();
 
-// Draw 郭靖 as the chibi figurine on a flat board, feet on the same ground anchor
-export function drawGuojingFigurine(
+// Draw one hero as the chibi figurine on a flat board, feet on the same ground anchor
+export function drawHeroFigurine(
   ctx: CanvasRenderingContext2D,
+  heroId: HeroId,
   rig: SpriteMotionState,
   faceDx: number,
   faceDy: number,
@@ -212,12 +213,12 @@ export function drawGuojingFigurine(
 ): boolean {
   const len = Math.hypot(faceDx, faceDy);
   const rel = len < 0.05 ? 0 : Math.atan2(faceDx / len, faceDy / len);
-  const react = ghost ? null : figurineReactPick(time);
-  const pick = pickFigurine(rel, walking, time, figurineDirHold);
-  figurineDirHold = pick.dir;
-  const reactImg = react ? getImage(react.url) : null;
-  const walkImg = getImage(react ? react.stillUrl : pick.url);
-  const img = reactImg ?? walkImg ?? getImage(react ? react.stillUrl : pick.stillUrl);
+  const react = ghost ? null : figurineReactPick(heroId, time);
+  const pick = pickFigurine(heroId, rel, walking, time, figurineDirHold.get(heroId));
+  figurineDirHold.set(heroId, pick.dir);
+  const reactImg = react ? getFigurineImage(react.url) : null;
+  const walkImg = getFigurineImage(react ? react.stillUrl : pick.url);
+  const img = reactImg ?? walkImg ?? getFigurineImage(react ? react.stillUrl : pick.stillUrl);
   if (!img) return false;
   const at = { ...rig, x: rig.x + offset.x, y: rig.y + offset.y };
   if (!ghost) {
@@ -236,6 +237,22 @@ export function drawGuojingFigurine(
   ctx.drawImage(img, -canvas * (FIG_ANCHOR_X / FIG_CANVAS), -canvas * (FIG_ANCHOR_Y / FIG_CANVAS), canvas, canvas);
   ctx.restore();
   return true;
+}
+
+// Draw 郭靖 as the chibi figurine on a flat board
+export function drawGuojingFigurine(
+  ctx: CanvasRenderingContext2D,
+  rig: SpriteMotionState,
+  faceDx: number,
+  faceDy: number,
+  walking: boolean,
+  time: number,
+  offset: { x: number; y: number },
+  active = false,
+  ringColor = "#FFE7A0",
+  ghost = false,
+): boolean {
+  return drawHeroFigurine(ctx, "guojing", rig, faceDx, faceDy, walking, time, offset, active, ringColor, ghost);
 }
 
 // Draw a non-sheet hero standee with the same foot anchor

@@ -23,43 +23,43 @@ import {
 import { cameraSafeInsets, deadzonePx, HERO_DRAW_PX, mapPx, mapSpriteScale, stopClearsHud, stopScreenRect, TILE_SPAN } from "../ui/layoutMode.ts";
 import { beginCameraFly, cartoonScale, clampCamera, heroFocusBox, hudInsetsFromRects, makeFollowCamera, panCamera, pinchCamera, tickBoxCamera, type FollowCamera, type HudAvoidRect } from "./camera.ts";
 import { drawHero4DirSprite, drawNameFlag, drawStandeeSprite, drawTileShadow, stackOffset } from "./heroSprite.ts";
-import { beginFigurineReact, type FigReact } from "./figurineLook.ts";
+import { beginFigurineReact, hasFigurine, type FigReact } from "./figurineLook.ts";
 import { clampDt, easeOutBack, makeMotion, speedMult, type GameSpeed, type SpriteMotionState } from "./motionRig.ts";
 import { TownAtmosphere } from "./atmosphere.ts";
 import { wuxiaFont } from "./wuxiaFont.ts";
 
 export { WORLD_H, WORLD_W, nodeWorld };
 
-// Map one presented event onto 郭靖's reaction clip, caption, and colour
-function guojingReactBeat(state: GameState, event: GameEvent): { playerId: number; kind: FigReact; caption: string; color: string } | null {
-  const hero = state.players.find((seat) => seat.heroId === "guojing");
-  if (!hero) return null;
+// Map one presented event onto each seated hero's reaction clip, caption, and colour
+function figurineReactBeats(state: GameState, event: GameEvent): Array<{ playerId: number; heroId: HeroId; kind: FigReact; caption: string; color: string }> {
+  const beats: Array<{ playerId: number; heroId: HeroId; kind: FigReact; caption: string; color: string }> = [];
   const lot = event.nodeId ? nodeById(event.nodeId).name : "此地";
   const amount = Math.abs(event.amount ?? 0);
-  if (event.type === "buy_land" && event.playerId === hero.id) {
-    return { playerId: hero.id, kind: "buy", caption: "买下 " + lot + "!", color: "#1a8542" };
-  }
-  if ((event.type === "upgrade_land" || event.type === "build_day") && event.playerId === hero.id) {
-    return { playerId: hero.id, kind: "upgrade", caption: "升级!", color: "#1a8542" };
-  }
+  // Add a beat when that seat is a figurine hero
+  const push = (playerId: number | null | undefined, kind: FigReact, caption: string, color: string) => {
+    if (playerId === undefined || playerId === null) return;
+    const hero = state.players[playerId];
+    if (!hero || !hasFigurine(hero.heroId)) return;
+    beats.push({ playerId: hero.id, heroId: hero.heroId, kind, caption, color });
+  };
+  if (event.type === "buy_land") push(event.playerId, "buy", "买下 " + lot + "!", "#1a8542");
+  if (event.type === "upgrade_land" || event.type === "build_day") push(event.playerId, "upgrade", "升级!", "#1a8542");
   if (event.type === "pay_toll" && event.nodeId) {
     const owner = state.properties.find((prop) => prop.nodeId === event.nodeId)?.owner;
-    if (event.playerId === hero.id) return { playerId: hero.id, kind: "payrent", caption: "-" + amount + " 付租", color: "#d5281c" };
-    if (owner === hero.id) return { playerId: hero.id, kind: "collect", caption: "+" + amount + " 收租", color: "#1a8542" };
+    push(event.playerId, "payrent", "-" + amount + " 付租", "#d5281c");
+    if (owner !== event.playerId) push(owner, "collect", "+" + amount + " 收租", "#1a8542");
   }
   if (event.type === "reverse_rent" && event.nodeId) {
     const owner = state.properties.find((prop) => prop.nodeId === event.nodeId)?.owner;
-    if (event.playerId === hero.id) return { playerId: hero.id, kind: "collect", caption: "+" + amount + " 收租", color: "#1a8542" };
-    if (owner === hero.id) return { playerId: hero.id, kind: "payrent", caption: "-" + amount + " 付租", color: "#d5281c" };
+    push(event.playerId, "collect", "+" + amount + " 收租", "#1a8542");
+    if (owner !== event.playerId) push(owner, "payrent", "-" + amount + " 付租", "#d5281c");
   }
-  if ((event.type === "WARP_TRAP" || event.type === "jail" || event.type === "ROADBLOCK_BONK" || event.type === "bomb_boom" || event.type === "valley_fine") && event.playerId === hero.id) {
-    return { playerId: hero.id, kind: "trap", caption: "中陷阱!", color: "#d5281c" };
+  if (event.type === "WARP_TRAP" || event.type === "jail" || event.type === "ROADBLOCK_BONK" || event.type === "bomb_boom" || event.type === "valley_fine") {
+    push(event.playerId, "trap", "中陷阱!", "#d5281c");
   }
   const cardSeat = event.playerId ?? state.currentPlayer;
-  if ((event.type === "chest_open" || event.type === "shrine_drop") && cardSeat === hero.id) {
-    return { playerId: hero.id, kind: "card", caption: "抽卡!", color: "#8A5A12" };
-  }
-  return null;
+  if (event.type === "chest_open" || event.type === "shrine_drop") push(cardSeat, "card", "抽卡!", "#8A5A12");
+  return beats;
 }
 
 // Board font size that stays at least minScreenPx after the camera scale
@@ -341,22 +341,22 @@ export class WorldBoard {
         this.landPopupMs = 900;
       }
       this.noteHeroReaction(state, event);
-      this.noteGuojingReact(state, event);
+      this.noteHeroFigurineReact(state, event);
     }
   }
 
-  // Play 郭靖's front-facing reaction, caption, and light particles for one event
-  noteGuojingReact(state: GameState, event: GameEvent): void {
-    const beat = guojingReactBeat(state, event);
-    if (!beat) return;
-    const actor = this.actors.get(String(beat.playerId));
-    const pos = actor ? { x: actor.rig.x, y: actor.rig.y } : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
-    beginFigurineReact(beat.kind, this.time);
-    this.fx.pops.push({ x: pos.x, y: pos.y - 52, text: beat.caption, color: beat.color, age: 0, life: 1.35 });
-    this.spawnReactSparks(pos.x, pos.y, beat.kind);
+  // Play each hero's front-facing reaction, caption, and light particles for one event
+  noteHeroFigurineReact(state: GameState, event: GameEvent): void {
+    for (const beat of figurineReactBeats(state, event)) {
+      const actor = this.actors.get(String(beat.playerId));
+      const pos = actor ? { x: actor.rig.x, y: actor.rig.y } : event.nodeId ? nodeWorld(event.nodeId) : { x: this.camera.x, y: this.camera.y };
+      beginFigurineReact(beat.heroId, beat.kind, this.time);
+      this.fx.pops.push({ x: pos.x, y: pos.y - 52, text: beat.caption, color: beat.color, age: 0, life: 1.35 });
+      this.spawnReactSparks(pos.x, pos.y, beat.kind);
+    }
   }
 
-  // Lightweight coin sparkles, falling coins, or spinning stars around 郭靖
+  // Lightweight coin sparkles, falling coins, or spinning stars around the reacting hero
   spawnReactSparks(x: number, y: number, kind: FigReact): void {
     const burst = kind === "trap" ? "star" : kind === "payrent" ? "coin" : kind === "card" ? "spark" : "spark";
     const count = kind === "payrent" ? 7 : 9;

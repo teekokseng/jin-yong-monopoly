@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { getImage, peekImage, preloadFigurineReact, preloadFigurineWalk } from "../assetLoader.ts";
-import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, figurineStillUrls, pickFigurine, type FigDir } from "../figurineLook.ts";
+import { getFigurineImage, imageFailed, peekImage, preloadFigurineStills } from "../assetLoader.ts";
+import { FIG_ANCHOR_X, FIG_ANCHOR_Y, FIG_BODY, FIG_CANVAS, FIG_STILL_PX, figurineReactPick, figurineStillUrls, pickFigurine, type FigDir, type FigHero } from "../figurineLook.ts";
 import type { FigurePose, Gesture } from "./hero3d.ts";
 
 const textures = new Map<string, THREE.Texture>();
@@ -23,26 +23,16 @@ function textureFor(url: string): THREE.Texture | undefined {
   if (had) return had;
   const image = peekImage(url);
   if (image) return textureOf(url, image);
-  void getImage(url);
+  void getFigurineImage(url);
   return undefined;
 }
 
-// Ask for the standing stills as soon as 郭靖 appears
-export function warmFigurine(): void {
-  for (const url of figurineStillUrls()) void getImage(url);
+// Ask for this hero's standing stills as soon as they appear
+export function warmFigurine(heroId: FigHero): void {
+  void preloadFigurineStills([heroId]);
 }
 
-// Fetch every walk frame after the match starts, without blocking first paint
-export function warmFigurineWalk(): Promise<void> {
-  return preloadFigurineWalk();
-}
-
-// Fetch every reaction frame after the match starts, without blocking first paint
-export function warmFigurineReact(): Promise<void> {
-  return preloadFigurineReact();
-}
-
-// Camera-facing 郭靖 figurine: 8-way stills, an 8-direction walk, and a planted foot anchor
+// Camera-facing figurine: 8-way stills, an 8-direction walk, and a planted foot anchor
 export class Figurine {
   readonly group = new THREE.Group();
   readonly shadow = new THREE.Group();
@@ -55,7 +45,7 @@ export class Figurine {
   private lastTime = 0;
   private ready = false;
 
-  constructor(private opts: { ghost?: boolean } = {}) {
+  constructor(private heroId: FigHero, private opts: { ghost?: boolean } = {}) {
     const plane = FIG_CANVAS * (FIG_BODY / FIG_STILL_PX);
     const geometry = new THREE.PlaneGeometry(plane, plane);
     const material = new THREE.MeshBasicMaterial({
@@ -75,9 +65,12 @@ export class Figurine {
     this.page.add(this.mesh);
     this.group.add(this.page);
     this.mesh.visible = false;
-    warmFigurine();
-    void warmFigurineWalk();
-    void warmFigurineReact();
+    warmFigurine(heroId);
+  }
+
+  // True when every standing still for this hero failed to load
+  spritesFailed(): boolean {
+    return figurineStillUrls([this.heroId]).every((url) => imageFailed(url));
   }
 
   // Short hop for a cheer, catch, or throw; the still itself stays the same
@@ -95,8 +88,8 @@ export class Figurine {
   pose(input: FigurePose, _dt: number): void {
     this.lastTime = input.time;
     const rel = input.heading - this.lens.yaw;
-    const react = this.opts.ghost ? null : figurineReactPick(input.time);
-    const pick = pickFigurine(rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
+    const react = this.opts.ghost ? null : figurineReactPick(this.heroId, input.time);
+    const pick = pickFigurine(this.heroId, rel, input.walking || input.leaping || !!input.gliding, input.time, this.lastDir);
     this.lastDir = pick.dir;
     const reactTex = react ? textureFor(react.url) : undefined;
     const walkTex = textureFor(react ? react.stillUrl : pick.url);
