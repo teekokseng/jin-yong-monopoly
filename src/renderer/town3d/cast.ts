@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Expression } from "../../engine/types.ts";
-import type { FigureId, Gesture } from "./hero3d.ts";
+import type { BoardFigure, FigureId, Gesture } from "./hero3d.ts";
+import { Figurine } from "./figurine.ts";
 import { Puppet } from "./puppet.ts";
 
 export interface CastLook {
@@ -47,7 +48,7 @@ const SILK_POINTS = 48;
 
 // Everyone who walks: heroes, the monk and their shadows, ground rings and silk trails
 export class Cast {
-  private figures = new Map<string, { figure: Puppet; shade: THREE.Mesh; id: FigureId }>();
+  private figures = new Map<string, { figure: BoardFigure; shade: THREE.Mesh; id: FigureId }>();
   private rings: THREE.Mesh[] = [];
   private silks = new Map<string, THREE.Mesh>();
   private disc = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
@@ -69,7 +70,7 @@ export class Cast {
         entry = undefined;
       }
       if (!entry) {
-        const figure = new Puppet(look.id, { glow: look.glow, ghost: look.ghost });
+        const figure: BoardFigure = look.id === "guojing" ? new Figurine({ ghost: look.ghost }) : new Puppet(look.id, { glow: look.glow, ghost: look.ghost });
         const shade = new THREE.Mesh(this.disc, this.shadeMaterial());
         shade.renderOrder = -1;
         this.scene.add(figure.group, figure.shadow, shade);
@@ -93,7 +94,7 @@ export class Cast {
     for (const key of [...this.figures.keys()]) if (!seen.has(key)) this.drop(key);
   }
 
-  figureOf(key: string): Puppet | undefined {
+  figureOf(key: string): BoardFigure | undefined {
     return this.figures.get(key)?.figure;
   }
 

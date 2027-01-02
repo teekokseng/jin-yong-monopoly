@@ -4,6 +4,8 @@ import { boardFromSearch, boardIdFromSaved } from "../src/data/board.ts";
 import { MAP_V2, applyCommand, chooseAiCommand, createGame, startMatch, weekdayLabel } from "../src/engine/index.ts";
 import { forkOutcome } from "../src/engine/graph.ts";
 import { cornerYaw, projectTown, screenDir, unprojectTown, yawForWalk } from "../src/renderer/town3d/projection.ts";
+import { figurineAssetUrls, figurineDir, pickFigurine } from "../src/renderer/figurineLook.ts";
+import { existsSync } from "node:fs";
 
 let checks = 0;
 function check(ok, label) {
@@ -18,6 +20,13 @@ function check(ok, label) {
 check(boardFromSearch("") === "v5", "a new match opens the street map");
 check(boardFromSearch("?board=v4") === "v4" && boardFromSearch("?board=v3") === "v3", "older boards stay reachable");
 check(boardIdFromSaved({ boardId: "v4" }) === "v4" && boardIdFromSaved({}) === "v3", "older saves keep their board");
+check(figurineDir(0) === "s" && figurineDir(Math.PI / 2) === "e" && figurineDir(Math.PI) === "n" && figurineDir(-Math.PI / 2) === "w", "figurine stills follow camera-relative facing");
+check(figurineDir(Math.PI / 4) === "se" && figurineDir(-Math.PI / 4) === "sw", "figurine diagonals sit between the cardinals");
+check(pickFigurine(0.2, true, 0.05, "s", false).walk && !pickFigurine(0.2, true, 0.05, "s", false).flip, "a walk toward the viewer plays the walk cycle");
+check(pickFigurine(-0.4, true, 0.05, "s", false).flip, "a leftward walk mirrors the walk cycle");
+check(!pickFigurine(Math.PI, true, 0.05, "n", false).walk && pickFigurine(Math.PI, true, 0.05, "n", false).bob > 0, "a walk away from the camera uses a bobbing back still");
+check(!pickFigurine(0, false, 1, "s", false).walk && pickFigurine(0, false, 1, "s", false).bob === 0, "standing still holds a still with no bob");
+for (const url of figurineAssetUrls()) check(existsSync(new URL("../public" + url, import.meta.url)), "figurine file exists: " + url);
 
 const stops = v5Stops();
 const links = v5Links();
