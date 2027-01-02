@@ -233,6 +233,7 @@ export function App() {
             });
             const started = startMatch(created).state;
             void createOnlineRoom(started).then((roomId) => {
+              if (!roomId) return;
               const url = new URL(window.location.href);
               url.searchParams.set("room", roomId);
               url.searchParams.set("online", "1");

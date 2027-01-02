@@ -6,18 +6,21 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && VITE_ONLINE=1 vite build",
+    "build": "tsc --noEmit && VITE_ONLINE=1 vite build && node scripts/migrate.mjs",
     "build:pages": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node --experimental-strip-types server/serve.mjs",
     "verify": "npm run build && node scripts/verify-fast.mjs && node scripts/verify-calendar.mjs && node scripts/verify-machines.mjs && node scripts/verify-town.mjs && node scripts/verify-motion.mjs && node scripts/verify-sheets.mjs"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",

@@ -11,14 +11,6 @@ function apiUrl(roomId?: string): string {
   return roomId ? path + "?room=" + encodeURIComponent(roomId) : path;
 }
 
-// Six-character room code used when the API cannot mint one
-function localRoomId(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let id = "";
-  for (let i = 0; i < 6; i++) id += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return id;
-}
-
 // Read JSON from the room API, or null when the host has no usable payload
 async function readApi(url: string, init?: RequestInit): Promise<Record<string, unknown> | null> {
   if (!onlineEnabled) return null;
@@ -39,14 +31,15 @@ export async function onlineRoomReachable(): Promise<boolean> {
   return Boolean(data && data.ok);
 }
 
-// Create a room on the API, or keep the match in this browser when the API cannot store it
+// Create a room on the host API and keep a local copy of the match
 export async function createOnlineRoom(state: GameState): Promise<string> {
   const data = await readApi(apiUrl(), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ action: "create", state }),
   });
-  const roomId = typeof data?.roomId === "string" && data.roomId ? data.roomId : localRoomId();
+  const roomId = typeof data?.roomId === "string" && data.roomId ? data.roomId : "";
+  if (!roomId || typeof data?.seq !== "number") return "";
   saveRoom(roomId, state);
   return roomId;
 }

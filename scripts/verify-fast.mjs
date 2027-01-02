@@ -1817,7 +1817,9 @@ function assertPromptGate(beforeSeq, result, label) {
   check(css.includes(".layout-phone-landscape .score-strip") && css.includes("overflow: hidden"), "landscape turn banner stays inside the top bar");
   const distFlag = new URL("../dist/assets/", import.meta.url);
   const distApi = new URL("../dist/api/online-room", import.meta.url);
-  check(existsSync(distApi), "Grok build writes the /api/online-room route");
+  const routeFile = new URL("../api/online-room.ts", import.meta.url);
+  check(!existsSync(distApi), "Grok build does not shadow /api/online-room with a static file");
+  check(existsSync(routeFile), "Grok build keeps the /api/online-room function");
   if (existsSync(distFlag)) {
     const bundles = readdirSync(distFlag).filter((name) => name.endsWith(".js"));
     const grokJs = bundles.map((name) => readFileSync(new URL(name, distFlag), "utf8")).join("\n");
@@ -1826,6 +1828,19 @@ function assertPromptGate(beforeSeq, result, label) {
   const { handleOnlineRoom } = await import("../server/onlineRoomApi.ts");
   const health = await callRoomApi(handleOnlineRoom, "GET", "/api/online-room");
   check(health.status === 200 && health.body.ok === true, "online-room route answers the health check");
+  const created = await callRoomApi(handleOnlineRoom, "POST", "/api/online-room", {
+    action: "create",
+    state: { seq: 4, players: [] },
+  });
+  check(created.status === 200 && typeof created.body.roomId === "string" && created.body.seq === 4, "POST create returns a room id and seq");
+  const loaded = await callRoomApi(handleOnlineRoom, "GET", "/api/online-room?room=" + created.body.roomId);
+  check(loaded.status === 200 && loaded.body.roomId === created.body.roomId && loaded.body.seq === 4, "a second client can load the created room");
+  const saved = await callRoomApi(handleOnlineRoom, "POST", "/api/online-room", {
+    action: "save",
+    roomId: created.body.roomId,
+    state: { seq: 5, players: [] },
+  });
+  check(saved.status === 200 && saved.body.seq === 5, "POST save advances the room seq");
   let debug = startMatch(createGame({
     seed: 1901,
     mode: "quick",

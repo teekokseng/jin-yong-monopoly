@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -46,7 +46,7 @@ function pagesAssetBase(base: string): Plugin {
   };
 }
 
-// Serve /api/online-room in dev and preview, and write the Grok route into dist
+// Serve /api/online-room in dev and preview. The published host runs the real route.
 function onlineRoomRoute(): Plugin {
   // Attach the room API ahead of the static file handler
   function attach(server: { middlewares: { use: (fn: (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, next: () => void) => void) => void } }): void {
@@ -66,12 +66,6 @@ function onlineRoomRoute(): Plugin {
     },
     configureServer: attach,
     configurePreviewServer: attach,
-    writeBundle() {
-      if (process.env.VITE_ONLINE !== "1") return;
-      const dir = join(outDir, "api");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "online-room"), JSON.stringify({ ok: true }) + "\n");
-    },
   };
 }
 
